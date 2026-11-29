@@ -335,6 +335,15 @@ body.dev .sub-hdr { top: 34px; }
 .steps .dot { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--a-off-bd); margin-top: 3px; }
 .steps li.done { color: var(--a-text); }
 .steps li.done .dot { border-color: var(--a-accent); background: var(--a-accent); }
+.steps li.current { color: var(--a-text); font-weight: 600; }
+.steps li.current .dot { border-color: var(--a-accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--a-accent) 25%, transparent); animation: confirm-pulse 1.6s ease-in-out infinite; }
+@keyframes confirm-pulse { 50% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--a-accent) 8%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .steps li.current .dot { animation: none; } }
+.confirm-box { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: var(--a-r); border: 1px solid var(--a-accent); background: color-mix(in srgb, var(--a-accent) 10%, var(--a-card)); color: var(--a-text); font-size: 14px; line-height: 1.55; }
+.confirm-box.ok { flex-direction: row; align-items: flex-start; }
+.confirm-box.ok svg { flex: none; width: 18px; height: 18px; margin-top: 2px; color: var(--a-accent); }
+.confirm-box.cancelled { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 8%, var(--a-card)); }
+.confirm-call { align-self: flex-start; color: var(--a-accent); font-weight: 600; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
 .slip-receipt { font-size: 13px; line-height: 1.6; gap: 0; }
 .rc-brand { text-align: center; border-bottom: 1px dashed var(--a-muted); padding-bottom: 10px; margin-bottom: 10px; }
 .rc-brand-name { font-family: var(--a-head); font-weight: var(--a-tw); font-size: calc(16px * var(--a-hs)); letter-spacing: 1px; }

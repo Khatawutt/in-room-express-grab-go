@@ -98,8 +98,8 @@ const sheet1 = new SimulatedSheet('Orders', [], 12345);
 global._testSpreadsheet = new SimulatedSpreadsheet([sheet1]);
 ensureOrderColumns_(sheet1);
 assert(sheet1.getLastRow()===1, '1a: empty sheet gets header row');
-assert(sheet1.getLastColumn()===13, '1a: 13 headers');
-assert(sheet1.getDataRange().getValues()[0][12]==='เบอร์โทร', '1a: phone column is last');
+assert(sheet1.getLastColumn()===15, '1a: 15 headers');
+assert(sheet1.getDataRange().getValues()[0].slice(12).join('|')==='เบอร์โทร|Confirmed At|Call Attempts', '1a: phone and confirmation columns at the end');
 const h1 = sheet1.getDataRange().getValues()[0];
 assert(h1[0]==='Timestamp'&&h1[3]==='ชื่อ'&&h1[5]==='จำนวน'&&h1[10]==='Cancel Reason','1a: headers correct');
 
@@ -117,7 +117,7 @@ const h2 = sheet2.getDataRange().getValues()[0];
 assert(h2.includes('ชื่อ'),'1b: missing column ชื่อ added');
 assert(h2.includes('จำนวน'),'1b: missing column จำนวน added');
 assert(h2.includes('Cancel Reason'),'1b: Cancel Reason added');
-assert(h2[h2.length-1]==='เบอร์โทร','1b: phone column appended at the end');
+assert(h2.slice(-3).join('|')==='เบอร์โทร|Confirmed At|Call Attempts','1b: phone and confirmation columns appended at the end');
 assert(sheet2.getDataRange().getValues()[1][0]==='2026-11-26','1b: row1 col1 preserved');
 assert(sheet2.getDataRange().getValues()[1][2]==='101','1b: row1 col3 preserved');
 console.log('TEST 1 done. passed='+passed+' failed='+failed);
@@ -232,6 +232,7 @@ const itemOrder = getOrders_(sheet6).orders[0];
 assert(itemOrder.status==='Pending','5a: order remains active while another item is pending');
 assert(itemOrder.items[0].rowIndex===2&&itemOrder.items[0].status==='Cancelled','5a: KDS receives cancelled item metadata');
 assert(itemOrder.items[1].rowIndex===3&&itemOrder.items[1].status==='Pending','5a: KDS receives active item row index');
+confirmOrder_(sheet6, { orderId:'ORD-ITEM', result:'confirmed' });
 updateStatus_(sheet6, { orderId:'ORD-ITEM', status:'Completed' });
 assert(sheet6.getRange(2,map6.status+1).getValues()[0][0]==='Cancelled','5b: completing order preserves cancelled item');
 assert(sheet6.getRange(3,map6.status+1).getValues()[0][0]==='Completed','5b: completing order updates active item');
@@ -326,7 +327,58 @@ assert(!psheet.getDataRange().getValues().some(r=>r[pm.orderId]==='PH-BAD'), '8e
 const legacy = new SimulatedSheet('Orders', [['Timestamp','เวลา','Room','ชื่อ','Menu Details','จำนวน','Price','Status','Payment','Order ID','Cancel Reason','Slip','Phone'],['2026-11-26','10:00','101','A','Tea','1','50','Pending','Cash','L-1','','',"'0899999999"]], 12345);
 global._testSpreadsheet = new SimulatedSpreadsheet([legacy]);
 ensureOrderColumns_(legacy);
-assert(legacy.getLastColumn()===13 && legacy.getDataRange().getValues()[0][12]==='เบอร์โทร', '8f: existing Phone header reused, not duplicated');
+assert(legacy.getLastColumn()===15 && legacy.getDataRange().getValues()[0][12]==='เบอร์โทร', '8f: existing Phone header reused, not duplicated');
 console.log('TEST 8 done. passed='+passed+' failed='+failed);
+
+// ====== TEST 9: phone confirmation before preparing ======
+console.log('--- TEST 9: order confirmation ---');
+const csheet = new SimulatedSheet('Orders', [], 1306309405);
+global._testSpreadsheet = new SimulatedSpreadsheet([csheet]);
+ensureOrderColumns_(csheet);
+const cm = headerMap_(csheet);
+appendOrder_(csheet, { roomNumber:'401', name:'Ann', phone:'0811111111', orderId:'CF-1', price:200, payment:'Cash', items:[{name:'Soup',quantity:1},{name:'Tea',quantity:1}] });
+let co = getOrders_(csheet).orders.find(o=>o.orderId==='CF-1');
+assert(co.needsConfirmation===true && co.confirmed===false && co.callAttempts===0, '9a: new order waits for phone confirmation');
+assert(co.confirmLate===false, '9a: fresh order is within confirm target time');
+try { updateStatus_(csheet, { orderId:'CF-1', status:'Cooking' }); assert(false,'9b: unconfirmed order must not start'); }
+catch(e) { assert(/confirm this order/.test(e.message), '9b: starting unconfirmed order is blocked'); }
+assert(csheet.getRange(2,cm.status+1).getValues()[0][0]==='Pending', '9b: status unchanged when blocked');
+let cr = confirmOrder_(csheet, { orderId:'CF-1', result:'no_answer' });
+assert(cr.callAttempts===1 && cr.canCancelNoContact===false, '9c: first missed call counted');
+try { updateStatus_(csheet, { orderId:'CF-1', status:'Cancelled', reason:'ติดต่อลูกค้าไม่ได้' }); assert(false,'9d: no-contact cancel needs 3 calls'); }
+catch(e) { assert(/3 times/.test(e.message), '9d: no-contact cancel blocked before 3 attempts'); }
+cr = confirmOrder_(csheet, { orderId:'CF-1', result:'confirmed' });
+assert(cr.status==='success' && !!cr.confirmedAt, '9e: staff confirms order');
+assert(csheet.getRange(2,cm.confirmedAt+1).getValues()[0][0] instanceof Date && csheet.getRange(3,cm.confirmedAt+1).getValues()[0][0] instanceof Date, '9e: confirmation stored on every item row');
+co = getOrders_(csheet).orders.find(o=>o.orderId==='CF-1');
+assert(co.confirmed===true && co.needsConfirmation===false && co.callAttempts===1, '9e: KDS sees confirmed order with call history');
+assert(confirmOrder_(csheet, { orderId:'CF-1', result:'confirmed' }).alreadyConfirmed===true, '9f: repeat confirm is idempotent');
+try { confirmOrder_(csheet, { orderId:'CF-1', result:'no_answer' }); assert(false,'9f'); } catch(e) { assert(/already confirmed/.test(e.message), '9f: missed call after confirm rejected'); }
+updateStatus_(csheet, { orderId:'CF-1', status:'Cooking' });
+assert(csheet.getRange(2,cm.status+1).getValues()[0][0]==='Cooking', '9g: confirmed order can start');
+// no-contact cancel after 3 attempts
+appendOrder_(csheet, { roomNumber:'402', phone:'0822222222', orderId:'CF-2', price:100, items:[{name:'Tea',quantity:1}] });
+[1,2,3].forEach(()=>confirmOrder_(csheet, { orderId:'CF-2', result:'no_answer' }));
+co = getOrders_(csheet).orders.find(o=>o.orderId==='CF-2');
+assert(co.callAttempts===3 && co.canCancel===true && co.cancelReasonOptions.indexOf('ติดต่อลูกค้าไม่ได้')>=0, '9h: 3 missed calls unlock no-contact cancel');
+assert(co.cancelReasonOptions.indexOf('เกินกำหนดเวลาชำระเงิน')<0, '9h: payment timeout not offered for fresh order');
+updateStatus_(csheet, { orderId:'CF-2', status:'Cancelled', reason:'ติดต่อลูกค้าไม่ได้' });
+assert(csheet.getRange(4,cm.cancelReason+1).getValues()[0][0]==='ติดต่อลูกค้าไม่ได้', '9h: no-contact cancel recorded');
+// API routes
+let api = doPostQuiet({ postData:{ contents:JSON.stringify({ action:'confirmOrder', orderId:'CF-1', result:'confirmed', token:'wrong' }) } });
+assert(api.status==='error' && api.message==='KDS authorization failed', '9i: confirm API requires KDS token');
+appendOrder_(csheet, { roomNumber:'403', name:'Secret', phone:'0833333333', orderId:'CF-3', items:[{name:'Tea',quantity:1}] });
+api = doPostQuiet({ postData:{ contents:JSON.stringify({ action:'confirmOrder', orderId:'CF-3', result:'confirmed', token:'test-kds-token' }) } });
+assert(api.status==='success', '9i: authorized confirm API works');
+let st = doGet({ parameter:{ action:'orderStatus', orderId:'CF-3' } });
+assert(st.status==='success' && st.order.confirmed===true && st.order.cancelled===false, '9j: guest status endpoint shows confirmation');
+const stJson = JSON.stringify(st);
+assert(stJson.indexOf('0833333333')<0 && stJson.indexOf('Secret')<0 && stJson.indexOf('403')<0, '9j: guest status endpoint exposes no personal data');
+st = doGet({ parameter:{ action:'orderStatus', orderId:'CF-2' } });
+assert(st.order.cancelled===true && st.order.cancelReason==='ติดต่อลูกค้าไม่ได้', '9k: guest sees cancellation reason');
+st = doGet({ parameter:{ action:'orderStatus', orderId:'NOPE' } });
+assert(st.status==='error', '9l: unknown order id returns error');
+try { confirmOrder_(csheet, { orderId:'CF-3', result:'maybe' }); assert(false,'9m'); } catch(e) { assert(/Result must be/.test(e.message), '9m: invalid result rejected'); }
+console.log('TEST 9 done. passed='+passed+' failed='+failed);
 
 console.log('TOTAL: passed='+passed+' failed='+failed);

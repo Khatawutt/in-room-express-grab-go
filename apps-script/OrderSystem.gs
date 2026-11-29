@@ -4,13 +4,22 @@
 const SHEET_GID = 1306309405;
 const HEADERS = [
   'Timestamp', 'เวลา', 'Room', 'ชื่อ', 'Menu Details', 'จำนวน',
-  'Price', 'Status', 'Payment', 'Order ID', 'Cancel Reason', 'Slip', 'เบอร์โทร'
+  'Price', 'Status', 'Payment', 'Order ID', 'Cancel Reason', 'Slip', 'เบอร์โทร',
+  'Confirmed At', 'Call Attempts'
 ];
 // สลิปโอนเงินเก็บใน Google Drive ของเจ้าของสคริปต์ (ไฟล์ส่วนตัว ไม่แชร์สาธารณะ)
 const SLIP_FOLDER_NAME = 'MANA In-Room Slips';
 const SLIP_MAX_BYTES = 5 * 1024 * 1024;
 const SLIP_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
-const CANCEL_REASON_OPTIONS = ['เกินกำหนดเวลาชำระเงิน'];
+const PAYMENT_TIMEOUT_REASON = 'เกินกำหนดเวลาชำระเงิน';
+const NO_CONTACT_REASON = 'ติดต่อลูกค้าไม่ได้';
+const CANCEL_REASON_OPTIONS = [PAYMENT_TIMEOUT_REASON, NO_CONTACT_REASON];
+// ร้านต้องโทรยืนยันกับลูกค้าก่อนเริ่มทำออร์เดอร์ (เปลี่ยนเป็น false เพื่อปิดการบังคับชั่วคราว)
+const REQUIRE_PHONE_CONFIRMATION = true;
+// โทรไม่ติดครบกี่ครั้งจึงยกเลิกด้วยเหตุผล "ติดต่อลูกค้าไม่ได้" ได้
+const MAX_CALL_ATTEMPTS = 3;
+// เป้าหมายเวลาโทรยืนยันหลังรับออร์เดอร์ (นาที) — หน้า Staff ขึ้นสีแดงเมื่อเกิน
+const CONFIRM_TARGET_MINUTES = 5;
 const PAYMENT_TIMEOUT_MS = 60 * 60 * 1000;
 const DAILY_SALES_TIMEZONE = 'Asia/Bangkok';
 const DAILY_CLOSING_SHEET_NAME = 'Daily Sales Closing';
@@ -203,7 +212,9 @@ function headerKey_(value) {
     orderid: 'orderId', cancelreason: 'cancelReason',
     slip: 'slip', slipurl: 'slip', 'สลิป': 'slip',
     phone: 'phone', tel: 'phone', telephone: 'phone', mobile: 'phone',
-    'เบอร์โทร': 'phone', 'เบอร์โทรศัพท์': 'phone', 'โทรศัพท์': 'phone'
+    'เบอร์โทร': 'phone', 'เบอร์โทรศัพท์': 'phone', 'โทรศัพท์': 'phone',
+    confirmedat: 'confirmedAt', confirmed: 'confirmedAt', 'ยืนยันเมื่อ': 'confirmedAt',
+    callattempts: 'callAttempts', 'โทรไม่ติด': 'callAttempts'
   };
   return aliases[compact] || compact;
 }
@@ -243,10 +254,11 @@ function ensureOrderColumns_(sheet) {
   ensureColumnAfter_(sheet, 'room', 'name', 'ชื่อ');
   ensureColumnAfter_(sheet, 'menu', 'menu', 'Menu Details');
   ensureColumnAfter_(sheet, 'menu', 'quantity', 'จำนวน');
-  ['price', 'status', 'payment', 'orderId', 'cancelReason', 'slip', 'phone'].forEach(key => {
+  ['price', 'status', 'payment', 'orderId', 'cancelReason', 'slip', 'phone', 'confirmedAt', 'callAttempts'].forEach(key => {
     const labels = {
       price: 'Price', status: 'Status', payment: 'Payment',
-      orderId: 'Order ID', cancelReason: 'Cancel Reason', slip: 'Slip', phone: 'เบอร์โทร'
+      orderId: 'Order ID', cancelReason: 'Cancel Reason', slip: 'Slip', phone: 'เบอร์โทร',
+      confirmedAt: 'Confirmed At', callAttempts: 'Call Attempts'
     };
     const map = headerMap_(sheet);
     if (map[key] == null) {
@@ -393,6 +405,8 @@ function getOrders_(sheet) {
         cancelReason: map.cancelReason == null ? '' : shown[map.cancelReason],
         slip: map.slip == null ? '' : String(row[map.slip] || ''),
         phone: map.phone == null ? '' : String(shown[map.phone] || '').replace(/^'/, ''),
+        confirmedAt: '',
+        callAttempts: 0,
         rowIndex: i + 1,
         rowIndexes: [],
         items: []
@@ -416,6 +430,8 @@ function getOrders_(sheet) {
     if (!order.payment && map.payment != null) order.payment = shown[map.payment] || '';
     if (!order.slip && map.slip != null) order.slip = String(row[map.slip] || '');
     if (!order.phone && map.phone != null) order.phone = String(shown[map.phone] || '').replace(/^'/, '');
+    if (!order.confirmedAt && map.confirmedAt != null) order.confirmedAt = isoOrEmpty_(row[map.confirmedAt]);
+    if (map.callAttempts != null) order.callAttempts = Math.max(order.callAttempts, Number(row[map.callAttempts]) || 0);
   }
 
   const orders = Object.keys(grouped).map(key => {
@@ -428,14 +444,117 @@ function getOrders_(sheet) {
       entry.name + (entry.quantity ? ' (x' + entry.quantity + ')' : '')
     ).join('\n');
     order.overdue = isOverduePending_(order.status, order.createdAt || order.timestamp, nowMs);
-    order.canCancel = order.overdue;
-    order.cancelReasonOptions = order.canCancel ? CANCEL_REASON_OPTIONS : [];
+    order.confirmed = !!order.confirmedAt;
+    order.needsConfirmation = REQUIRE_PHONE_CONFIRMATION && !order.confirmed && isPending_(order.status);
+    order.confirmLate = order.needsConfirmation && !!order.createdAt
+      && nowMs - Date.parse(order.createdAt) >= CONFIRM_TARGET_MINUTES * 60 * 1000;
+    order.cancelReasonOptions = cancelReasonsFor_(order, nowMs);
+    order.canCancel = order.cancelReasonOptions.length > 0;
     return order;
   });
   return json({
     status: 'success',
     orders: orders,
-    cancelReasonOptions: CANCEL_REASON_OPTIONS
+    cancelReasonOptions: CANCEL_REASON_OPTIONS,
+    maxCallAttempts: MAX_CALL_ATTEMPTS,
+    confirmTargetMinutes: CONFIRM_TARGET_MINUTES
+  });
+}
+
+function isPending_(status) {
+  return String(status || '').trim().toLowerCase() === 'pending';
+}
+
+function isoOrEmpty_(value) {
+  const ms = timestampMs_(value);
+  return value === '' || value == null || ms == null ? '' : new Date(ms).toISOString();
+}
+
+// เหตุผลยกเลิกที่ใช้ได้กับออร์เดอร์นี้ตอนนี้
+function cancelReasonsFor_(order, nowMs) {
+  const reasons = [];
+  if (isOverduePending_(order.status, order.createdAt || order.timestamp, nowMs)) reasons.push(PAYMENT_TIMEOUT_REASON);
+  if (isPending_(order.status) && !order.confirmedAt && order.callAttempts >= MAX_CALL_ATTEMPTS) reasons.push(NO_CONTACT_REASON);
+  return reasons;
+}
+
+function orderRowIndexes_(sheet, map, orderId) {
+  const rows = sheet.getDataRange().getValues();
+  const indexes = [];
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][map.orderId] || '') === orderId) indexes.push(i + 1);
+  }
+  return { rows: rows, indexes: indexes };
+}
+
+// สรุปสถานะยืนยันของออร์เดอร์จากแถวในชีต
+function confirmationState_(rows, map, indexes) {
+  const active = indexes.filter(i => String(rows[i - 1][map.status] || '').trim().toLowerCase() !== 'cancelled');
+  let confirmedAt = '', callAttempts = 0;
+  indexes.forEach(i => {
+    if (!confirmedAt && map.confirmedAt != null) confirmedAt = isoOrEmpty_(rows[i - 1][map.confirmedAt]);
+    if (map.callAttempts != null) callAttempts = Math.max(callAttempts, Number(rows[i - 1][map.callAttempts]) || 0);
+  });
+  const first = active.length ? rows[active[0] - 1] : rows[indexes[0] - 1];
+  return {
+    active: active,
+    status: active.length ? String(first[map.status] || '').trim() : 'Cancelled',
+    timestamp: first[map.timestamp],
+    confirmedAt: confirmedAt,
+    callAttempts: callAttempts
+  };
+}
+
+// พนักงานบันทึกผลการโทรหาลูกค้า: result = 'confirmed' | 'no_answer'
+function confirmOrder_(sheet, data) {
+  const map = headerMap_(sheet);
+  const orderId = String(data.orderId || '');
+  if (!orderId) throw new Error('Order ID is required');
+  const found = orderRowIndexes_(sheet, map, orderId);
+  if (!found.indexes.length) throw new Error('Order was not found');
+  const state = confirmationState_(found.rows, map, found.indexes);
+  if (!state.active.length) throw new Error('Order has no active items');
+  const result = String(data.result || '');
+
+  if (result === 'confirmed') {
+    if (state.confirmedAt) {
+      return json({ status: 'success', orderId: orderId, confirmedAt: state.confirmedAt, alreadyConfirmed: true });
+    }
+    const now = new Date();
+    found.indexes.forEach(i => sheet.getRange(i, map.confirmedAt + 1).setValue(now));
+    return json({ status: 'success', orderId: orderId, confirmedAt: now.toISOString(), callAttempts: state.callAttempts });
+  }
+  if (result === 'no_answer') {
+    if (state.confirmedAt) throw new Error('Order is already confirmed');
+    const attempts = state.callAttempts + 1;
+    found.indexes.forEach(i => sheet.getRange(i, map.callAttempts + 1).setValue(attempts));
+    return json({
+      status: 'success', orderId: orderId, callAttempts: attempts,
+      canCancelNoContact: isPending_(state.status) && attempts >= MAX_CALL_ATTEMPTS
+    });
+  }
+  throw new Error('Result must be confirmed or no_answer');
+}
+
+// สถานะสำหรับหน้าใบเสร็จของลูกค้า — ไม่คืนข้อมูลส่วนตัว (ชื่อ/เบอร์/ห้อง)
+function orderStatus_(sheet, orderId) {
+  const map = headerMap_(sheet);
+  if (!orderId) throw new Error('Order ID is required');
+  const found = orderRowIndexes_(sheet, map, String(orderId));
+  if (!found.indexes.length) return json({ status: 'error', message: 'Order was not found' });
+  const state = confirmationState_(found.rows, map, found.indexes);
+  const cancelReason = state.active.length ? '' : String(found.rows[found.indexes[0] - 1][map.cancelReason] || '');
+  return json({
+    status: 'success',
+    order: {
+      orderId: String(orderId),
+      status: state.status,
+      confirmed: !!state.confirmedAt,
+      confirmedAt: state.confirmedAt,
+      callAttempts: state.callAttempts,
+      cancelled: !state.active.length,
+      cancelReason: cancelReason
+    }
   });
 }
 
@@ -477,8 +596,14 @@ function updateStatus_(sheet, data) {
     );
     if (!activeRowIndexes.length) throw new Error('Order has no active items');
     const first = sheet.getRange(activeRowIndexes[0], 1, 1, sheet.getLastColumn()).getValues()[0];
-    if (!isOverduePending_(first[map.status], first[map.timestamp], Date.now())) {
+    if (reason === PAYMENT_TIMEOUT_REASON && !isOverduePending_(first[map.status], first[map.timestamp], Date.now())) {
       throw new Error('Only Pending orders older than one hour can be cancelled');
+    }
+    if (reason === NO_CONTACT_REASON) {
+      const state = confirmationState_(currentRows, map, rowIndexes);
+      if (!isPending_(state.status) || state.confirmedAt || state.callAttempts < MAX_CALL_ATTEMPTS) {
+        throw new Error('Call the guest ' + MAX_CALL_ATTEMPTS + ' times before cancelling for no contact');
+      }
     }
     rowIndexes.forEach(rowIndex => {
       sheet.getRange(rowIndex, map.cancelReason + 1).setValue(reason);
@@ -490,6 +615,12 @@ function updateStatus_(sheet, data) {
   const activeRowIndexes = rowIndexes.filter(rowIndex =>
     String(rows[rowIndex - 1][map.status] || '').trim().toLowerCase() !== 'cancelled'
   );
+  if (REQUIRE_PHONE_CONFIRMATION && !isPending_(status) && activeRowIndexes.length) {
+    const state = confirmationState_(rows, map, rowIndexes);
+    if (isPending_(state.status) && !state.confirmedAt) {
+      throw new Error('Call the guest to confirm this order before starting it');
+    }
+  }
   activeRowIndexes.forEach(rowIndex => sheet.getRange(rowIndex, map.status + 1).setValue(status));
   return json({ status: 'success', orderId: orderId, rowIndexes: activeRowIndexes });
 }
@@ -529,6 +660,9 @@ function doGet(e) {
     if (e && e.parameter && e.parameter.action === 'getOrders') {
       return getOrders_(getSheet());
     }
+    if (e && e.parameter && e.parameter.action === 'orderStatus') {
+      return orderStatus_(getSheet(), String(e.parameter.orderId || ''));
+    }
     if (e && e.parameter && e.parameter.action === 'getDailySalesSummary') {
       const date = String(e.parameter.date || todayDateKey_());
       return json({ status: 'success', summary: dailySalesSummary_(getSheet(), date) });
@@ -550,6 +684,10 @@ function doPost(e) {
     if (data.action === 'uploadImage') return handleImageUpload_(data);
     const sheet = getSheet();
     if (data.action === 'updateStatus') return updateStatus_(sheet, data);
+    if (data.action === 'confirmOrder') {
+      requireKdsActionToken_(data);
+      return confirmOrder_(sheet, data);
+    }
     if (data.action === 'cancelItem') {
       requireKdsActionToken_(data);
       return cancelItem_(sheet, data);

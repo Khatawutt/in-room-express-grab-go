@@ -23,6 +23,8 @@
 | `tools/Flipbook/` | ข้อมูลเมนูสำหรับโปรเจกต์ Flipbook |
 | `.github/workflows/scrape_foodstory_modal.yml` | รัน FoodStory scraper ตามกำหนดเวลา/สั่งรันเอง |
 | `docs/SOP-MENU-UPDATE.md` | ขั้นตอนอัปเดตเมนูและตรวจผล |
+| `staff.html` + `js/staff.js` | หน้าพนักงาน: คิวโทรยืนยันออร์เดอร์ (เข้าด้วยรหัส KDS) |
+| `docs/SOP-ORDER-CONFIRM.md` | SOP โทรยืนยันออร์เดอร์ + สคริปต์ + KPI |
 | `serve.ps1` | เซิร์ฟเวอร์ทดสอบในเครื่อง (ไม่ต้องลง Node/Python) |
 
 ## เปิดทดสอบในเครื่อง
@@ -45,6 +47,11 @@ powershell -ExecutionPolicy Bypass -File serve.ps1
 
 POST ไปที่ `CONFIG.appsScriptUrl` โดยส่ง `roomNumber`, `name` (ไม่บังคับ), `phone` (**บังคับ**), `items` (ชื่อ, จำนวน, ราคา, หมายเหตุ), `menu`, `price`, `orderId` และ `payment`; แนบ `slip` เฉพาะช่องทาง Thai QR
 เบอร์โทรลูกค้า (`phone`) บังคับกรอกที่หน้า Checkout เพื่อให้ร้านโทรยืนยันออร์เดอร์/แจ้งเมนูหมด/ประสานการส่ง — รับเบอร์ไทย 10 หลักขึ้นต้น 0 หรือเบอร์ต่างประเทศขึ้นต้น `+` (ตัดช่องว่าง/ขีดอัตโนมัติ) บันทึกลงคอลัมน์ `เบอร์โทร` (คอลัมน์สุดท้ายของชีต, เก็บเป็นข้อความไม่ตัดเลข 0) และส่งกลับใน `getOrders` ฟิลด์ `phone` ให้ KDS
+**ร้านต้องโทรยืนยันทุกออร์เดอร์ก่อนเริ่มทำ** (`REQUIRE_PHONE_CONFIRMATION`):
+- พนักงานใช้หน้า `/staff` → POST `action=confirmOrder` (`result`: `confirmed` | `no_answer`, ต้องมี `token`) → บันทึกคอลัมน์ `Confirmed At` / `Call Attempts`
+- `updateStatus` เปลี่ยนจาก Pending ไปสถานะอื่นไม่ได้จนกว่าจะยืนยัน; โทรไม่ติดครบ 3 ครั้งยกเลิกด้วยเหตุผล `ติดต่อลูกค้าไม่ได้` ได้
+- `getOrders` คืน `confirmed`, `confirmedAt`, `callAttempts`, `needsConfirmation`, `confirmLate` ให้ KDS
+- ใบเสร็จลูกค้าเรียก GET `action=orderStatus&orderId=` ทุก 15 วินาที (ไม่คืนชื่อ/เบอร์/ห้อง) เพื่อแสดง "ยืนยันแล้ว"
 **ลำดับ Deploy:** อัปเดต Apps Script (New version) ก่อน แล้วค่อย deploy หน้าเว็บ — ฝั่งสคริปต์ยังรับออร์เดอร์ที่ไม่มีเบอร์ได้ (รองรับแอปเวอร์ชันเก่าที่แคชอยู่)
 หมายเหตุจากแขก (เช่น "Less spicy") ต่อท้ายชื่อเมนูในวงเล็บ `[...]` เป็นภาษาอังกฤษเสมอ เพื่อให้ครัวอ่านง่าย
 ชำระเงินได้ 4 ช่องทาง: Thai QR (PromptPay พร้อมแนบสลิป), Alipay (พนักงานนำ QR ไปให้สแกนเมื่อส่งถึงห้อง), บัตรเครดิต Visa/Mastercard/JCB (ชำระที่ร้าน), เงินสด (ชำระที่เคาน์เตอร์ร้าน)

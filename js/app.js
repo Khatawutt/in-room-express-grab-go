@@ -451,12 +451,27 @@
     const labels = T.steps.slice();
     if (S.rc.pay === 'store' || S.rc.pay === 'card') labels[1] = T.stepStore;
     else if (S.rc.pay === 'alipay') labels[1] = T.stepRoom;
-    const steps = labels.map((label, k) => `<li class="${k === 0 ? 'done' : ''}"><span class="dot"></span><span class="step-label">${esc(label)}</span>
-      <span class="sub num">${k === 0 ? esc(S.rc.time.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })) : ''}</span></li>`).join('');
+    const rc = S.rc, hhmm = d => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    const confTime = rc.confirmedAt ? hhmm(new Date(rc.confirmedAt)) : '';
+    labels.splice(1, 0, rc.confirmed ? T.stepConfirmed : T.stepConfirm);
+    const steps = labels.map((label, k) => {
+      const done = k === 0 || (k === 1 && rc.confirmed), current = k === 1 && !rc.confirmed && !rc.cancelled;
+      return `<li class="${done ? 'done' : ''}${current ? ' current' : ''}"><span class="dot"></span><span class="step-label">${esc(label)}</span>
+      <span class="sub num">${k === 0 ? esc(hhmm(rc.time)) : k === 1 ? esc(confTime) : ''}</span></li>`;
+    }).join('');
+    const callShop = `<a class="confirm-call" href="tel:${esc(C.storePhone)}">${esc(T.missedCall)} ${esc(C.storePhoneDisplay || C.storePhone)}</a>`;
+    const confirmBox = rc.cancelled
+      ? `<div class="confirm-box cancelled" role="status"><strong>${esc(T.confirmCancelled)}</strong>${rc.cancelReason ? ` · ${esc(rc.cancelReason)}` : ''}${callShop}</div>`
+      : rc.confirmed
+        ? `<div class="confirm-box ok" role="status">${ICON.check}<span>${esc(T.confirmDone.replace('{t}', confTime))}</span></div>`
+        : `<div class="confirm-box wait" role="status"><span>${esc(rc.phone
+            ? T.confirmWait.replace('{phone}', rc.phone).replace('{m}', C.confirmTargetMinutes || 5)
+            : T.confirmWaitNoPhone)}</span>${callShop}</div>`;
     box.innerHTML = `
       <div class="rc-top"><div class="langs" data-lang-switch></div></div>
       <div class="rc-hero"><div class="rc-check">${ICON.check}</div><h1 class="rc-title">${esc(T.received)}</h1>
         <div class="sub">${esc(T.orderNo)} <strong class="num">${esc(d.orderId)}</strong> · ${esc(T.roomL)} ${esc(d.room)}</div></div>
+      ${confirmBox}
       <ol class="panel steps">${steps}</ol>
       <p class="sub small center">${esc(T.stepHint)}</p>
       <div class="panel slip-receipt">
@@ -523,6 +538,7 @@
     $('#menu').hidden = !onMenu;
     if (onMenu) { renderPicks(); renderCats(); renderItems(); }
     renderBar(); renderCheckout(); renderReceipt(); renderDish(); renderDev();
+    scheduleStatusPoll();
   }
 
   function updateArrows(el, prevSel, nextSel) {
@@ -664,10 +680,33 @@
       return;
     }
     if (S.slip) URL.revokeObjectURL(S.slip.url);
-    S.rc = { orderId, room, name, phone, items, total: tot, time: new Date(), pay: S.pay };
+    S.rc = { orderId, room, name, phone, items, total: tot, time: new Date(), pay: S.pay, confirmed: false, confirmedAt: '', cancelled: false, cancelReason: '' };
     S.cart = {}; S.slip = null; S.pendingOrderId = null; S.err = '';
     saveCart();
     go('receipt', 'replace');
+  }
+
+  // Receipt polls the order system until the restaurant confirms (or cancels) the order
+  let statusTimer = null;
+  async function pollOrderStatus() {
+    statusTimer = null;
+    const rc = S.rc;
+    if (S.screen !== 'receipt' || !rc || rc.confirmed || rc.cancelled || !C.appsScriptUrl) return;
+    try {
+      const url = C.appsScriptUrl + '?action=orderStatus&orderId=' + encodeURIComponent(rc.orderId);
+      const j = await (await fetch(url)).json();
+      if (j && j.status === 'success' && j.order && S.rc === rc) {
+        const changed = j.order.confirmed !== rc.confirmed || j.order.cancelled !== rc.cancelled;
+        rc.confirmed = !!j.order.confirmed; rc.confirmedAt = j.order.confirmedAt || '';
+        rc.cancelled = !!j.order.cancelled; rc.cancelReason = j.order.cancelReason || '';
+        if (changed && S.screen === 'receipt') renderReceipt();
+      }
+    } catch (e) { /* offline or endpoint not deployed yet: keep waiting */ }
+    scheduleStatusPoll();
+  }
+  function scheduleStatusPoll() {
+    if (statusTimer || S.screen !== 'receipt' || !S.rc || S.rc.confirmed || S.rc.cancelled) return;
+    statusTimer = setTimeout(pollOrderStatus, C.orderStatusPollMs || 15000);
   }
 
   function download(href, filename) {

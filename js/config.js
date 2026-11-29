@@ -33,6 +33,11 @@ window.CONFIG = {
     store: 'Cash / เงินสด (pay at restaurant)'
   },
 
+  // Restaurant calls the guest to confirm every order before cooking
+  confirmTargetMinutes: 5,
+  // How often the receipt checks whether the order was confirmed (ms)
+  orderStatusPollMs: 15000,
+
   // How often to refresh cloud menu photos (ms)
   photoPollMs: 15000
 };

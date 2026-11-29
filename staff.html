@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#141312">
+<title>Order Confirm · MANA</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap">
+<style>
+  :root {
+    --bg: #141312; --card: #1f1d1b; --line: #3a3632; --text: #f4efe6; --muted: #a59d90;
+    --accent: #c9a45c; --ok: #3fa66b; --warn: #e0a030; --danger: #e05252; --r: 12px;
+  }
+  @media (prefers-color-scheme: light) {
+    :root:not([data-theme="dark"]) {
+      --bg: #f6f3ee; --card: #ffffff; --line: #e2dcd2; --text: #201f1d; --muted: #6b655c;
+      --accent: #9a7428; --ok: #1f7a46; --warn: #a86a00; --danger: #b00020;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 "Noto Sans Thai", system-ui, sans-serif; }
+  header { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); padding: 12px 16px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  h1 { font-size: 18px; margin: 0; flex: 1; min-width: 180px; }
+  .badge { background: var(--danger); color: #fff; border-radius: 999px; padding: 1px 9px; font-size: 13px; font-weight: 700; margin-left: 6px; }
+  .badge[hidden] { display: none; }
+  .meta { color: var(--muted); font-size: 12.5px; }
+  main { max-width: 760px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+  .btn { border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 10px; padding: 10px 14px; font: inherit; font-weight: 600; cursor: pointer; min-height: 44px; }
+  .btn:disabled { opacity: .5; cursor: wait; }
+  .btn.ok { background: var(--ok); border-color: var(--ok); color: #fff; }
+  .btn.warn { border-color: var(--warn); color: var(--warn); }
+  .btn.danger { border-color: var(--danger); color: var(--danger); }
+  .btn.small { min-height: 34px; padding: 6px 10px; font-size: 13px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .card.late { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger) inset; }
+  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .room { font-size: 22px; font-weight: 700; }
+  .age { margin-left: auto; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .late .age { color: var(--danger); }
+  .tel { display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--accent); color: #141312; text-decoration: none; font-size: 20px; font-weight: 700; border-radius: 10px; padding: 10px; letter-spacing: .03em; }
+  .tel.none { background: transparent; color: var(--warn); border: 1px dashed var(--warn); font-size: 14px; }
+  .items { margin: 0; padding-left: 18px; color: var(--text); }
+  .items li.cancelled { text-decoration: line-through; color: var(--muted); }
+  .attempts { color: var(--warn); font-weight: 600; font-size: 13px; }
+  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .actions .full { grid-column: 1 / -1; }
+  .empty { text-align: center; color: var(--muted); padding: 28px 12px; border: 1px dashed var(--line); border-radius: var(--r); }
+  .err { color: var(--danger); font-size: 13px; }
+  details.script { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 14px; }
+  details.script summary { cursor: pointer; font-weight: 600; }
+  details.script ol { margin: 8px 0 0; padding-left: 20px; }
+  details.script li { margin-bottom: 6px; }
+  .q { color: var(--accent); }
+  h2 { font-size: 15px; margin: 6px 0 0; color: var(--muted); font-weight: 600; }
+  .done-list { display: flex; flex-direction: column; gap: 6px; }
+  .done-item { display: flex; gap: 10px; font-size: 13.5px; color: var(--muted); border-bottom: 1px solid var(--line); padding: 6px 0; }
+  .done-item strong { color: var(--text); }
+  #login { max-width: 380px; margin: 60px auto; }
+  #login input { width: 100%; font: inherit; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); min-height: 44px; }
+  [hidden] { display: none !important; }
+  @media (max-width: 420px) { .actions { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+  <section id="login" class="card" hidden>
+    <h1>หน้ายืนยันออร์เดอร์ (พนักงาน)</h1>
+    <p class="meta">ใส่รหัส KDS (ค่า <code>KDS_ACTION_TOKEN</code> ใน Script Properties) เครื่องนี้จะจำไว้</p>
+    <input id="token" type="password" autocomplete="current-password" placeholder="รหัส KDS">
+    <p id="login-err" class="err" hidden></p>
+    <button id="login-btn" class="btn ok" type="button">เข้าสู่ระบบ</button>
+  </section>
+
+  <div id="app" hidden>
+    <header>
+      <h1>รอโทรยืนยัน<span id="count" class="badge" hidden>0</span></h1>
+      <span id="updated" class="meta">กำลังโหลด…</span>
+      <button id="refresh" class="btn small" type="button">รีเฟรช</button>
+      <button id="logout" class="btn small" type="button">ออกจากระบบ</button>
+    </header>
+    <main>
+      <p id="load-err" class="err" role="alert" hidden></p>
+      <details class="script">
+        <summary>สคริปต์โทรยืนยัน (30 วินาที)</summary>
+        <ol>
+          <li><span class="q">"สวัสดีค่ะ/ครับ MANA In-Room Dining ขอเรียนสายคุณ… ห้อง … ค่ะ/ครับ"</span></li>
+          <li>ทวนรายการ จำนวน และหมายเหตุ (แพ้อาหาร / ความเผ็ด) ให้ครบทุกรายการ</li>
+          <li>แจ้งยอดและช่องทางชำระ เช่น "ยอด … บาท ชำระด้วยเงินสดที่ร้านนะคะ/ครับ"</li>
+          <li>แจ้งเวลาโดยประมาณ <span class="q">"อาหารจะถึงห้องประมาณ … นาทีค่ะ/ครับ"</span></li>
+          <li>เมนูหมด → เสนอเมนูทดแทน แล้วทำเครื่องหมายยกเลิกรายการนั้นที่ KDS</li>
+          <li>ลูกค้ายืนยัน → กด <b>ยืนยันแล้ว</b> ทันที (ครัวเริ่มทำได้หลังกดเท่านั้น)</li>
+        </ol>
+      </details>
+      <div id="queue"></div>
+      <h2>ยืนยันแล้ววันนี้</h2>
+      <div id="done" class="done-list"></div>
+    </main>
+  </div>
+
+<script src="js/config.js"></script>
+<script src="js/staff.js"></script>
+</body>
+</html>
