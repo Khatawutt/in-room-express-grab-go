@@ -405,10 +405,12 @@
             <div class="room-row"><label class="field grow"><span class="lbl">${esc(T.roomL)}</span>
               <input id="room" class="room-input" value="${esc(S.room)}" placeholder="${esc(T.roomPh)}" autocomplete="off" maxlength="40" required></label>
               ${qrRoom && S.room === qrRoom ? `<span class="from-qr">${ICON.check}${esc(T.fromQr)}</span>` : ''}</div>
+            <label class="field phone-field"><span class="lbl">${esc(T.phone)} <span class="req">* ${esc(T.required)}</span></span>
+              <input id="phone" type="tel" inputmode="tel" value="${esc(S.phone)}" placeholder="${esc(T.phonePh)}" autocomplete="tel" maxlength="20" required aria-required="true" aria-describedby="phone-hint"
+                ${S.err === T.needPhone || S.err === T.badPhone ? 'aria-invalid="true"' : ''}>
+              <span id="phone-hint" class="field-hint">${esc(T.phoneHint)}</span></label>
             <label class="field"><span class="lbl">${esc(T.guest)}</span>
-              <input id="guest" value="${esc(S.name)}" placeholder="${esc(T.guestPh)}" autocomplete="name" maxlength="60" required></label>
-            <label class="field"><span class="lbl">${esc(T.phone)}</span>
-              <input id="phone" value="${esc(S.phone)}" placeholder="${esc(T.phonePh)}" autocomplete="tel" maxlength="20" required></label>
+              <input id="guest" value="${esc(S.name)}" placeholder="${esc(T.guestPh)}" autocomplete="name" maxlength="60"></label>
           </div></section>
         <section><div class="sec-head"><span class="kicker">${esc(T.orderItems)}</span><span class="sub">${esc(T.item(count()))}</span></div>
           ${lines}
@@ -432,7 +434,7 @@
   function receiptData() {
     const r = S.rc, T = t();
     return {
-      orderId: r.orderId, room: r.room, name: r.name,
+      orderId: r.orderId, room: r.room, name: r.name, phone: r.phone || '',
       timeStr: r.time.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }),
       items: r.items.map(i => ({ label: names(i.item).title + ' ×' + i.qty, amount: fixed(i.price * i.qty) })),
       total: fixed(r.total), totalLabel: (r.pay === 'store' || r.pay === 'card') ? T.dueLabel : T.totalLabel,
@@ -463,6 +465,7 @@
         <div class="kv"><span>${esc(T.date)}</span><span>${esc(d.timeStr)}</span></div>
         <div class="kv"><span>${esc(T.roomL)}</span><span>${esc(d.room)}</span></div>
         ${d.name ? `<div class="kv"><span>${esc(T.guestR)}</span><span>${esc(d.name)}</span></div>` : ''}
+        ${d.phone ? `<div class="kv"><span>${esc(T.phoneR)}</span><span class="num">${esc(d.phone)}</span></div>` : ''}
         <div class="rc-items">${d.items.map(i => `<div class="kv"><span>${esc(i.label)}</span><span class="num">${i.amount}</span></div>`).join('')}</div>
         <div class="kv strong"><span>${esc(d.totalLabel)}</span><span class="num">${d.total} THB</span></div>
         <div class="kv"><span>${esc(T.payment)}</span><span>${esc(d.payText)}</span></div>
@@ -604,13 +607,21 @@
     });
   }
 
+  // Same rule as OrderSystem.gs: Thai 0XXXXXXXX(X) or international +XXXXXXXX (8–15 digits)
+  function normalizePhone(value) {
+    const p = String(value || '').trim().replace(/[\s().-]/g, '');
+    return /^(0\d{8,9}|\+\d{8,15})$/.test(p) ? p : '';
+  }
+
   async function placeOrder() {
     const T = t();
     if (!isOrderHoursOpen()) { syncOrderHours(); S.err = T.closedTitle + ' · ' + T.closedSub; renderCheckout(); return; }
     if (S.sending) return;
     if (!S.room.trim()) { S.err = T.needRoom; renderCheckout(); $('#room').focus(); return; }
-    if (!S.name.trim()) { S.err = T.needGuest; renderCheckout(); $('#guest').focus(); return; }
-    if (!S.phone.trim()) { S.err = T.needPhone; renderCheckout(); $('#phone').focus(); return; }
+    const focusPhone = () => { const el = $('#phone'); el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'center' }); };
+    if (!S.phone.trim()) { S.err = T.needPhone; renderCheckout(); focusPhone(); return; }
+    const phone = normalizePhone(S.phone);
+    if (!phone) { S.err = T.badPhone; renderCheckout(); focusPhone(); return; }
     if (S.pay === 'qr' && !S.slip) { S.err = T.needSlip; renderCheckout(); return; }
 
     const m = byId(), EN = I18N.en;
@@ -624,6 +635,7 @@
       room: room,
       roomNumber: room,
       name: name,
+      phone: phone,
       menu: items.map(i => `${i.name} (x${i.qty})` + (i.note ? ` [${i.note}]` : '')).join(', '),
       items: items.map(i => ({ id: i.id, name: i.name, quantity: i.qty, price: i.price, note: i.note })),
       price: tot, orderId, payment: C.payBackend[S.pay]
@@ -652,7 +664,7 @@
       return;
     }
     if (S.slip) URL.revokeObjectURL(S.slip.url);
-    S.rc = { orderId, room, name, items, total: tot, time: new Date(), pay: S.pay };
+    S.rc = { orderId, room, name, phone, items, total: tot, time: new Date(), pay: S.pay };
     S.cart = {}; S.slip = null; S.pendingOrderId = null; S.err = '';
     saveCart();
     go('receipt', 'replace');
@@ -668,6 +680,7 @@
     const d = receiptData(), T = t(), W = 720, P = 48, LH = 34;
     const rows = [[T.orderNo, d.orderId], [T.date, d.timeStr], [T.roomL, d.room]];
     if (d.name) rows.push([T.guestR, d.name]);
+    if (d.phone) rows.push([T.phoneR, d.phone]);
     const H = P * 2 + 120 + (rows.length + d.items.length + 2) * LH + 40 + 3 * LH;
     const c = document.createElement('canvas'), g = c.getContext('2d');
     c.width = W; c.height = H;
@@ -868,7 +881,7 @@
     }
     else if (el.id === 'room') { S.room = el.value; store.set('localStorage', ROOM_KEY, S.room); if (S.err) { S.err = ''; const p = $('#checkout .err-text'); if (p) p.hidden = true; } }
     else if (el.id === 'guest') { S.name = el.value; store.set('localStorage', GUEST_KEY, S.name); }
-    else if (el.id === 'phone') { S.phone = el.value; store.set('localStorage', PHONE_KEY, S.phone); }
+    else if (el.id === 'phone') { S.phone = el.value; store.set('localStorage', PHONE_KEY, S.phone); if (S.err) { S.err = ''; const p = $('#checkout .err-text'); if (p) p.hidden = true; el.removeAttribute('aria-invalid'); } }
     else if (el.id === 'dish-text') S.dtext = el.value;
     else if (el.id === 'crop-zoom') { S.cz = Number(el.value); drawCrop(); }
   });

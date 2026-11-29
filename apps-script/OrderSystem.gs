@@ -4,7 +4,7 @@
 const SHEET_GID = 1306309405;
 const HEADERS = [
   'Timestamp', 'เวลา', 'Room', 'ชื่อ', 'Menu Details', 'จำนวน',
-  'Price', 'Status', 'Payment', 'Order ID', 'Cancel Reason', 'Slip'
+  'Price', 'Status', 'Payment', 'Order ID', 'Cancel Reason', 'Slip', 'เบอร์โทร'
 ];
 // สลิปโอนเงินเก็บใน Google Drive ของเจ้าของสคริปต์ (ไฟล์ส่วนตัว ไม่แชร์สาธารณะ)
 const SLIP_FOLDER_NAME = 'MANA In-Room Slips';
@@ -18,6 +18,8 @@ const DAILY_CLOSING_HEADERS = [
   'Date', 'Closed At', 'Completed Orders', 'Sales Total',
   'Payment Totals JSON', 'Pending Orders', 'Cancelled Orders', 'Orders Missing Price'
 ];
+// เบอร์โทรลูกค้า: ไทย 0XXXXXXXX(X) หรือสากล +XXXXXXXX (8–15 หลัก)
+const PHONE_PATTERN = /^(0\d{8,9}|\+\d{8,15})$/;
 const KDS_ITEM_CANCEL_REASON = 'ลูกค้าไม่เอาแล้ว';
 const KDS_ACTION_TOKEN_PROPERTY = 'KDS_ACTION_TOKEN';
 
@@ -199,7 +201,9 @@ function headerKey_(value) {
     status: 'status',
     payment: 'payment', paymentmethod: 'payment', 'ช่องทางชำระเงิน': 'payment',
     orderid: 'orderId', cancelreason: 'cancelReason',
-    slip: 'slip', slipurl: 'slip', 'สลิป': 'slip'
+    slip: 'slip', slipurl: 'slip', 'สลิป': 'slip',
+    phone: 'phone', tel: 'phone', telephone: 'phone', mobile: 'phone',
+    'เบอร์โทร': 'phone', 'เบอร์โทรศัพท์': 'phone', 'โทรศัพท์': 'phone'
   };
   return aliases[compact] || compact;
 }
@@ -239,10 +243,10 @@ function ensureOrderColumns_(sheet) {
   ensureColumnAfter_(sheet, 'room', 'name', 'ชื่อ');
   ensureColumnAfter_(sheet, 'menu', 'menu', 'Menu Details');
   ensureColumnAfter_(sheet, 'menu', 'quantity', 'จำนวน');
-  ['price', 'status', 'payment', 'orderId', 'cancelReason', 'slip'].forEach(key => {
+  ['price', 'status', 'payment', 'orderId', 'cancelReason', 'slip', 'phone'].forEach(key => {
     const labels = {
       price: 'Price', status: 'Status', payment: 'Payment',
-      orderId: 'Order ID', cancelReason: 'Cancel Reason', slip: 'Slip'
+      orderId: 'Order ID', cancelReason: 'Cancel Reason', slip: 'Slip', phone: 'เบอร์โทร'
     };
     const map = headerMap_(sheet);
     if (map[key] == null) {
@@ -292,6 +296,14 @@ function orderItems_(data) {
   return [{ name: menu, quantity: '' }];
 }
 
+// ตัดช่องว่าง/ขีด/วงเล็บ แล้วตรวจรูปแบบ — ไม่มีเบอร์คืนค่าว่าง (รองรับแอปเวอร์ชันเก่า)
+function normalizePhone_(value) {
+  const phone = String(value == null ? '' : value).trim().replace(/[\s().-]/g, '');
+  if (!phone) return '';
+  if (!PHONE_PATTERN.test(phone)) throw new Error('Phone number is not valid');
+  return phone;
+}
+
 function slipFolder_() {
   const folders = DriveApp.getFoldersByName(SLIP_FOLDER_NAME);
   return folders.hasNext() ? folders.next() : DriveApp.createFolder(SLIP_FOLDER_NAME);
@@ -328,6 +340,7 @@ function appendOrder_(sheet, data) {
   const room = String(data.roomNumber || data.room || '').trim();
   const name = String(data.name || '').trim();
   if (!room) throw new Error('Room is required');
+  const phone = normalizePhone_(data.phone);
   const slipUrl = saveSlip_(data.slip, orderId);
 
   items.forEach((item, index) => {
@@ -344,6 +357,8 @@ function appendOrder_(sheet, data) {
     row[map.orderId] = orderId;
     row[map.cancelReason] = '';
     if (map.slip != null) row[map.slip] = index === 0 ? slipUrl : '';
+    // ใส่ ' นำหน้าให้ชีตเก็บเป็นข้อความ ไม่ตัดเลข 0 ตัวแรก
+    if (map.phone != null) row[map.phone] = phone ? "'" + phone : '';
     sheet.appendRow(row);
   });
   return json({ status: 'success', orderId: orderId, slip: slipUrl ? 'saved' : 'none' });
@@ -377,6 +392,7 @@ function getOrders_(sheet) {
         payment: map.payment == null ? '' : shown[map.payment],
         cancelReason: map.cancelReason == null ? '' : shown[map.cancelReason],
         slip: map.slip == null ? '' : String(row[map.slip] || ''),
+        phone: map.phone == null ? '' : String(shown[map.phone] || '').replace(/^'/, ''),
         rowIndex: i + 1,
         rowIndexes: [],
         items: []
@@ -399,6 +415,7 @@ function getOrders_(sheet) {
     if (!order.price && shown[map.price]) order.price = shown[map.price];
     if (!order.payment && map.payment != null) order.payment = shown[map.payment] || '';
     if (!order.slip && map.slip != null) order.slip = String(row[map.slip] || '');
+    if (!order.phone && map.phone != null) order.phone = String(shown[map.phone] || '').replace(/^'/, '');
   }
 
   const orders = Object.keys(grouped).map(key => {

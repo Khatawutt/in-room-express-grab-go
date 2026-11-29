@@ -98,7 +98,8 @@ const sheet1 = new SimulatedSheet('Orders', [], 12345);
 global._testSpreadsheet = new SimulatedSpreadsheet([sheet1]);
 ensureOrderColumns_(sheet1);
 assert(sheet1.getLastRow()===1, '1a: empty sheet gets header row');
-assert(sheet1.getLastColumn()===12, '1a: 12 headers');
+assert(sheet1.getLastColumn()===13, '1a: 13 headers');
+assert(sheet1.getDataRange().getValues()[0][12]==='เบอร์โทร', '1a: phone column is last');
 const h1 = sheet1.getDataRange().getValues()[0];
 assert(h1[0]==='Timestamp'&&h1[3]==='ชื่อ'&&h1[5]==='จำนวน'&&h1[10]==='Cancel Reason','1a: headers correct');
 
@@ -116,6 +117,7 @@ const h2 = sheet2.getDataRange().getValues()[0];
 assert(h2.includes('ชื่อ'),'1b: missing column ชื่อ added');
 assert(h2.includes('จำนวน'),'1b: missing column จำนวน added');
 assert(h2.includes('Cancel Reason'),'1b: Cancel Reason added');
+assert(h2[h2.length-1]==='เบอร์โทร','1b: phone column appended at the end');
 assert(sheet2.getDataRange().getValues()[1][0]==='2026-11-26','1b: row1 col1 preserved');
 assert(sheet2.getDataRange().getValues()[1][2]==='101','1b: row1 col3 preserved');
 console.log('TEST 1 done. passed='+passed+' failed='+failed);
@@ -299,5 +301,32 @@ let sbadMime=false; try { appendOrder_(ssheet7,{roomNumber:'207',orderId:'BAD',i
 assert(sbadMime, '7f: non-image slips are rejected');
 assert(!ssheet7.getDataRange().getValues().some(r=>r[sm7.orderId]==='BAD'), '7f: rejected order is not written');
 console.log('TEST 7 done. passed='+passed+' failed='+failed);
+
+// ====== TEST 8: guest phone number ======
+console.log('--- TEST 8: guest phone ---');
+const psheet = new SimulatedSheet('Orders', [], 12345);
+global._testSpreadsheet = new SimulatedSpreadsheet([psheet]);
+ensureOrderColumns_(psheet);
+const pm = headerMap_(psheet);
+appendOrder_(psheet, { roomNumber:'301', name:'Nok', phone:'081-234 5678', orderId:'PH-1', price:100, payment:'Cash', items:[{name:'Tea',quantity:1},{name:'Cake',quantity:1}] });
+let pd = psheet.getDataRange().getValues();
+assert(pd[1][pm.phone]==="'0812345678", '8a: phone normalized and stored as text (keeps leading 0)');
+assert(pd[2][pm.phone]==="'0812345678", '8a: phone on every item row for staff lookup');
+const po = getOrders_(psheet).orders.find(o=>o.orderId==='PH-1');
+assert(po && po.phone==='0812345678', '8b: getOrders returns phone for KDS without apostrophe');
+appendOrder_(psheet, { roomNumber:'302', phone:'+66 81 234 5678', orderId:'PH-2', items:[{name:'Tea',quantity:1}] });
+assert(getOrders_(psheet).orders.find(o=>o.orderId==='PH-2').phone==='+66812345678', '8c: international number accepted');
+appendOrder_(psheet, { roomNumber:'303', orderId:'PH-OLD', items:[{name:'Tea',quantity:1}] });
+assert(getOrders_(psheet).orders.find(o=>o.orderId==='PH-OLD').phone==='', '8d: older app without phone still accepted');
+['12345','abc0812345678','08123456789012','+12'].forEach(bad => {
+  let rejected=false; try { appendOrder_(psheet,{roomNumber:'304',phone:bad,orderId:'PH-BAD',items:[{name:'Tea',quantity:1}]}); } catch(e){ rejected=/Phone/.test(e.message); }
+  assert(rejected, '8e: invalid phone rejected: '+bad);
+});
+assert(!psheet.getDataRange().getValues().some(r=>r[pm.orderId]==='PH-BAD'), '8e: rejected order is not written');
+const legacy = new SimulatedSheet('Orders', [['Timestamp','เวลา','Room','ชื่อ','Menu Details','จำนวน','Price','Status','Payment','Order ID','Cancel Reason','Slip','Phone'],['2026-11-26','10:00','101','A','Tea','1','50','Pending','Cash','L-1','','',"'0899999999"]], 12345);
+global._testSpreadsheet = new SimulatedSpreadsheet([legacy]);
+ensureOrderColumns_(legacy);
+assert(legacy.getLastColumn()===13 && legacy.getDataRange().getValues()[0][12]==='เบอร์โทร', '8f: existing Phone header reused, not duplicated');
+console.log('TEST 8 done. passed='+passed+' failed='+failed);
 
 console.log('TOTAL: passed='+passed+' failed='+failed);

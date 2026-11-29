@@ -268,6 +268,11 @@ textarea:focus { border-color: var(--a-accent); }
 .field input:focus { border-bottom-color: var(--a-accent); }
 .field.boxed input { height: 42px; padding: 0 10px; border: 1px solid var(--a-off-bd); border-radius: var(--a-ir); background: var(--a-input); }
 .field.boxed input:focus { border-color: var(--a-accent); }
+.phone-field .lbl { font-size: 12px; font-weight: 600; color: var(--a-text); display: inline-flex; align-items: center; gap: 4px; }
+.phone-field .req { color: var(--danger); font-weight: 600; font-size: 11px; }
+.phone-field input { font-size: 18px; letter-spacing: .02em; border-bottom-width: 2px; border-bottom-color: var(--a-accent); }
+.phone-field input[aria-invalid="true"] { border-bottom-color: var(--danger); }
+.field-hint { font-size: 11.5px; line-height: 1.45; color: var(--a-muted); margin-top: 2px; }
 
 /* ---------- checkout / receipt ---------- */
 .screen { max-width: 600px; margin: 0 auto; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; animation: fade .2s; }
