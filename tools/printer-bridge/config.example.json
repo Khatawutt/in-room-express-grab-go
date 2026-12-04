@@ -1,0 +1,21 @@
+{
+  "listenHost": "127.0.0.1",
+  "listenPort": 8787,
+  "pollSeconds": 5,
+  "appsScriptUrl": "https://script.google.com/macros/s/REPLACE_WITH_DEPLOYMENT_ID/exec",
+  "kdsTokenEnvVar": "MANA_KDS_ACTION_TOKEN",
+  "logoPath": "assets/mana_logo.jpg",
+  "logoWidth": 448,
+  "printers": {
+    "KITCHEN": {
+      "ip": "192.168.5.232",
+      "port": 9100,
+      "timeoutSeconds": 5
+    },
+    "RECEIPT": {
+      "ip": "192.168.5.232",
+      "port": 9100,
+      "timeoutSeconds": 5
+    }
+  }
+}

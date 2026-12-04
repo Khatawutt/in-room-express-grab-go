@@ -15,6 +15,7 @@ class SimulatedRange {
     }
   }
   getValues() { return this.values; }
+  getValue() { return this.values[0] ? this.values[0][0] : ''; }
   getDisplayValues() { return this.values.map(row => row.map(String)); }
   setValue(v) { const r=this.row-1, c=this.col-1; const s=this.sheet; while(s.data.length<=r)s.data.push([]); while(s.data[r].length<=c)s.data[r].push(''); s.data[r][c]=v; s.lastRow=Math.max(s.lastRow,r+1); s.lastCol=Math.max(s.lastCol,c+1); return this; }
   setValues(vs) { const s=this.sheet; for (let i=0;i<vs.length;i++) { const r=this.row-1+i; while(s.data.length<=r)s.data.push([]); for (let j=0;j<vs[i].length;j++) { const c=this.col-1+j; while(s.data[r].length<=c)s.data[r].push(''); s.data[r][c]=vs[i][j]; } } s.lastRow=s.data.length; s.lastCol=s.data[0]?s.data[0].length:0; return this; }
@@ -98,7 +99,7 @@ const sheet1 = new SimulatedSheet('Orders', [], 12345);
 global._testSpreadsheet = new SimulatedSpreadsheet([sheet1]);
 ensureOrderColumns_(sheet1);
 assert(sheet1.getLastRow()===1, '1a: empty sheet gets header row');
-assert(sheet1.getLastColumn()===12, '1a: 12 headers');
+assert(sheet1.getLastColumn()===13, '1a: 13 headers');
 const h1 = sheet1.getDataRange().getValues()[0];
 assert(h1[0]==='Timestamp'&&h1[3]==='ชื่อ'&&h1[5]==='จำนวน'&&h1[10]==='Cancel Reason','1a: headers correct');
 
@@ -242,6 +243,27 @@ assert(sheet6.getRange(4,map6.status+1).getValues()[0][0]==='Pending','5d: faile
 authCancel = doPostQuiet({ postData:{ contents:JSON.stringify({ action:'cancelItem', orderId:'ORD-ITEM-AUTH', rowIndex:4, token:'test-kds-token' }) } });
 assert(authCancel.status==='success'&&sheet6.getRange(4,map6.status+1).getValues()[0][0]==='Cancelled','5e: authorized item cancellation succeeds');
 console.log('TEST 5 done. passed='+passed+' failed='+failed);
+
+// ====== TEST 5B: printer route state ======
+console.log('--- TEST 5B: printer route state ---');
+const sheet5b = new SimulatedSheet('Orders', [], 1306309405);
+global._testSpreadsheet = new SimulatedSpreadsheet([sheet5b]);
+ensureOrderColumns_(sheet5b);
+appendOrder_(sheet5b, {
+  roomNumber:'205', name:'Printer Guest',
+  items:[{name:'Tea',quantity:1},{name:'Cake',quantity:2}],
+  price:250, orderId:'ORD-PRINT'
+});
+const printResult = markPrinted_(sheet5b, { orderId:'ORD-PRINT', route:'KITCHEN' });
+assert(printResult.status==='success','5B: kitchen print status succeeds');
+assert(getOrders_(sheet5b).orders[0].printed==='KITCHEN','5B: KDS sees kitchen print state');
+markPrinted_(sheet5b, { orderId:'ORD-PRINT', route:'RECEIPT' });
+assert(getOrders_(sheet5b).orders[0].printed==='KITCHEN,RECEIPT','5B: duplicate routes are retained once');
+markPrinted_(sheet5b, { orderId:'ORD-PRINT', route:'KITCHEN' });
+assert(getOrders_(sheet5b).orders[0].printed==='KITCHEN,RECEIPT','5B: reprint does not duplicate route');
+try { markPrinted_(sheet5b, { orderId:'ORD-PRINT', route:'BAR' }); assert(false,'5B: invalid route should throw'); }
+catch(e) { assert(e.message==='Print route must be KITCHEN or RECEIPT','5B: invalid route is rejected'); }
+console.log('TEST 5B done. passed='+passed+' failed='+failed);
 
 // ====== TEST 6: daily summary and close ======
 console.log('--- TEST 6: daily sales close ---');
