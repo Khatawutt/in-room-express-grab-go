@@ -21,6 +21,7 @@
 | `test_ordersystem.js` | ทดสอบจำลอง OrderSystem API ใน Node.js (column migration, สั่งออร์เดอร์, ดึงออร์เดอร์ KDS, ยกเลิก pending เกิน 1 ชั่วโมง) |
 | `tools/foodstory-scrape/` | เครื่องมือดึงเมนู FoodStory และ tests |
 | `tools/Flipbook/` | ข้อมูลเมนูสำหรับโปรเจกต์ Flipbook |
+| `tools/printer-bridge/` | Python bridge สำหรับพิมพ์ ESC/POS ไปยังเครื่องพิมพ์เครือข่าย TCP/9100 |
 | `.github/workflows/scrape_foodstory_modal.yml` | รัน FoodStory scraper ตามกำหนดเวลา/สั่งรันเอง |
 | `docs/SOP-MENU-UPDATE.md` | ขั้นตอนอัปเดตเมนูและตรวจผล |
 | `staff.html` + `js/staff.js` | หน้าพนักงาน: คิวโทรยืนยันออร์เดอร์ (เข้าด้วยรหัส KDS) |
@@ -64,7 +65,7 @@ POST ไปที่ `CONFIG.appsScriptUrl` โดยส่ง `roomNumber`, `na
 
 ## ระบบออร์เดอร์และ KDS
 
-นำ `apps-script/OrderSystem.gs` ไปแทนโค้ดรับออร์เดอร์เดิมใน Apps Script ของแท็บชีตที่ใช้งานจริง (ตรวจ `SHEET_GID` ในไฟล์ก่อน) แล้ว Deploy เป็นเวอร์ชันใหม่ของ deployment เดิม ไฟล์จะเพิ่มคอลัมน์ `เวลา`, `ชื่อ`, `จำนวน`, `Payment`, `Order ID` และ `Cancel Reason` โดยแทรกคอลัมน์ติดกับข้อมูลเดิม และเก็บหัวคอลัมน์เดิม/ข้อมูลเดิมไว้
+นำ `apps-script/OrderSystem.gs` ไปแทนโค้ดรับออร์เดอร์เดิมใน Apps Script ของแท็บชีตที่ใช้งานจริง (ตรวจ `SHEET_GID` ในไฟล์ก่อน) แล้ว Deploy เป็นเวอร์ชันใหม่ของ deployment เดิม ไฟล์จะเพิ่มคอลัมน์ `เวลา`, `ชื่อ`, `จำนวน`, `Payment`, `Order ID`, `Cancel Reason`, `Slip` และ `Printed` โดยแทรกคอลัมน์ติดกับข้อมูลเดิม และเก็บหัวคอลัมน์เดิม/ข้อมูลเดิมไว้
 
 ออร์เดอร์ใหม่ที่ส่ง `items` จะถูกบันทึกหนึ่งรายการอาหารต่อหนึ่งแถว พร้อมจำนวน; `GET ?action=getOrders` จะรวมแถวกลับเป็นออร์เดอร์และส่ง `payment`, `items` (รวม `rowIndex` และสถานะรายรายการ), `menu`, `overdue`, `canCancel` และ `cancelReasonOptions` ให้ KDS สำหรับการยกเลิกทั้งออร์เดอร์ ใช้ `POST` `{action:"updateStatus", orderId, status:"Cancelled", reason:"เกินกำหนดเวลาชำระเงิน"}`; เซิร์ฟเวอร์อนุญาตเฉพาะออร์เดอร์ `Pending` ที่เกิน 1 ชั่วโมง การยกเลิกรายการเดี่ยวใช้ `POST` `{action:"cancelItem", orderId, rowIndex}` และบันทึกเหตุผล `ลูกค้าไม่เอาแล้ว` ในแถวนั้น โดยไม่คำนวณยอดหรือคืนเงินอัตโนมัติ
 
@@ -74,7 +75,19 @@ POST ไปที่ `CONFIG.appsScriptUrl` โดยส่ง `roomNumber`, `na
 
 **ขั้นตอน Deploy (ต้องทำครบ):** วาง `OrderSystem.gs` และ `ImageUpload.gs` (2 ไฟล์) ใน Apps Script ของชีต → ตั้ง Script Property `KDS_ACTION_TOKEN` → Deploy → Manage deployments → Edit → New version (ครั้งแรกจะขออนุญาตสิทธิ์ Google Drive ให้กดอนุญาต)
 
-ใบเสร็จฝั่งเว็บแสดงช่องทางชำระเงินอยู่แล้ว ส่วนหน้าจอ KDS และการสั่งพิมพ์ไปยังเครื่อง Bar ไม่ได้อยู่ในซอร์สชุดนี้ จึงต้องปรับแอป KDS/การตั้งค่าเครื่องพิมพ์แยกต่างหาก โดยใช้ข้อมูล `payment`, `menu` หรือ `items` จาก API ด้านบน
+หน้าจอ KDS ภายนอกไม่ได้อยู่ในซอร์สชุดนี้ แต่มี Printer Bridge ด้านล่างสำหรับส่งใบครัวและใบเสร็จไปยังเครื่องพิมพ์ LAN
+
+## Printer Bridge (XPrinter NP80)
+
+- เครื่องพิมพ์แนบทดสอบเป็น XPrinter NP80 ที่ `192.168.5.232:9100`
+- Browser/Web app ไม่เปิด TCP socket ได้ตรง ๆ จึงรัน `tools/printer-bridge/printer_bridge.py` บนเครื่อง KDS/Windows ที่อยู่ในเครือข่ายร้าน
+- Bridge ใช้ `getOrders` ตรวจออเดอร์และพิมพ์แยก route `KITCHEN` / `RECEIPT`; พิมพ์สำเร็จจะเรียก `markPrinted` พร้อม `KDS_ACTION_TOKEN`
+- ตั้งค่า `config.json` จาก `config.example.json` โดยใช้ Apps Script URL จริง; ไฟล์ config และ token ถูกยกเว้นจาก Git
+- ใช้ `install-autostart.ps1` เพื่อติดตั้งการเริ่มอัตโนมัติแบบซ่อนหน้าต่างเมื่อผู้ใช้ลงชื่อเข้าใช้ Windows; token เก็บแบบ DPAPI เฉพาะบัญชีผู้ใช้
+- ใช้ `POST http://127.0.0.1:8787/test-print` แยก route `KITCHEN` หรือ `RECEIPT` เพื่อพิมพ์ตั๋วทดสอบที่ไม่สร้างออเดอร์จริง; ทั้งสองแบบมีโลโก้ MANA
+- คำสั่ง setup, ทดสอบ และรายละเอียด ESC/POS อยู่ใน [tools/printer-bridge/README.md](tools/printer-bridge/README.md)
+- ตรวจการเชื่อมต่อจากเครื่อง Bridge ด้วย `Test-NetConnection -ComputerName 192.168.5.232 -Port 9100`
+- ตรวจล่าสุดจากเครื่อง KDS แล้ว TCP/9100 เชื่อมต่อสำเร็จ
 
 ## ทดสอบระบบออร์เดอร์ในเครื่อง (Node.js)
 

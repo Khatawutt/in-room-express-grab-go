@@ -4,8 +4,8 @@
 const SHEET_GID = 1306309405;
 const HEADERS = [
   'Timestamp', 'เวลา', 'Room', 'ชื่อ', 'Menu Details', 'จำนวน',
-  'Price', 'Status', 'Payment', 'Order ID', 'Cancel Reason', 'Slip', 'เบอร์โทร',
-  'Confirmed At', 'Call Attempts'
+  'Price', 'Status', 'Payment', 'Order ID', 'Cancel Reason', 'Slip', 'Printed',
+  'เบอร์โทร', 'Confirmed At', 'Call Attempts'
 ];
 // สลิปโอนเงินเก็บใน Google Drive ของเจ้าของสคริปต์ (ไฟล์ส่วนตัว ไม่แชร์สาธารณะ)
 const SLIP_FOLDER_NAME = 'MANA In-Room Slips';
@@ -211,6 +211,7 @@ function headerKey_(value) {
     payment: 'payment', paymentmethod: 'payment', 'ช่องทางชำระเงิน': 'payment',
     orderid: 'orderId', cancelreason: 'cancelReason',
     slip: 'slip', slipurl: 'slip', 'สลิป': 'slip',
+    printed: 'printed', printstatus: 'printed',
     phone: 'phone', tel: 'phone', telephone: 'phone', mobile: 'phone',
     'เบอร์โทร': 'phone', 'เบอร์โทรศัพท์': 'phone', 'โทรศัพท์': 'phone',
     confirmedat: 'confirmedAt', confirmed: 'confirmedAt', 'ยืนยันเมื่อ': 'confirmedAt',
@@ -254,11 +255,11 @@ function ensureOrderColumns_(sheet) {
   ensureColumnAfter_(sheet, 'room', 'name', 'ชื่อ');
   ensureColumnAfter_(sheet, 'menu', 'menu', 'Menu Details');
   ensureColumnAfter_(sheet, 'menu', 'quantity', 'จำนวน');
-  ['price', 'status', 'payment', 'orderId', 'cancelReason', 'slip', 'phone', 'confirmedAt', 'callAttempts'].forEach(key => {
+  ['price', 'status', 'payment', 'orderId', 'cancelReason', 'slip', 'printed', 'phone', 'confirmedAt', 'callAttempts'].forEach(key => {
     const labels = {
       price: 'Price', status: 'Status', payment: 'Payment',
-      orderId: 'Order ID', cancelReason: 'Cancel Reason', slip: 'Slip', phone: 'เบอร์โทร',
-      confirmedAt: 'Confirmed At', callAttempts: 'Call Attempts'
+      orderId: 'Order ID', cancelReason: 'Cancel Reason', slip: 'Slip', printed: 'Printed',
+      phone: 'เบอร์โทร', confirmedAt: 'Confirmed At', callAttempts: 'Call Attempts'
     };
     const map = headerMap_(sheet);
     if (map[key] == null) {
@@ -404,6 +405,7 @@ function getOrders_(sheet) {
         payment: map.payment == null ? '' : shown[map.payment],
         cancelReason: map.cancelReason == null ? '' : shown[map.cancelReason],
         slip: map.slip == null ? '' : String(row[map.slip] || ''),
+        printed: map.printed == null ? '' : String(row[map.printed] || ''),
         phone: map.phone == null ? '' : String(shown[map.phone] || '').replace(/^'/, ''),
         confirmedAt: '',
         callAttempts: 0,
@@ -644,6 +646,34 @@ function cancelItem_(sheet, data) {
   return json({ status: 'success', orderId: orderId, rowIndex: rowIndex });
 }
 
+function markPrinted_(sheet, data) {
+  const map = headerMap_(sheet);
+  const orderId = String(data.orderId || '').trim();
+  const route = String(data.route || '').trim().toUpperCase();
+  if (!orderId) throw new Error('Order ID is required');
+  if (!['KITCHEN', 'RECEIPT'].includes(route)) throw new Error('Print route must be KITCHEN or RECEIPT');
+  if (map.orderId == null) throw new Error('Order ID column was not found');
+  if (map.printed == null) throw new Error('Printed column was not found');
+
+  const rows = sheet.getDataRange().getValues();
+  const rowIndexes = [];
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][map.orderId] || '') === orderId) rowIndexes.push(i + 1);
+  }
+  if (!rowIndexes.length) throw new Error('Order was not found');
+
+  const stamp = Utilities.formatDate(new Date(), DAILY_SALES_TIMEZONE, 'yyyy-MM-dd HH:mm:ss') + ' ' + route;
+  rowIndexes.forEach(rowIndex => {
+    const current = String(sheet.getRange(rowIndex, map.printed + 1).getValue() || '');
+    const routes = current.split(',').map(value => value.trim()).filter(Boolean);
+    if (routes.indexOf(route) < 0) {
+      routes.push(route);
+      sheet.getRange(rowIndex, map.printed + 1).setValue(routes.join(','));
+    }
+  });
+  return json({ status: 'success', orderId: orderId, route: route, printedAt: stamp, rowIndexes: rowIndexes });
+}
+
 function requireKdsActionToken_(data) {
   const expected = PropertiesService.getScriptProperties().getProperty(KDS_ACTION_TOKEN_PROPERTY);
   if (!expected) throw new Error(KDS_ACTION_TOKEN_PROPERTY + ' is not configured in Script Properties');
@@ -691,6 +721,10 @@ function doPost(e) {
     if (data.action === 'cancelItem') {
       requireKdsActionToken_(data);
       return cancelItem_(sheet, data);
+    }
+    if (data.action === 'markPrinted') {
+      requireKdsActionToken_(data);
+      return markPrinted_(sheet, data);
     }
     if (data.action === 'closeDailySales') {
       requireKdsActionToken_(data);
