@@ -75,6 +75,26 @@ Run the local bridge tests from the repository root:
 py -3 -m unittest discover -s tools\printer-bridge -p "test_*.py" -v
 ```
 
+## Print or reprint an order
+
+Use the Order ID from the sheet, KDS or the guest receipt (e.g. `MN261204-1230-ABC`, not case-sensitive).
+Tickets are marked `** REPRINT **` so the kitchen does not cook twice.
+
+```powershell
+.\tools\printer-bridge\print-order.ps1 MN261204-1230-ABC                 # guest bill (RECEIPT)
+.\tools\printer-bridge\print-order.ps1 MN261204-1230-ABC -Route KITCHEN  # kitchen ticket
+.\tools\printer-bridge\print-order.ps1 MN261204-1230-ABC -Route BOTH     # both
+```
+
+Without the script:
+
+```powershell
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8787/print `
+  -ContentType 'application/json' -Body '{"orderId":"MN261204-1230-ABC","route":"RECEIPT"}'
+```
+
+To make the bridge check for new orders right away instead of waiting 5 seconds: `Invoke-RestMethod http://127.0.0.1:8787/poll`
+
 ## Troubleshooting: bills not printing at the bar
 
 Run these on the bar workstation, in order:

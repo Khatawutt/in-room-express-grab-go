@@ -171,5 +171,18 @@ class PollTests(unittest.TestCase):
         self.assertIn(b"\x1bt\x1a", job)
 
 
+    def test_manual_print_by_order_id(self):
+        orders = {"status": "success", "orders": [self.order("MN1-ABC"), self.order("MN2-XYZ")]}
+        sent = []
+        with patch.object(bridge, "api_get_orders", return_value=orders), \
+             patch.object(bridge, "print_route", side_effect=lambda o, r, reprint=False: sent.append((o["orderId"], r, reprint))):
+            result = bridge.print_order("mn2-xyz", "BOTH")
+            self.assertEqual(result["routes"], ["KITCHEN", "RECEIPT"])
+            self.assertEqual(sent, [("MN2-XYZ", "KITCHEN", True), ("MN2-XYZ", "RECEIPT", True)])
+            with self.assertRaises(LookupError):
+                bridge.print_order("NOPE", "RECEIPT")
+        self.assertIn("REPRINT".encode(), bridge.escpos_job(self.order("A"), "KITCHEN", reprint=True))
+
+
 if __name__ == "__main__":
     unittest.main()

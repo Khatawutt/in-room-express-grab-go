@@ -142,7 +142,7 @@ def escpos_logo():
     return b"\x1d\x76\x30\x00" + bytes((width_low, width_high, height_low, height_high)) + raster
 
 
-def escpos_job(order, route):
+def escpos_job(order, route, reprint=False):
     commands = bytearray()
     commands += b"\x1b\x40"
     # ESC t n: printer code page for Thai. XPrinter models differ; set "codePage" in config.json
@@ -156,6 +156,8 @@ def escpos_job(order, route):
     commands += b"\x1b\x45\x00"
     commands += b"\x1b\x61\x00"
     commands += escpos_text(("KITCHEN ORDER" if route == "KITCHEN" else "GUEST RECEIPT")) + b"\n"
+    if reprint:
+        commands += b"\x1b\x45\x01" + escpos_text("** REPRINT / พิมพ์ซ้ำ **") + b"\x1b\x45\x00\n"
     commands += escpos_text("-" * 32) + b"\n"
     commands += escpos_text("Order: " + order.get("orderId", "")) + b"\n"
     commands += escpos_text("Room: " + order.get("room", "") + "  Time: " + order.get("time", "")) + b"\n"
@@ -186,9 +188,9 @@ def escpos_job(order, route):
     return bytes(commands)
 
 
-def print_route(order, route):
+def print_route(order, route, reprint=False):
     printer = CONFIG["printers"][route]
-    payload = escpos_job(order, route)
+    payload = escpos_job(order, route, reprint)
     with socket.create_connection(
         (printer["ip"], int(printer["port"])),
         timeout=float(printer.get("timeoutSeconds", 5)),
@@ -327,6 +329,24 @@ def test_print(route):
     return print_route(order, route)
 
 
+def print_order(order_id, route):
+    """Manually (re)print one real order. Tickets are marked REPRINT so the kitchen does not cook twice."""
+    order_id = str(order_id or "").strip()
+    if not order_id:
+        raise ValueError("orderId is required")
+    routes = ("KITCHEN", "RECEIPT") if route == "BOTH" else (route,)
+    result = api_get_orders()
+    if result.get("status") != "success":
+        raise RuntimeError(result.get("message", "Unknown API error"))
+    matches = [o for o in result.get("orders", []) if str(o.get("orderId", "")).upper() == order_id.upper()]
+    if not matches:
+        raise LookupError("Order {} was not found".format(order_id))
+    order = matches[0]
+    for each in routes:
+        print_route(order, each, reprint=True)
+    return {"orderId": order.get("orderId"), "room": order.get("room"), "routes": list(routes)}
+
+
 def poll_loop():
     while True:
         try:
@@ -364,7 +384,10 @@ class Handler(BaseHTTPRequestHandler):
         return self.send_json(404, {"status": "error", "message": "Not found"})
 
     def do_POST(self):
-        if urllib.parse.urlparse(self.path).path != "/test-print":
+        path = urllib.parse.urlparse(self.path).path
+        if path == "/print":
+            return self.handle_print()
+        if path != "/test-print":
             return self.send_json(404, {"status": "error", "message": "Not found"})
         try:
             length = int(self.headers.get("Content-Length", "0"))
@@ -377,6 +400,23 @@ class Handler(BaseHTTPRequestHandler):
             test_print(route)
             return self.send_json(200, {"status": "success", "route": route, "orderId": "PRINTER-TEST"})
         except (OSError, ValueError, KeyError) as exc:
+            return self.send_json(502, {"status": "error", "message": str(exc)})
+
+    def handle_print(self):
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if length < 1 or length > 1024:
+                return self.send_json(400, {"status": "error", "message": "Invalid print request size"})
+            data = json.loads(self.rfile.read(length).decode("utf-8"))
+            route = str(data.get("route", "RECEIPT")).strip().upper()
+            if route not in ("KITCHEN", "RECEIPT", "BOTH"):
+                return self.send_json(400, {"status": "error", "message": "Route must be KITCHEN, RECEIPT or BOTH"})
+            with lock:
+                printed = print_order(data.get("orderId"), route)
+            return self.send_json(200, dict(status="success", **printed))
+        except LookupError as exc:
+            return self.send_json(404, {"status": "error", "message": str(exc)})
+        except (OSError, ValueError, KeyError, RuntimeError) as exc:
             return self.send_json(502, {"status": "error", "message": str(exc)})
 
     def log_message(self, format, *args):
