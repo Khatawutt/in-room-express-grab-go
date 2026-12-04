@@ -66,7 +66,8 @@ Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8787/test-print `
   -ContentType 'application/json' -Body '{"route":"RECEIPT"}'
 ```
 
-Both ticket types include the supplied MANA logo. `requirements.txt` installs Pillow, used for ESC/POS monochrome logo rasterization.
+Receipt tickets include the supplied MANA logo; kitchen tickets omit the image to keep the kitchen print concise.
+`requirements.txt` installs Pillow, used for ESC/POS monochrome logo rasterization.
 
 Run the local bridge tests from the repository root:
 

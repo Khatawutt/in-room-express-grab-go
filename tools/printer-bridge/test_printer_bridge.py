@@ -22,13 +22,16 @@ class PrinterBridgeTests(unittest.TestCase):
             "price": "100",
         }
 
-    def test_kitchen_and_receipt_jobs_include_logo_raster(self):
-        for route, label in (("KITCHEN", b"KITCHEN ORDER"), ("RECEIPT", b"GUEST RECEIPT")):
-            with self.subTest(route=route):
-                job = bridge.escpos_job(self.order, route)
-                self.assertIn(b"\x1d\x76\x30\x00", job)
-                self.assertIn(label, job)
-                self.assertIn(b"TEST-1", job)
+    def test_only_receipt_job_includes_logo_raster(self):
+        kitchen_job = bridge.escpos_job(self.order, "KITCHEN")
+        receipt_job = bridge.escpos_job(self.order, "RECEIPT")
+
+        self.assertNotIn(b"\x1d\x76\x30\x00", kitchen_job)
+        self.assertIn(b"KITCHEN ORDER", kitchen_job)
+        self.assertIn(b"\x1d\x76\x30\x00", receipt_job)
+        self.assertIn(b"GUEST RECEIPT", receipt_job)
+        self.assertIn(b"TEST-1", kitchen_job)
+        self.assertIn(b"TEST-1", receipt_job)
 
     def test_test_print_targets_only_the_requested_printer(self):
         for route in ("KITCHEN", "RECEIPT"):

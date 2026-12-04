@@ -79,8 +79,9 @@ def escpos_job(order, route):
     commands += b"\x1b\x40"
     commands += b"\x1b\x74\x1a"
     commands += b"\x1b\x61\x01"
-    commands += escpos_logo()
-    commands += b"\n"
+    if route == "RECEIPT":
+        commands += escpos_logo()
+        commands += b"\n"
     commands += b"\x1b\x45\x01"
     commands += escpos_text("MANA RATCHAYOTHIN") + b"\n"
     commands += b"\x1b\x45\x00"
