@@ -5,7 +5,7 @@ import threading
 import time
 import urllib.parse
 import urllib.request
-from datetime import datetime
+from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -27,13 +27,81 @@ BRIDGE_STARTED_AT = datetime.now().astimezone()
 lock = threading.Lock()
 last_error = {}
 
+# Orders whose status means no ticket is needed any more
+SKIP_STATUSES = ("cancelled", "completed")
+
+
+# Local ledger of tickets already sent to a printer. It stops the bridge from re-printing the
+# same order every poll when the sheet cannot be marked (old Apps Script deploy, wrong token,
+# Google outage). Unmarked entries are retried with markPrinted only, never re-printed.
+class PrintLedger:
+    def __init__(self, path):
+        self.path = path
+        self.entries = {}
+        try:
+            with self.path.open("r", encoding="utf-8") as handle:
+                self.entries = json.load(handle)
+        except (OSError, ValueError):
+            self.entries = {}
+
+    @staticmethod
+    def key(order_id, route):
+        return str(order_id) + "|" + route
+
+    def printed(self, order_id, route):
+        return self.key(order_id, route) in self.entries
+
+    def record(self, order_id, route, marked):
+        self.entries[self.key(order_id, route)] = {
+            "printedAt": datetime.now().astimezone().isoformat(),
+            "marked": bool(marked),
+        }
+        self.save()
+
+    def set_marked(self, order_id, route):
+        entry = self.entries.get(self.key(order_id, route))
+        if entry and not entry.get("marked"):
+            entry["marked"] = True
+            self.save()
+
+    def unmarked(self):
+        return [key.rsplit("|", 1) for key, entry in self.entries.items() if not entry.get("marked")]
+
+    def prune(self, days=3):
+        cutoff = datetime.now().astimezone() - timedelta(days=days)
+        kept = {}
+        for key, entry in self.entries.items():
+            try:
+                if datetime.fromisoformat(entry["printedAt"]) >= cutoff or not entry.get("marked"):
+                    kept[key] = entry
+            except (KeyError, ValueError):
+                continue
+        if len(kept) != len(self.entries):
+            self.entries = kept
+            self.save()
+
+    def save(self):
+        tmp = self.path.with_suffix(".tmp")
+        with tmp.open("w", encoding="utf-8") as handle:
+            json.dump(self.entries, handle)
+        os.replace(tmp, self.path)
+
+
+def ledger_path():
+    path = Path(CONFIG.get("ledgerPath", "print-ledger.json"))
+    return path if path.is_absolute() else ROOT / path
+
+
+ledger = PrintLedger(ledger_path())
+
 
 def escpos_text(value):
     text = str(value or "").replace("\r", " ").replace("\n", " ")
+    encoding = CONFIG.get("textEncoding", "cp874")
     try:
-        return text.encode("cp874")
+        return text.encode(encoding)
     except UnicodeEncodeError:
-        return text.encode("ascii", "replace")
+        return text.encode(encoding, "replace")
 
 
 def escpos_logo():
@@ -77,7 +145,8 @@ def escpos_logo():
 def escpos_job(order, route):
     commands = bytearray()
     commands += b"\x1b\x40"
-    commands += b"\x1b\x74\x1a"
+    # ESC t n: printer code page for Thai. XPrinter models differ; set "codePage" in config.json
+    commands += b"\x1b\x74" + bytes((int(CONFIG.get("codePage", 26)) & 0xFF,))
     commands += b"\x1b\x61\x01"
     if route == "RECEIPT":
         commands += escpos_logo()
@@ -92,6 +161,10 @@ def escpos_job(order, route):
     commands += escpos_text("Room: " + order.get("room", "") + "  Time: " + order.get("time", "")) + b"\n"
     if order.get("name"):
         commands += escpos_text("Guest: " + order.get("name", "")) + b"\n"
+    if order.get("phone"):
+        commands += escpos_text("Tel: " + order.get("phone", "")) + b"\n"
+    if route == "RECEIPT" and order.get("needsConfirmation"):
+        commands += b"\x1b\x45\x01" + escpos_text("** CALL GUEST TO CONFIRM **") + b"\x1b\x45\x00\n"
     commands += escpos_text("-" * 32) + b"\n"
 
     for item in order.get("items", []):
@@ -162,8 +235,16 @@ def printer_done(order, route):
     return route in [value.strip() for value in printed.split(",") if value.strip()]
 
 
+def print_cutoff():
+    # Orders placed while the bridge was off still print if they are recent enough
+    if CONFIG.get("startAfter"):
+        return CONFIG["startAfter"]
+    catch_up = float(CONFIG.get("catchUpMinutes", 30))
+    return (BRIDGE_STARTED_AT - timedelta(minutes=catch_up)).isoformat()
+
+
 def order_is_after_start(order):
-    start_after = CONFIG.get("startAfter") or BRIDGE_STARTED_AT.isoformat()
+    start_after = print_cutoff()
     created_at = order.get("createdAt")
     if not start_after or not created_at:
         return False
@@ -183,23 +264,53 @@ def poll_once():
 
     printed_count = 0
     errors = []
+    retry_marks(errors)
     for order in result.get("orders", []):
         if not order_is_after_start(order):
             continue
+        if str(order.get("status", "")).strip().lower() in SKIP_STATUSES:
+            continue
         for route in ("KITCHEN", "RECEIPT"):
             if printer_done(order, route):
+                ledger.set_marked(order["orderId"], route)
+                continue
+            # Kitchen starts only after the restaurant phoned the guest (when the sheet supports it)
+            if route == "KITCHEN" and order.get("needsConfirmation"):
+                continue
+            if ledger.printed(order["orderId"], route):
                 continue
             try:
                 print_route(order, route)
-                marked = api_mark_printed(order["orderId"], route)
-                if marked.get("status") != "success":
-                    raise RuntimeError(marked.get("message", "Failed to mark print status"))
-                printed_count += 1
-                last_error.pop(route, None)
             except Exception as exc:
-                errors.append({"orderId": order["orderId"], "route": route, "error": str(exc)})
+                errors.append({"orderId": order["orderId"], "route": route, "error": "printer: " + str(exc)})
                 last_error[route] = str(exc)
+                continue
+            printed_count += 1
+            last_error.pop(route, None)
+            marked = try_mark(order["orderId"], route, errors)
+            ledger.record(order["orderId"], route, marked)
+    ledger.prune()
     return {"status": "success", "printed": printed_count, "errors": errors}
+
+
+def try_mark(order_id, route, errors=None):
+    try:
+        marked = api_mark_printed(order_id, route)
+        if marked.get("status") != "success":
+            raise RuntimeError(marked.get("message", "Failed to mark print status"))
+        last_error.pop("MARK", None)
+        return True
+    except Exception as exc:
+        last_error["MARK"] = "printed but not marked in sheet: " + str(exc)
+        if errors is not None:
+            errors.append({"orderId": order_id, "route": route, "error": "markPrinted: " + str(exc)})
+        return False
+
+
+def retry_marks(errors=None):
+    for order_id, route in ledger.unmarked():
+        if try_mark(order_id, route, errors):
+            ledger.set_marked(order_id, route)
 
 
 def test_print(route):
@@ -237,7 +348,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if urllib.parse.urlparse(self.path).path == "/health":
-            return self.send_json(200, {"status": "ok", "lastError": last_error})
+            return self.send_json(200, {
+                "status": "ok",
+                "lastError": last_error,
+                "printCutoff": print_cutoff(),
+                "unmarkedTickets": ["|".join(entry) for entry in ledger.unmarked()],
+            })
         if urllib.parse.urlparse(self.path).path == "/poll":
             try:
                 with lock:

@@ -2,10 +2,14 @@
   "listenHost": "127.0.0.1",
   "listenPort": 8787,
   "pollSeconds": 5,
+  "catchUpMinutes": 30,
   "appsScriptUrl": "https://script.google.com/macros/s/REPLACE_WITH_DEPLOYMENT_ID/exec",
   "kdsTokenEnvVar": "MANA_KDS_ACTION_TOKEN",
   "logoPath": "assets/mana_logo.jpg",
   "logoWidth": 448,
+  "codePage": 26,
+  "textEncoding": "cp874",
+  "ledgerPath": "print-ledger.json",
   "printers": {
     "KITCHEN": {
       "ip": "192.168.5.232",

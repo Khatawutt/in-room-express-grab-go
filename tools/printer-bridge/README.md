@@ -74,3 +74,34 @@ Run the local bridge tests from the repository root:
 ```powershell
 py -3 -m unittest discover -s tools\printer-bridge -p "test_*.py" -v
 ```
+
+## Troubleshooting: bills not printing at the bar
+
+Run these on the bar workstation, in order:
+
+| # | Check | Command | Expected |
+|---|---|---|---|
+| 1 | Printer power, paper, cover closed, network cable | — | Green light, no blinking error |
+| 2 | Printer reachable | `Test-NetConnection 192.168.5.232 -Port 9100` | `TcpTestSucceeded : True` |
+| 3 | Bridge running | `Invoke-RestMethod http://127.0.0.1:8787/health` | `status: ok` |
+| 4 | Print path works | `test-print` command above with `RECEIPT` | A TEST ticket prints |
+| 5 | Read `lastError` from step 3 | — | Empty |
+
+What `lastError` means:
+
+| Key / message | Meaning | Fix |
+|---|---|---|
+| `KITCHEN` / `RECEIPT`: `timed out`, `refused` | Printer unreachable | Steps 1–2; the printer IP may have changed (set it in `config.json`) |
+| `POLL`: `Set the MANA_KDS_ACTION_TOKEN…` | Bridge started without the token | Start with `run-bridge.ps1`, or rerun `install-autostart.ps1` |
+| `POLL`: HTTP / URL errors | Apps Script URL wrong or Google unreachable | Check `appsScriptUrl` in `config.json` matches the current deployment |
+| `MARK`: `unknown action` | Apps Script deployment is older than `markPrinted` | Deploy `OrderSystem.gs` as a **New version** |
+| `MARK`: `KDS authorization failed` | Token differs from Script Properties | Rerun `install-autostart.ps1` with the correct token |
+
+`unmarkedTickets` in `/health` lists tickets that **did print** but could not be recorded in the sheet.
+The bridge never re-prints them; it retries only the sheet update.
+
+Printing rules:
+- Orders placed up to `catchUpMinutes` (default 30) before the bridge started still print, so a restart does not lose orders. Set `startAfter` to override.
+- Cancelled and completed orders are skipped.
+- When the Apps Script version requires phone confirmation (`needsConfirmation`), the RECEIPT ticket prints immediately (marked `CALL GUEST TO CONFIRM`, with the guest's phone) and the KITCHEN ticket prints once the order is confirmed.
+- Thai looks garbled: change `codePage` in `config.json` (XPrinter Thai pages are often 26, 21 or 20), restart, and use `test-print` to compare.
