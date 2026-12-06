@@ -20,6 +20,8 @@ class PrinterBridgeTests(unittest.TestCase):
         self.prev_ledger = bridge.ledger
         bridge.ledger = bridge.PrintLedger(self.ledger_file)
         bridge.last_error.clear()
+        bridge.failed_attempts.clear()
+        bridge.recent_print_timestamps.clear()
         self.future_iso = (datetime.now(timezone.utc) + timedelta(minutes=5)).isoformat()
         self.order = {
             "orderId": "TEST-1",
@@ -41,6 +43,8 @@ class PrinterBridgeTests(unittest.TestCase):
     def tearDown(self):
         bridge.ledger = self.prev_ledger
         bridge.last_error.clear()
+        bridge.failed_attempts.clear()
+        bridge.recent_print_timestamps.clear()
         self.tmpdir.cleanup()
 
     def test_only_receipt_job_includes_logo_raster_and_stations_are_text_only(self):
@@ -241,6 +245,35 @@ class PrinterBridgeTests(unittest.TestCase):
             bridge.CONFIG.pop("startAfter", None)
             if previous is not None:
                 bridge.CONFIG["startAfter"] = previous
+
+    def test_steak_is_never_routed_to_bar_and_control_bytes_are_stripped(self):
+        self.assertEqual(bridge.classify_item_station({"name": "Wagyu Steak [Medium Rare]"}), "KITCHEN")
+        self.assertEqual(bridge.classify_item_station({"name": "Salmon Steak"}), "KITCHEN")
+        self.assertEqual(bridge.classify_item_station({"name": "Thai Iced Tea"}), "BAR")
+        sanitized = bridge.escpos_text("Guest\x1b\x1d\x1c\x0cName")
+        self.assertNotIn(b"\x1b", sanitized)
+        self.assertNotIn(b"\x1d", sanitized)
+        self.assertNotIn(b"\x1c", sanitized)
+        self.assertNotIn(b"\x0c", sanitized)
+
+    def test_station_tickets_include_payment_and_large_item_text(self):
+        for route in ("KITCHEN", "PIZZA", "BAR", "RECEIPT"):
+            job = bridge.escpos_job(self.order, route)
+            self.assertIn(b"Payment: Cash", job)
+            self.assertIn(b"\x1b\x45\x01\x1d\x21\x01", job)
+
+    def test_failed_printer_attempts_are_capped_to_prevent_infinite_loop(self):
+        with (
+            patch.dict(os.environ, {"MANA_KDS_ACTION_TOKEN": "test-token"}),
+            patch.object(bridge, "api_get_orders", return_value={"status": "success", "orders": [self.order]}),
+            patch.object(bridge, "print_route", side_effect=OSError("printer timeout")) as print_mock,
+        ):
+            bridge.poll_once()
+            bridge.poll_once()
+            bridge.poll_once()
+            bridge.poll_once()
+        # 4 routes * max 2 failed attempts = 8 total calls (NEVER loops infinitely!)
+        self.assertEqual(print_mock.call_count, 8)
 
 
 if __name__ == "__main__":

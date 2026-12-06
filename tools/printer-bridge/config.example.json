@@ -10,7 +10,9 @@
   "codePage": 26,
   "textEncoding": "cp874",
   "cancelChineseMode": true,
-  "lineWidth": 42,
+  "lineWidth": 48,
+  "maxFailedAttempts": 2,
+  "maxSlipsPerMinute": 20,
   "categoryStations": {
     "Pizza": "PIZZA",
     "น้ำ": "BAR",

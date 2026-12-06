@@ -1,4 +1,4 @@
-# MANA In-Room Dining — Auto Push to GitHub Root & Deploy to Vercel Production
+﻿# MANA In-Room Dining — Auto Push to GitHub Root & Deploy to Vercel Production
 $ErrorActionPreference = "Stop"
 Set-Location -Path $PSScriptRoot
 
@@ -17,7 +17,7 @@ if (Get-Command git -ErrorAction SilentlyContinue) {
     }
     git add .
     git commit -m "feat: restore original skin with skin/color switcher, 14 ordered categories, and remove cakes" 2>$null
-    git push -u origin main --force
+    git push -u origin main
 }
 
 if (Get-Command vercel -ErrorAction SilentlyContinue) {

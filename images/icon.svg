@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#141312"/>
+  <rect x="28" y="28" width="456" height="456" rx="72" fill="none" stroke="#c89d54" stroke-width="10"/>
+  <text x="256" y="258" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="140" font-weight="700" fill="#e5c17c" letter-spacing="8">M</text>
+  <text x="256" y="344" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="44" fill="#c89d54" letter-spacing="10">MANA</text>
+  <text x="256" y="392" text-anchor="middle" font-family="Arial, sans-serif" font-size="22" fill="#9e9689" letter-spacing="4">IN-ROOM DINING</text>
+</svg>

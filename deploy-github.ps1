@@ -1,4 +1,4 @@
-# MANA In-Room Dining — Auto Push & Deploy to GitHub (https://github.com/Khatawutt/in-room-express-grab-go)
+﻿# MANA In-Room Dining — Auto Push & Deploy to GitHub (https://github.com/Khatawutt/in-room-express-grab-go)
 param(
     [string]$RepoUrl = "https://github.com/Khatawutt/in-room-express-grab-go.git",
     [string]$Branch = "main",
@@ -49,8 +49,8 @@ if ($status) {
     Write-Host "-> Working tree clean, pushing existing commit..." -ForegroundColor Yellow
 }
 
-Write-Host "-> Pushing to $RepoUrl ($Branch)..." -ForegroundColor Cyan
-git push -u origin $Branch --force
+Write-Host "-> Pushing safely to $RepoUrl ($Branch)..." -ForegroundColor Cyan
+git push -u origin $Branch
 
 if ($LASTEXITCODE -eq 0) {
     Write-Host "`n[SUCCESS] Pushed to https://github.com/Khatawutt/in-room-express-grab-go" -ForegroundColor Green

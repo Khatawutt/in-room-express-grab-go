@@ -210,6 +210,12 @@
   const isRec = i => i && i.desc === 'Recommend';
   const rotateCW = i => /brownie|tiramisu/i.test((i.name_en || '') + ' ' + (i.name || ''));
 
+  const STATIONS = [
+    { id: 'KITCHEN', printer: 'Kitchen' },
+    { id: 'PIZZA', printer: 'Pizza' },
+    { id: 'BAR', printer: 'Bar' }
+  ];
+
   function stationOf(i) {
     if (!i) return 'KITCHEN';
     const rawStation = String(i.station || '').trim().toUpperCase();
@@ -218,10 +224,42 @@
     const text = [i.name, i.name_th, i.name_en, i.name_zh].filter(Boolean).join(' ');
     if (cat === 'pizza' || /pizza|พิซซ่า|披萨/i.test(text)) return 'PIZZA';
     if (cat === 'น้ำ' || cat.includes('cake') || cat.includes('bakery') || cat.includes('beverage') || cat.includes('drink')) return 'BAR';
+    if (cat === 'recommend' && /(เค้ก|บราวนี่|ทีรามิสุ|เบเกอรี่|กาแฟ|โซดา|น้ำแร่|น้ำเปล่า|เบียร์|ไวน์|\b(cake|brownie|tiramisu|cheesecake|bakery|wine|beer|coffee|tea|latte|matcha|soda|smoothie|juice|kombucha)\b)/i.test(text)) return 'BAR';
     return 'KITCHEN';
   }
 
+  function modifiersFor(item) {
+    const mods = (C && C.modifiers) || {};
+    if (!item) return [];
+    const desc = String(item.desc || '').trim();
+    const names = [item.name, item.name_th, item.name_en].filter(Boolean).join(' ');
+    const list = [];
+
+    if ((desc === 'Steak' || /สเต๊ก|สเต็ก|\bsteak\b|พิคานย่า|picanha|วากิว|wagyu/i.test(names)) && !/แซลมอน|ปลากะพง|salmon|sea bass|fish/i.test(names)) {
+      if (mods.doneness) list.push(mods.doneness);
+    }
+    if (stationOf(item) === 'PIZZA') {
+      if (mods.addons_pizza) list.push(mods.addons_pizza);
+    }
+    if (['ยำ', 'ต้ม', 'ผัด', 'ข้าว', 'นู๊ดเดิ้ล'].includes(desc) || (/ข้าวคลุก|ข้าวซอย|ข้าวแมว|เนื้อย่างแม่ชี|ก๋วยเตี๋ยว|ขนมจีน/i.test(names))) {
+      if (mods.spice) list.push(mods.spice);
+      if (['ข้าว', 'ผัด', 'นู๊ดเดิ้ล'].includes(desc) || /ข้าว|ผัด/i.test(names)) {
+        if (mods.addons_thai) list.push(mods.addons_thai);
+      }
+    }
+    if (desc === 'น้ำ') {
+      const isAlcoholOrPlain = /(น้ำเปล่า|น้ำแร่|น้ำแข็ง|โซดาเปล่า|โค้ก|สไปรท์|เป๊ปซี่|ชเวปส์|เบียร์|ไวน์|วิสกี้|โซจู|\b(water|mineral|ice|beer|singha|chang|heineken|asahi|hoegaarden|wine|chardonnay|cabernet|merlot|shiraz|sauvignon|prosecco|champagne|bourbon|whisky|whiskey|gin|vodka|coke|sprite|schweppes)\b)/i.test(names);
+      const isHotOnly = /(ร้อน|\bhot\b)/i.test(names) && !/(เย็น|\biced?\b|ปั่น|smoothie)/i.test(names);
+      if (!isAlcoholOrPlain) {
+        if (mods.sweetness) list.push(mods.sweetness);
+        if (!isHotOnly && mods.ice) list.push(mods.ice);
+      }
+    }
+    return list;
+  }
+
   window.Menu = {
-    loadMenu, fetchCloudPhotos, itemsFromCsv, isRec, rotateCW, stationOf, ORDERED_CATEGORIES, ON_SALE
+    loadMenu, fetchCloudPhotos, itemsFromCsv, isRec, rotateCW, stationOf, modifiersFor,
+    STATIONS, ORDERED_CATEGORIES, ON_SALE
   };
 })();

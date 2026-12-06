@@ -38,14 +38,14 @@ DEFAULT_CATEGORY_STATIONS = {
 }
 PIZZA_RE = re.compile(r"(pizza|พิซซ่า|披萨)", re.IGNORECASE)
 BAR_RE = re.compile(
-    r"(beer|singha|wine|ไวน์|kombucha|คอมบูชา|matcha|มัทฉะ|soda|โซดา|"
-    r"smoothie|สมูทตี้|ปั่น|coffee|กาแฟ|latte|americano|espresso|"
-    r"tea|ชาไทย|ชามะนาว|ชาเขียว|ชาเย็น|ชาร้อน|milk|นมสด|cocoa|โกโก้|"
-    r"coke|โค้ก|sprite|สไปรท์|ginger\s*ale|จินเจอร์เอล|water|น้ำแร่|"
-    r"น้ำมะพร้าว|ice\s*bucket|น้ำแข็ง|juice|น้ำผลไม้|"
-    r"cake|เค้ก|brownie|mousse|pie|พาย|คอนเฟลก)",
+    r"(\b(?:beer|singha|wine|kombucha|matcha|soda|smoothie|coffee|latte|americano|"
+    r"espresso|tea|milk|cocoa|coke|sprite|water|juice|cake|brownie|mousse|pie)\b|"
+    r"ginger\s*ale|ice\s*bucket|"
+    r"ไวน์|คอมบูชา|มัทฉะ|โซดา|สมูทตี้|ปั่น|กาแฟ|ชาไทย|ชามะนาว|ชาเขียว|ชาเย็น|ชาร้อน|"
+    r"นมสด|โกโก้|โค้ก|สไปรท์|จินเจอร์เอล|น้ำแร่|น้ำมะพร้าว|น้ำแข็ง|น้ำผลไม้|เค้ก|พาย|คอนเฟลก)",
     re.IGNORECASE,
 )
+CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]")
 NOTE_SUFFIX_RE = re.compile(r"\s*\[[^\]]*\]\s*$")
 
 
@@ -186,6 +186,8 @@ MENU_CATALOG = load_menu_catalog(CONFIG)
 BRIDGE_STARTED_AT = datetime.now().astimezone()
 lock = threading.Lock()
 last_error = {}
+failed_attempts = {}
+recent_print_timestamps = []
 
 
 def ledger_path():
@@ -302,7 +304,7 @@ def resolve_printer(route):
 
 
 def escpos_text(value):
-    text = str(value or "").replace("\r", " ").replace("\n", " ")
+    text = CONTROL_CHARS_RE.sub(" ", str(value or ""))
     encoding = CONFIG.get("textEncoding", "cp874")
     return text.encode(encoding, "replace")
 
@@ -357,7 +359,7 @@ def escpos_job(order, route, items=None):
 
     code_page = int(printer.get("codePage", CONFIG.get("codePage", 26))) & 0xFF
     cancel_chinese = bool(printer.get("cancelChineseMode", CONFIG.get("cancelChineseMode", True)))
-    line_width = int(printer.get("lineWidth", CONFIG.get("lineWidth", 42)))
+    line_width = int(printer.get("lineWidth", CONFIG.get("lineWidth", 48)))
     divider = "-" * line_width
     selected_items = items if items is not None else active_order_items(order)
 
@@ -371,18 +373,26 @@ def escpos_job(order, route, items=None):
     if route == "RECEIPT":
         commands += escpos_logo()
         commands += b"\n"
-    commands += b"\x1b\x45\x01"
+    commands += b"\x1b\x45\x01\x1d\x21\x01"
     commands += escpos_text("MANA RATCHAYOTHIN") + b"\n"
-    commands += b"\x1b\x45\x00"
+    commands += b"\x1d\x21\x00\x1b\x45\x00"
     commands += b"\x1b\x61\x00"
-    commands += b"\x1b\x45\x01"
+    commands += b"\x1b\x45\x01\x1d\x21\x01"
     commands += escpos_text(STATION_HEADERS[route]) + b"\n"
-    commands += b"\x1b\x45\x00"
+    commands += b"\x1d\x21\x00\x1b\x45\x00"
     commands += escpos_text(divider) + b"\n"
-    commands += escpos_text("Order: " + str(order.get("orderId", ""))) + b"\n"
-    commands += escpos_text("Room: " + str(order.get("room", "")) + "  Time: " + str(order.get("time", ""))) + b"\n"
+    commands += b"\x1b\x45\x01\x1d\x21\x11"
+    commands += escpos_text("Room: " + str(order.get("room", ""))) + b"\n"
+    commands += b"\x1d\x21\x00\x1b\x45\x00"
+    commands += escpos_text("Order: " + str(order.get("orderId", "")) + "  Time: " + str(order.get("time", ""))) + b"\n"
     if order.get("name"):
+        commands += b"\x1b\x45\x01"
         commands += escpos_text("Guest: " + str(order.get("name", ""))) + b"\n"
+        commands += b"\x1b\x45\x00"
+    if order.get("phone"):
+        commands += b"\x1b\x45\x01"
+        commands += escpos_text("Phone: " + str(order.get("phone", ""))) + b"\n"
+        commands += b"\x1b\x45\x00"
     commands += escpos_text(divider) + b"\n"
 
     for item in selected_items:
@@ -390,12 +400,20 @@ def escpos_job(order, route, items=None):
             continue
         quantity = item.get("quantity")
         prefix = str(quantity) + " x " if quantity not in ("", None) else ""
+        # Large bold dish/order name (double height) for easy reading in kitchen/bar & guest receipt
+        commands += b"\x1b\x45\x01\x1d\x21\x01"
         commands += escpos_text(prefix + str(item.get("name", ""))) + b"\n"
+        commands += b"\x1d\x21\x00\x1b\x45\x00"
     commands += escpos_text(divider) + b"\n"
 
+    # Always show payment method on EVERY printed slip (Customer Receipt & Station Tickets)
+    commands += b"\x1b\x45\x01"
+    commands += escpos_text("Payment: " + str(order.get("payment", ""))) + b"\n"
+    commands += b"\x1b\x45\x00"
     if route == "RECEIPT":
-        commands += escpos_text("Payment: " + str(order.get("payment", ""))) + b"\n"
+        commands += b"\x1b\x45\x01\x1d\x21\x01"
         commands += escpos_text("TOTAL: " + str(order.get("price", "") or "0") + " THB") + b"\n"
+        commands += b"\x1d\x21\x00\x1b\x45\x00"
     else:
         commands += escpos_text("Station: " + route) + b"\n"
         commands += escpos_text("Please deliver to room " + str(order.get("room", ""))) + b"\n"
@@ -504,6 +522,20 @@ def retry_marks(errors):
             ledger.set_marked(order_id, route)
 
 
+def _within_rate_limit():
+    limit = int(CONFIG.get("maxSlipsPerMinute", 20))
+    if limit <= 0:
+        return True
+    now = time.monotonic()
+    cutoff = now - 60.0
+    while recent_print_timestamps and recent_print_timestamps[0] < cutoff:
+        recent_print_timestamps.pop(0)
+    if len(recent_print_timestamps) >= limit:
+        return False
+    recent_print_timestamps.append(now)
+    return True
+
+
 def poll_once():
     require_kds_token()
     result = api_get_orders()
@@ -513,6 +545,7 @@ def poll_once():
     printed_count = 0
     errors = []
     retry_marks(errors)
+    max_attempts = int(CONFIG.get("maxFailedAttempts", 2))
 
     for order in result.get("orders", []):
         if not order_is_after_start(order):
@@ -528,18 +561,30 @@ def poll_once():
         for route, route_items in split_order_routes(order):
             if printer_done(order, route):
                 ledger.set_marked(ledger_id, route)
+                failed_attempts.pop((ledger_id, route), None)
                 continue
             if ledger.printed(ledger_id, route):
                 continue
 
+            attempt_key = (ledger_id, route)
+            if max_attempts > 0 and failed_attempts.get(attempt_key, 0) >= max_attempts:
+                continue
+
+            if not _within_rate_limit():
+                last_error["RATE_LIMIT"] = "Paused auto-print: exceeded maxSlipsPerMinute safety cap"
+                errors.append({"orderId": ledger_id, "route": route, "error": "rate_limit"})
+                return {"status": "success", "printed": printed_count, "errors": errors}
+
             try:
                 print_route(order, route, items=route_items)
             except Exception as exc:
+                failed_attempts[attempt_key] = failed_attempts.get(attempt_key, 0) + 1
                 errors.append({"orderId": ledger_id, "route": route, "error": "printer: " + str(exc)})
                 last_error[route] = str(exc)
                 continue
 
             # Persist locally immediately so a markPrinted error can NEVER cause a duplicate print.
+            failed_attempts.pop(attempt_key, None)
             ledger.record(ledger_id, route, marked=False)
             printed_count += 1
             last_error.pop(route, None)
