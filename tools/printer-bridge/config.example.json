@@ -4,10 +4,29 @@
   "pollSeconds": 5,
   "appsScriptUrl": "https://script.google.com/macros/s/REPLACE_WITH_DEPLOYMENT_ID/exec",
   "kdsTokenEnvVar": "MANA_KDS_ACTION_TOKEN",
+  "ledgerPath": "print-ledger.json",
   "logoPath": "assets/mana_logo.jpg",
   "logoWidth": 448,
+  "codePage": 26,
+  "textEncoding": "cp874",
+  "categoryStations": {
+    "Pizza": "PIZZA",
+    "น้ำ": "BAR",
+    "Cake & Bakery": "BAR"
+  },
+  "stationOverrides": {},
   "printers": {
     "KITCHEN": {
+      "ip": "192.168.5.232",
+      "port": 9100,
+      "timeoutSeconds": 5
+    },
+    "PIZZA": {
+      "ip": "192.168.5.232",
+      "port": 9100,
+      "timeoutSeconds": 5
+    },
+    "BAR": {
       "ip": "192.168.5.232",
       "port": 9100,
       "timeoutSeconds": 5

@@ -72,10 +72,10 @@ POST ไปที่ `CONFIG.appsScriptUrl` โดยส่ง `roomNumber`, `na
 
 - เครื่องพิมพ์แนบทดสอบเป็น XPrinter NP80 ที่ `192.168.5.232:9100`
 - Browser/Web app ไม่เปิด TCP socket ได้ตรง ๆ จึงรัน `tools/printer-bridge/printer_bridge.py` บนเครื่อง KDS/Windows ที่อยู่ในเครือข่ายร้าน
-- Bridge ใช้ `getOrders` ตรวจออเดอร์และพิมพ์แยก route `KITCHEN` / `RECEIPT`; พิมพ์สำเร็จจะเรียก `markPrinted` พร้อม `KDS_ACTION_TOKEN`
-- ตั้งค่า `config.json` จาก `config.example.json` โดยใช้ Apps Script URL จริง; ไฟล์ config และ token ถูกยกเว้นจาก Git
+- Bridge ใช้ `getOrders` ตรวจออเดอร์และพิมพ์ **ครั้งเดียวต่อออเดอร์** โดยแยกใบข้อความล้วนตาม station (`KITCHEN`, `PIZZA`, `BAR` — พิมพ์เฉพาะ station ที่มีรายการในออเดอร์) พร้อมใบเสร็จลูกค้า `RECEIPT` รวม 1 ใบ (มีโลโก้ MANA) และบันทึก ledger ในเครื่อง (`print-ledger.json`) เพื่อไม่ให้พิมพ์ซ้ำแม้ `markPrinted` ล้มเหลว
+- ตั้งค่า `config.json` จาก `config.example.json` โดยใช้ Apps Script URL จริง (สามารถชี้ IP แยกแต่ละ station หรือใช้เครื่องเดียวได้); ไฟล์ config, ledger และ token ถูกยกเว้นจาก Git
 - ใช้ `install-autostart.ps1` เพื่อติดตั้งการเริ่มอัตโนมัติแบบซ่อนหน้าต่างเมื่อผู้ใช้ลงชื่อเข้าใช้ Windows; token เก็บแบบ DPAPI เฉพาะบัญชีผู้ใช้
-- ใช้ `POST http://127.0.0.1:8787/test-print` แยก route `KITCHEN` หรือ `RECEIPT` เพื่อพิมพ์ตั๋วทดสอบที่ไม่สร้างออเดอร์จริง; ทั้งสองแบบมีโลโก้ MANA
+- ใช้ `POST http://127.0.0.1:8787/test-print` แยก route `KITCHEN`, `PIZZA`, `BAR` (ข้อความล้วน ไม่มีโลโก้) หรือ `RECEIPT` (มีโลโก้ MANA) เพื่อพิมพ์ตั๋วทดสอบที่ไม่สร้างออเดอร์จริง
 - คำสั่ง setup, ทดสอบ และรายละเอียด ESC/POS อยู่ใน [tools/printer-bridge/README.md](tools/printer-bridge/README.md)
 - ตรวจการเชื่อมต่อจากเครื่อง Bridge ด้วย `Test-NetConnection -ComputerName 192.168.5.232 -Port 9100`
 - ตรวจล่าสุดจากเครื่อง KDS แล้ว TCP/9100 เชื่อมต่อสำเร็จ

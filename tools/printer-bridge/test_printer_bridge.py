@@ -1,5 +1,8 @@
 import importlib.util
+import os
+import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -12,29 +15,193 @@ SPEC.loader.exec_module(bridge)
 
 class PrinterBridgeTests(unittest.TestCase):
     def setUp(self):
+        self.tmpdir = tempfile.TemporaryDirectory()
+        self.ledger_file = Path(self.tmpdir.name) / "print-ledger.json"
+        self.prev_ledger = bridge.ledger
+        bridge.ledger = bridge.PrintLedger(self.ledger_file)
+        bridge.last_error.clear()
+        self.future_iso = (datetime.now(timezone.utc) + timedelta(minutes=5)).isoformat()
         self.order = {
             "orderId": "TEST-1",
             "room": "101",
             "name": "Guest",
             "time": "12:00",
-            "items": [{"name": "Tea", "quantity": 1, "status": "Pending"}],
+            "createdAt": self.future_iso,
+            "status": "Pending",
+            "printed": "",
+            "items": [
+                {"name": "ข้าวผัดกระเพรา [Less spicy]", "quantity": 1, "status": "Pending", "station": "KITCHEN"},
+                {"name": "พิซซ่า เปปโปโรนี-Pepperoni Pizza", "quantity": 1, "status": "Pending", "station": "PIZZA"},
+                {"name": "มัทฉะลาเต้-Matcha Latte", "quantity": 2, "status": "Pending", "station": "BAR"},
+            ],
             "payment": "Cash",
-            "price": "100",
+            "price": "650",
         }
 
-    def test_only_receipt_job_includes_logo_raster(self):
-        kitchen_job = bridge.escpos_job(self.order, "KITCHEN")
-        receipt_job = bridge.escpos_job(self.order, "RECEIPT")
+    def tearDown(self):
+        bridge.ledger = self.prev_ledger
+        bridge.last_error.clear()
+        self.tmpdir.cleanup()
 
-        self.assertNotIn(b"\x1d\x76\x30\x00", kitchen_job)
-        self.assertIn(b"KITCHEN ORDER", kitchen_job)
+    def test_only_receipt_job_includes_logo_raster_and_stations_are_text_only(self):
+        for station, header in (
+            ("KITCHEN", b"KITCHEN STATION"),
+            ("PIZZA", b"PIZZA STATION"),
+            ("BAR", b"BAR STATION"),
+        ):
+            with self.subTest(station=station):
+                job = bridge.escpos_job(self.order, station)
+                self.assertNotIn(b"\x1d\x76\x30\x00", job)
+                self.assertIn(header, job)
+                self.assertIn(b"TEST-1", job)
+                self.assertIn(("Station: " + station).encode("cp874"), job)
+
+        receipt_job = bridge.escpos_job(self.order, "RECEIPT")
         self.assertIn(b"\x1d\x76\x30\x00", receipt_job)
         self.assertIn(b"GUEST RECEIPT", receipt_job)
-        self.assertIn(b"TEST-1", kitchen_job)
         self.assertIn(b"TEST-1", receipt_job)
+        self.assertIn(b"TOTAL: 650 THB", receipt_job)
 
-    def test_test_print_targets_only_the_requested_printer(self):
-        for route in ("KITCHEN", "RECEIPT"):
+    def test_thai_text_preserved_when_mixed_with_non_cp874_characters(self):
+        encoded = bridge.escpos_text("พิซซ่า 披萨 🍕")
+        self.assertIn("พิซซ่า".encode("cp874"), encoded)
+        self.assertIn(b"?", encoded)
+
+    def test_split_order_routes_separates_items_by_station_and_combines_receipt(self):
+        routes = dict(bridge.split_order_routes(self.order))
+        self.assertEqual(list(routes.keys()), ["KITCHEN", "PIZZA", "BAR", "RECEIPT"])
+        self.assertEqual(len(routes["KITCHEN"]), 1)
+        self.assertEqual(len(routes["PIZZA"]), 1)
+        self.assertEqual(len(routes["BAR"]), 1)
+        self.assertEqual(len(routes["RECEIPT"]), 3)
+
+    def test_split_order_routes_omits_empty_stations_and_cancelled_items(self):
+        pizza_only = dict(
+            self.order,
+            items=[
+                {"name": "พิซซ่าพาร์ม่าแฮมร็อกเก็ตบูราต้า-Pizza Burrata Parma", "quantity": 1, "status": "Pending"},
+                {"name": "มัทฉะลาเต้-Matcha Latte", "quantity": 1, "status": "Cancelled"},
+            ],
+        )
+        routes = bridge.split_order_routes(pizza_only)
+        self.assertEqual([r for r, _ in routes], ["PIZZA", "RECEIPT"])
+        self.assertEqual(len(routes[0][1]), 1)
+        self.assertEqual(len(routes[1][1]), 1)
+
+        all_cancelled = dict(
+            self.order,
+            items=[{"name": "Tea", "quantity": 1, "status": "Cancelled"}],
+        )
+        self.assertEqual(bridge.split_order_routes(all_cancelled), [])
+
+    def test_classify_item_station_from_catalog_keywords_and_overrides(self):
+        self.assertEqual(
+            bridge.classify_item_station({"name": "พิซซ่าพาร์ม่าแฮมร็อกเก็ตบูราต้า-Pizza Burrata Parma [No rocket]"}),
+            "PIZZA",
+        )
+        self.assertEqual(
+            bridge.classify_item_station({"name": "ข้าวคลุกกะปิ-Shrimp Paste Fried Rice [Less spicy]"}),
+            "KITCHEN",
+        )
+        self.assertEqual(
+            bridge.classify_item_station({"name": "Singha-Singha Beer"}),
+            "BAR",
+        )
+        self.assertEqual(
+            bridge.classify_item_station({"name": "เค้กส้มหน้านิ่ม-Soft Orange Fudge Cake"}),
+            "BAR",
+        )
+        self.assertEqual(
+            bridge.classify_item_station({"name": "Unknown Soup", "station": "kitchen"}),
+            "KITCHEN",
+        )
+
+        prev_overrides = bridge.CONFIG.get("stationOverrides")
+        try:
+            bridge.CONFIG["stationOverrides"] = {"Soft Orange Fudge Cake": "KITCHEN"}
+            self.assertEqual(
+                bridge.classify_item_station({"name": "เค้กส้มหน้านิ่ม-Soft Orange Fudge Cake"}),
+                "KITCHEN",
+            )
+        finally:
+            if prev_overrides is None:
+                bridge.CONFIG.pop("stationOverrides", None)
+            else:
+                bridge.CONFIG["stationOverrides"] = prev_overrides
+
+    def test_poll_once_prints_each_route_once_even_when_mark_printed_fails(self):
+        printed_calls = []
+
+        def fake_print(order, route, items=None):
+            printed_calls.append((order["orderId"], route, len(items or [])))
+            return True
+
+        with (
+            patch.dict(os.environ, {"MANA_KDS_ACTION_TOKEN": "test-token"}),
+            patch.object(bridge, "api_get_orders", return_value={"status": "success", "orders": [self.order]}),
+            patch.object(bridge, "print_route", side_effect=fake_print),
+            patch.object(bridge, "api_mark_printed", return_value={"status": "error", "message": "unknown action"}) as mark_mock,
+        ):
+            first = bridge.poll_once()
+            second = bridge.poll_once()
+            # Simulate bridge restart: reload ledger from disk
+            bridge.ledger = bridge.PrintLedger(self.ledger_file)
+            third = bridge.poll_once()
+
+        self.assertEqual(first["printed"], 4)
+        self.assertEqual(second["printed"], 0)
+        self.assertEqual(third["printed"], 0)
+        self.assertEqual(
+            printed_calls,
+            [
+                ("TEST-1", "KITCHEN", 1),
+                ("TEST-1", "PIZZA", 1),
+                ("TEST-1", "BAR", 1),
+                ("TEST-1", "RECEIPT", 3),
+            ],
+        )
+        self.assertEqual(len(bridge.ledger.unmarked()), 4)
+        self.assertGreaterEqual(mark_mock.call_count, 8)
+
+        # Once Apps Script is fixed, next poll retries markPrinted WITHOUT reprinting
+        with (
+            patch.dict(os.environ, {"MANA_KDS_ACTION_TOKEN": "test-token"}),
+            patch.object(bridge, "api_get_orders", return_value={"status": "success", "orders": [self.order]}),
+            patch.object(bridge, "print_route", side_effect=fake_print),
+            patch.object(bridge, "api_mark_printed", return_value={"status": "success"}),
+        ):
+            fourth = bridge.poll_once()
+
+        self.assertEqual(fourth["printed"], 0)
+        self.assertEqual(len(printed_calls), 4)
+        self.assertEqual(bridge.ledger.unmarked(), [])
+
+    def test_poll_once_skips_cancelled_and_completed_orders(self):
+        cancelled = dict(self.order, orderId="ORD-CANCEL", status="Cancelled")
+        completed = dict(self.order, orderId="ORD-DONE", status="Completed")
+        with (
+            patch.dict(os.environ, {"MANA_KDS_ACTION_TOKEN": "test-token"}),
+            patch.object(bridge, "api_get_orders", return_value={"status": "success", "orders": [cancelled, completed]}),
+            patch.object(bridge, "print_route") as print_mock,
+        ):
+            res = bridge.poll_once()
+        self.assertEqual(res["printed"], 0)
+        print_mock.assert_not_called()
+
+    def test_resolve_printer_falls_back_to_kitchen_for_legacy_config(self):
+        prev_printers = bridge.CONFIG["printers"]
+        try:
+            bridge.CONFIG["printers"] = {
+                "KITCHEN": {"ip": "192.168.5.232", "port": 9100},
+                "RECEIPT": {"ip": "192.168.5.232", "port": 9100},
+            }
+            self.assertEqual(bridge.resolve_printer("PIZZA")["ip"], "192.168.5.232")
+            self.assertEqual(bridge.resolve_printer("BAR")["ip"], "192.168.5.232")
+        finally:
+            bridge.CONFIG["printers"] = prev_printers
+
+    def test_test_print_targets_only_the_requested_route(self):
+        for route in ("KITCHEN", "PIZZA", "BAR", "RECEIPT"):
             with self.subTest(route=route), patch.object(bridge, "print_route") as print_route:
                 self.assertTrue(bridge.test_print(route))
                 print_route.assert_called_once()
@@ -50,7 +217,11 @@ class PrinterBridgeTests(unittest.TestCase):
             future = bridge.BRIDGE_STARTED_AT.replace(year=bridge.BRIDGE_STARTED_AT.year + 1).isoformat()
             self.assertTrue(bridge.order_is_after_start({"createdAt": future}))
             self.assertFalse(bridge.order_is_after_start({"createdAt": ""}))
+            # Naive startAfter should not raise TypeError against UTC createdAt
+            bridge.CONFIG["startAfter"] = "2026-01-01T00:00:00"
+            self.assertTrue(bridge.order_is_after_start({"createdAt": "2026-12-07T00:00:00Z"}))
         finally:
+            bridge.CONFIG.pop("startAfter", None)
             if previous is not None:
                 bridge.CONFIG["startAfter"] = previous
 

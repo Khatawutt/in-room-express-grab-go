@@ -210,7 +210,18 @@
   const isRec = i => i && i.desc === 'Recommend';
   const rotateCW = i => /brownie|tiramisu/i.test((i.name_en || '') + ' ' + (i.name || ''));
 
+  function stationOf(i) {
+    if (!i) return 'KITCHEN';
+    const rawStation = String(i.station || '').trim().toUpperCase();
+    if (rawStation === 'KITCHEN' || rawStation === 'PIZZA' || rawStation === 'BAR') return rawStation;
+    const cat = norm(i.desc || '');
+    const text = [i.name, i.name_th, i.name_en, i.name_zh].filter(Boolean).join(' ');
+    if (cat === 'pizza' || /pizza|พิซซ่า|披萨/i.test(text)) return 'PIZZA';
+    if (cat === 'น้ำ' || cat.includes('cake') || cat.includes('bakery') || cat.includes('beverage') || cat.includes('drink')) return 'BAR';
+    return 'KITCHEN';
+  }
+
   window.Menu = {
-    loadMenu, fetchCloudPhotos, itemsFromCsv, isRec, rotateCW, ORDERED_CATEGORIES, ON_SALE
+    loadMenu, fetchCloudPhotos, itemsFromCsv, isRec, rotateCW, stationOf, ORDERED_CATEGORIES, ON_SALE
   };
 })();
