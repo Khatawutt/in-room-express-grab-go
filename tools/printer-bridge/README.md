@@ -4,13 +4,17 @@ Runs the XPrinter NP80 on TCP port 9100 without requiring a browser to open raw 
 
 ## Network prerequisite
 
-The printer is at `192.168.5.232`. The workstation was verified on `192.168.5.243/24`,
-and TCP access to `192.168.5.232:9100` succeeded.
+Verified store printers on `192.168.5.0/24` (workstation verified on `192.168.5.243/24`):
+
+- **BAR / RECEIPT** (Wongnai POS WP80): `192.168.5.232:9100` (`codePage: 26`, `TIS18(Thai)`)
+- **PIZZA** (80mm thermal, FW `7.039PR1C`): `192.168.5.234:9100` (`codePage: 255`, `Thai`, with `cancelChineseMode: true` to exit GB18030 two-byte mode)
+- **KITCHEN**: configure its IP/port and `codePage` in `config.json` (defaults to `192.168.5.232:9100` if sharing or until set)
 
 Confirm:
 
 ```powershell
 Test-NetConnection -ComputerName 192.168.5.232 -Port 9100
+Test-NetConnection -ComputerName 192.168.5.234 -Port 9100
 ```
 
 `TcpTestSucceeded` must be `True`.

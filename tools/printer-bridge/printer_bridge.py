@@ -350,13 +350,23 @@ def escpos_job(order, route, items=None):
     if route not in PRINT_ROUTES:
         raise ValueError("Route must be one of: {}".format(", ".join(PRINT_ROUTES)))
 
-    line_width = int(CONFIG.get("lineWidth", 32))
+    try:
+        printer = resolve_printer(route)
+    except KeyError:
+        printer = {}
+
+    code_page = int(printer.get("codePage", CONFIG.get("codePage", 26))) & 0xFF
+    cancel_chinese = bool(printer.get("cancelChineseMode", CONFIG.get("cancelChineseMode", True)))
+    line_width = int(printer.get("lineWidth", CONFIG.get("lineWidth", 42)))
     divider = "-" * line_width
     selected_items = items if items is not None else active_order_items(order)
 
     commands = bytearray()
     commands += b"\x1b\x40"
-    commands += b"\x1b\x74" + bytes((int(CONFIG.get("codePage", 26)) & 0xFF,))
+    if cancel_chinese:
+        # FS . cancels two-byte Chinese mode (e.g. GB18030) so 1-byte Thai CP874 prints cleanly.
+        commands += b"\x1c\x2e"
+    commands += b"\x1b\x74" + bytes((code_page,))
     commands += b"\x1b\x61\x01"
     if route == "RECEIPT":
         commands += escpos_logo()

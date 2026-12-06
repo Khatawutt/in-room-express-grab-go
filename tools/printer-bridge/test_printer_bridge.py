@@ -62,6 +62,23 @@ class PrinterBridgeTests(unittest.TestCase):
         self.assertIn(b"TEST-1", receipt_job)
         self.assertIn(b"TOTAL: 650 THB", receipt_job)
 
+    def test_per_printer_code_page_and_cancel_chinese_mode(self):
+        prev_printers = bridge.CONFIG["printers"]
+        try:
+            bridge.CONFIG["printers"] = {
+                "KITCHEN": {"ip": "192.168.5.232", "port": 9100, "codePage": 26},
+                "PIZZA": {"ip": "192.168.5.234", "port": 9100, "codePage": 255, "cancelChineseMode": True},
+                "BAR": {"ip": "192.168.5.232", "port": 9100, "codePage": 26, "cancelChineseMode": False},
+                "RECEIPT": {"ip": "192.168.5.232", "port": 9100, "codePage": 26},
+            }
+            pizza_job = bridge.escpos_job(self.order, "PIZZA")
+            bar_job = bridge.escpos_job(self.order, "BAR")
+            self.assertIn(b"\x1b\x40\x1c\x2e\x1b\x74\xff", pizza_job)
+            self.assertIn(b"\x1b\x40\x1b\x74\x1a", bar_job)
+            self.assertNotIn(b"\x1c\x2e", bar_job)
+        finally:
+            bridge.CONFIG["printers"] = prev_printers
+
     def test_thai_text_preserved_when_mixed_with_non_cp874_characters(self):
         encoded = bridge.escpos_text("พิซซ่า 披萨 🍕")
         self.assertIn("พิซซ่า".encode("cp874"), encoded)

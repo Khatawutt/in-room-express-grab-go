@@ -9,6 +9,8 @@
   "logoWidth": 448,
   "codePage": 26,
   "textEncoding": "cp874",
+  "cancelChineseMode": true,
+  "lineWidth": 42,
   "categoryStations": {
     "Pizza": "PIZZA",
     "น้ำ": "BAR",
@@ -19,21 +21,26 @@
     "KITCHEN": {
       "ip": "192.168.5.232",
       "port": 9100,
+      "codePage": 26,
       "timeoutSeconds": 5
     },
     "PIZZA": {
-      "ip": "192.168.5.232",
+      "ip": "192.168.5.234",
       "port": 9100,
+      "codePage": 255,
+      "cancelChineseMode": true,
       "timeoutSeconds": 5
     },
     "BAR": {
       "ip": "192.168.5.232",
       "port": 9100,
+      "codePage": 26,
       "timeoutSeconds": 5
     },
     "RECEIPT": {
       "ip": "192.168.5.232",
       "port": 9100,
+      "codePage": 26,
       "timeoutSeconds": 5
     }
   }
