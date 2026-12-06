@@ -4,13 +4,17 @@ Runs the XPrinter NP80 on TCP port 9100 without requiring a browser to open raw 
 
 ## Network prerequisite
 
-The printer is at `192.168.5.232`. The workstation was verified on `192.168.5.243/24`,
-and TCP access to `192.168.5.232:9100` succeeded.
+Verified store printers on `192.168.5.0/24` (workstation verified on `192.168.5.243/24`):
+
+- **BAR / RECEIPT** (Wongnai POS WP80): `192.168.5.232:9100` (`codePage: 26`, `TIS18(Thai)`)
+- **PIZZA** (80mm thermal, FW `7.039PR1C`): `192.168.5.234:9100` (`codePage: 255`, `Thai`, with `cancelChineseMode: true` to exit GB18030 two-byte mode)
+- **KITCHEN**: configure its IP/port and `codePage` in `config.json` (defaults to `192.168.5.232:9100` if sharing or until set)
 
 Confirm:
 
 ```powershell
 Test-NetConnection -ComputerName 192.168.5.232 -Port 9100
+Test-NetConnection -ComputerName 192.168.5.234 -Port 9100
 ```
 
 `TcpTestSucceeded` must be `True`.
@@ -55,6 +59,13 @@ Health check:
 Invoke-RestMethod http://127.0.0.1:8787/health
 ```
 
+## Station routing & single-print protection
+
+- Each incoming active order is printed **once** per route and recorded immediately in local `print-ledger.json` (ignored by Git). Even if `markPrinted` fails (e.g. Apps Script not yet redeployed, wrong token, or temporary network issue), the bridge will **not** print duplicate tickets and will only retry `markPrinted` in the background.
+- Items are split into station tickets (**text only, no logo**) for `KITCHEN`, `PIZZA`, and `BAR` — only stations with at least one active item in the order are printed — followed by **1 combined `RECEIPT`** ticket (with the MANA logo) containing all active items.
+- Station assignment uses each item's `station` field (sent by the ordering app / stored in the `Station` column), then `stationOverrides` in `config.json`, then `data/menuData.json` + `categoryStations` (default: `Pizza` → `PIZZA`, `น้ำ` and `Cake & Bakery` → `BAR`, all other food → `KITCHEN`), with keyword fallback.
+- If `PIZZA` or `BAR` is omitted from `printers` in an existing `config.json`, it automatically falls back to the `KITCHEN` printer IP/port.
+
 ## Test tickets
 
 These commands print clearly marked test tickets directly to the selected route. They do not create or mark a real order:
@@ -63,10 +74,14 @@ These commands print clearly marked test tickets directly to the selected route.
 Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8787/test-print `
   -ContentType 'application/json' -Body '{"route":"KITCHEN"}'
 Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8787/test-print `
+  -ContentType 'application/json' -Body '{"route":"PIZZA"}'
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8787/test-print `
+  -ContentType 'application/json' -Body '{"route":"BAR"}'
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8787/test-print `
   -ContentType 'application/json' -Body '{"route":"RECEIPT"}'
 ```
 
-Receipt tickets include the supplied MANA logo; kitchen tickets omit the image to keep the kitchen print concise.
+Receipt tickets include the supplied MANA logo; station tickets (`KITCHEN`, `PIZZA`, `BAR`) omit the image to keep station prints concise.
 `requirements.txt` installs Pillow, used for ESC/POS monochrome logo rasterization.
 
 Run the local bridge tests from the repository root:

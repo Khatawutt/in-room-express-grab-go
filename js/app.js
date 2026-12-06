@@ -616,6 +616,7 @@
     const m = byId(), EN = I18N.en;
     const items = Object.entries(S.cart).filter(([id]) => m[id]).map(([id, c]) => ({
       id, item: m[id], name: m[id].name, en: m[id].name_en || m[id].name, qty: c.qty, price: m[id].price,
+      station: window.Menu && typeof window.Menu.stationOf === 'function' ? window.Menu.stationOf(m[id]) : 'KITCHEN',
       note: [...c.notes.map(k => EN.quick[k]), c.text].filter(Boolean).join(', ')
     }));
     const tot = total(), room = S.room.trim(), name = S.name.trim();
@@ -625,7 +626,7 @@
       roomNumber: room,
       name: name,
       menu: items.map(i => `${i.name} (x${i.qty})` + (i.note ? ` [${i.note}]` : '')).join(', '),
-      items: items.map(i => ({ id: i.id, name: i.name, quantity: i.qty, price: i.price, note: i.note })),
+      items: items.map(i => ({ id: i.id, name: i.name, quantity: i.qty, price: i.price, note: i.note, station: i.station })),
       price: tot, orderId, payment: C.payBackend[S.pay]
     };
 

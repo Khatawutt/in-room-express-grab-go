@@ -99,9 +99,9 @@ const sheet1 = new SimulatedSheet('Orders', [], 12345);
 global._testSpreadsheet = new SimulatedSpreadsheet([sheet1]);
 ensureOrderColumns_(sheet1);
 assert(sheet1.getLastRow()===1, '1a: empty sheet gets header row');
-assert(sheet1.getLastColumn()===13, '1a: 13 headers');
+assert(sheet1.getLastColumn()===14, '1a: 14 headers');
 const h1 = sheet1.getDataRange().getValues()[0];
-assert(h1[0]==='Timestamp'&&h1[3]==='ชื่อ'&&h1[5]==='จำนวน'&&h1[10]==='Cancel Reason','1a: headers correct');
+assert(h1[0]==='Timestamp'&&h1[3]==='ชื่อ'&&h1[5]==='จำนวน'&&h1[10]==='Cancel Reason'&&h1[13]==='Station','1a: headers correct');
 
 // Test 1b: Sheet with old partial headers + data, missing ชื่อ/จำนวน/Cancel Reason
 const oldHeaders = ['Timestamp','เวลา','Room','Menu Details','Price','Status','Payment','Order ID'];
@@ -133,8 +133,8 @@ try {
   res1 = appendOrder_(sheet3, {
     roomNumber: '101', room: '101', name: 'Somchai',
     items: [
-      { name: 'Pizza', quantity: 2, price: 690 },
-      { name: 'Salad', quantity: 1, price: 350 }
+      { name: 'Pizza', quantity: 2, price: 690, station: 'PIZZA' },
+      { name: 'Salad', quantity: 1, price: 350, station: 'KITCHEN' }
     ],
     price: 1730, orderId: 'ORD-001', payment: 'Thai QR (PromptPay - slip attached)'
   });
@@ -151,6 +151,8 @@ assert(data3[2][4]==='Salad','2a: row2 menu Salad');
 assert(data3[2][5]===1,'2a: row2 qty 1');
 assert(data3[2][9]==='ORD-001','2a: row2 orderId ORD-001');
 assert(data3[2][8]==='Thai QR (PromptPay - slip attached)','2a: row2 payment');
+assert(data3[1][13]==='PIZZA','2a: row1 station PIZZA');
+assert(data3[2][13]==='KITCHEN','2a: row2 station KITCHEN');
 
 // Test 2b: Duplicate orderId
 const res2 = appendOrder_(sheet3, {
@@ -251,18 +253,27 @@ global._testSpreadsheet = new SimulatedSpreadsheet([sheet5b]);
 ensureOrderColumns_(sheet5b);
 appendOrder_(sheet5b, {
   roomNumber:'205', name:'Printer Guest',
-  items:[{name:'Tea',quantity:1},{name:'Cake',quantity:2}],
-  price:250, orderId:'ORD-PRINT'
+  items:[
+    {name:'Tea',quantity:1,station:'BAR'},
+    {name:'Pizza Margherita',quantity:1,station:'PIZZA'},
+    {name:'Steak',quantity:1,station:'KITCHEN'}
+  ],
+  price:850, orderId:'ORD-PRINT'
 });
+const orderPrint = getOrders_(sheet5b).orders[0];
+assert(orderPrint.items[0].station==='BAR'&&orderPrint.items[1].station==='PIZZA'&&orderPrint.items[2].station==='KITCHEN','5B: getOrders returns per-item station');
 const printResult = markPrinted_(sheet5b, { orderId:'ORD-PRINT', route:'KITCHEN' });
 assert(printResult.status==='success','5B: kitchen print status succeeds');
 assert(getOrders_(sheet5b).orders[0].printed==='KITCHEN','5B: KDS sees kitchen print state');
+markPrinted_(sheet5b, { orderId:'ORD-PRINT', route:'PIZZA' });
+markPrinted_(sheet5b, { orderId:'ORD-PRINT', route:'BAR' });
 markPrinted_(sheet5b, { orderId:'ORD-PRINT', route:'RECEIPT' });
-assert(getOrders_(sheet5b).orders[0].printed==='KITCHEN,RECEIPT','5B: duplicate routes are retained once');
+assert(getOrders_(sheet5b).orders[0].printed==='KITCHEN,PIZZA,BAR,RECEIPT','5B: all station and receipt routes stored once');
 markPrinted_(sheet5b, { orderId:'ORD-PRINT', route:'KITCHEN' });
-assert(getOrders_(sheet5b).orders[0].printed==='KITCHEN,RECEIPT','5B: reprint does not duplicate route');
-try { markPrinted_(sheet5b, { orderId:'ORD-PRINT', route:'BAR' }); assert(false,'5B: invalid route should throw'); }
-catch(e) { assert(e.message==='Print route must be KITCHEN or RECEIPT','5B: invalid route is rejected'); }
+markPrinted_(sheet5b, { orderId:'ORD-PRINT', route:'BAR' });
+assert(getOrders_(sheet5b).orders[0].printed==='KITCHEN,PIZZA,BAR,RECEIPT','5B: reprint does not duplicate route');
+try { markPrinted_(sheet5b, { orderId:'ORD-PRINT', route:'DELIVERY' }); assert(false,'5B: invalid route should throw'); }
+catch(e) { assert(e.message==='Print route must be KITCHEN, PIZZA, BAR or RECEIPT','5B: invalid route is rejected'); }
 console.log('TEST 5B done. passed='+passed+' failed='+failed);
 
 // ====== TEST 6: daily summary and close ======

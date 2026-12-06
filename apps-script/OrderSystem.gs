@@ -4,8 +4,10 @@
 const SHEET_GID = 1306309405;
 const HEADERS = [
   'Timestamp', 'เวลา', 'Room', 'ชื่อ', 'Menu Details', 'จำนวน',
-  'Price', 'Status', 'Payment', 'Order ID', 'Cancel Reason', 'Slip', 'Printed'
+  'Price', 'Status', 'Payment', 'Order ID', 'Cancel Reason', 'Slip', 'Printed', 'Station'
 ];
+const VALID_STATIONS = ['KITCHEN', 'PIZZA', 'BAR'];
+const VALID_PRINT_ROUTES = ['KITCHEN', 'PIZZA', 'BAR', 'RECEIPT'];
 // สลิปโอนเงินเก็บใน Google Drive ของเจ้าของสคริปต์ (ไฟล์ส่วนตัว ไม่แชร์สาธารณะ)
 const SLIP_FOLDER_NAME = 'MANA In-Room Slips';
 const SLIP_MAX_BYTES = 5 * 1024 * 1024;
@@ -200,7 +202,8 @@ function headerKey_(value) {
     payment: 'payment', paymentmethod: 'payment', 'ช่องทางชำระเงิน': 'payment',
     orderid: 'orderId', cancelreason: 'cancelReason',
     slip: 'slip', slipurl: 'slip', 'สลิป': 'slip',
-    printed: 'printed', printstatus: 'printed'
+    printed: 'printed', printstatus: 'printed',
+    station: 'station', 'สเตชัน': 'station', 'สถานี': 'station'
   };
   return aliases[compact] || compact;
 }
@@ -240,10 +243,10 @@ function ensureOrderColumns_(sheet) {
   ensureColumnAfter_(sheet, 'room', 'name', 'ชื่อ');
   ensureColumnAfter_(sheet, 'menu', 'menu', 'Menu Details');
   ensureColumnAfter_(sheet, 'menu', 'quantity', 'จำนวน');
-  ['price', 'status', 'payment', 'orderId', 'cancelReason', 'slip', 'printed'].forEach(key => {
+  ['price', 'status', 'payment', 'orderId', 'cancelReason', 'slip', 'printed', 'station'].forEach(key => {
     const labels = {
       price: 'Price', status: 'Status', payment: 'Payment',
-      orderId: 'Order ID', cancelReason: 'Cancel Reason', slip: 'Slip', printed: 'Printed'
+      orderId: 'Order ID', cancelReason: 'Cancel Reason', slip: 'Slip', printed: 'Printed', station: 'Station'
     };
     const map = headerMap_(sheet);
     if (map[key] == null) {
@@ -276,6 +279,11 @@ function isOverduePending_(status, timestamp, nowMs) {
     && created != null && nowMs - created >= PAYMENT_TIMEOUT_MS;
 }
 
+function normalizeStation_(value) {
+  const station = String(value || '').trim().toUpperCase();
+  return VALID_STATIONS.indexOf(station) >= 0 ? station : '';
+}
+
 function orderItems_(data) {
   if (Array.isArray(data.items) && data.items.length) {
     return data.items.map(item => {
@@ -285,12 +293,13 @@ function orderItems_(data) {
         throw new Error('Each item needs a name and a positive whole-number quantity');
       }
       const note = String(item.note || '').trim();
-      return { name: name + (note ? ' [' + note + ']' : ''), quantity: quantity };
+      const station = normalizeStation_(item.station);
+      return { name: name + (note ? ' [' + note + ']' : ''), quantity: quantity, station: station };
     });
   }
   const menu = String(data.menu || '').trim();
   if (!menu) throw new Error('Order menu is required');
-  return [{ name: menu, quantity: '' }];
+  return [{ name: menu, quantity: '', station: normalizeStation_(data.station) }];
 }
 
 function slipFolder_() {
@@ -345,6 +354,7 @@ function appendOrder_(sheet, data) {
     row[map.orderId] = orderId;
     row[map.cancelReason] = '';
     if (map.slip != null) row[map.slip] = index === 0 ? slipUrl : '';
+    if (map.station != null) row[map.station] = item.station || '';
     sheet.appendRow(row);
   });
   return json({ status: 'success', orderId: orderId, slip: slipUrl ? 'saved' : 'none' });
@@ -391,7 +401,8 @@ function getOrders_(sheet) {
       quantity: quantity,
       rowIndex: i + 1,
       status: String(row[map.status] || '').trim(),
-      cancelReason: map.cancelReason == null ? '' : String(row[map.cancelReason] || '')
+      cancelReason: map.cancelReason == null ? '' : String(row[map.cancelReason] || ''),
+      station: map.station == null ? '' : normalizeStation_(row[map.station])
     };
     order.items.push(item);
     order.rowIndexes.push(i + 1);
@@ -503,7 +514,7 @@ function markPrinted_(sheet, data) {
   const orderId = String(data.orderId || '').trim();
   const route = String(data.route || '').trim().toUpperCase();
   if (!orderId) throw new Error('Order ID is required');
-  if (!['KITCHEN', 'RECEIPT'].includes(route)) throw new Error('Print route must be KITCHEN or RECEIPT');
+  if (VALID_PRINT_ROUTES.indexOf(route) < 0) throw new Error('Print route must be KITCHEN, PIZZA, BAR or RECEIPT');
   if (map.orderId == null) throw new Error('Order ID column was not found');
   if (map.printed == null) throw new Error('Printed column was not found');
 
