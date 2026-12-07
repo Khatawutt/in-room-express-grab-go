@@ -56,7 +56,7 @@ def load_config(path=None, allow_example_fallback=True):
             target = EXAMPLE_CONFIG_PATH
         else:
             raise FileNotFoundError("Missing printer bridge config: {}".format(target))
-    with target.open("r", encoding="utf-8") as handle:
+    with target.open("r", encoding="utf-8-sig") as handle:
         return json.load(handle)
 
 
@@ -76,7 +76,7 @@ def load_menu_catalog(config=None):
     if not path.exists():
         return {}
     try:
-        with path.open("r", encoding="utf-8") as handle:
+        with path.open("r", encoding="utf-8-sig") as handle:
             data = json.load(handle)
     except (OSError, ValueError):
         return {}
@@ -110,7 +110,7 @@ class PrintLedger:
             self.entries = {}
             return
         try:
-            with self.path.open("r", encoding="utf-8") as handle:
+            with self.path.open("r", encoding="utf-8-sig") as handle:
                 raw = json.load(handle)
             self.entries = raw if isinstance(raw, dict) else {}
         except (OSError, ValueError):

@@ -275,6 +275,12 @@ class PrinterBridgeTests(unittest.TestCase):
         # 4 routes * max 2 failed attempts = 8 total calls (NEVER loops infinitely!)
         self.assertEqual(print_mock.call_count, 8)
 
+    def test_load_config_accepts_utf8_bom_from_windows_powershell(self):
+        bom_cfg = Path(self.tmpdir.name) / "bom-config.json"
+        bom_cfg.write_bytes(b"\xef\xbb\xbf" + b'{"listenPort": 8787, "printers": {}}')
+        loaded = bridge.load_config(bom_cfg, allow_example_fallback=False)
+        self.assertEqual(loaded["listenPort"], 8787)
+
 
 if __name__ == "__main__":
     unittest.main()

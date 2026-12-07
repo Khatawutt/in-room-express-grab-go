@@ -4,7 +4,7 @@ $RepoRoot = Resolve-Path (Join-Path $PSScriptRoot "..\..")
 Set-Location $RepoRoot
 
 Write-Host "==============================================" -ForegroundColor Cyan
-Write-Host "  MANA KDS · 1-Click Printer Bridge Updater" -ForegroundColor Cyan
+Write-Host "  MANA KDS - 1-Click Printer Bridge Updater" -ForegroundColor Cyan
 Write-Host "==============================================" -ForegroundColor Cyan
 
 Write-Host "`n[1/4] Pulling latest code from GitHub (origin/main)..." -ForegroundColor Yellow
@@ -12,12 +12,12 @@ git pull origin main
 
 $cfgPath = Join-Path $PSScriptRoot "config.json"
 if (-not (Test-Path $cfgPath)) {
-    Write-Host "config.json not found — copying from config.example.json..." -ForegroundColor Yellow
+    Write-Host "config.json not found - copying from config.example.json..." -ForegroundColor Yellow
     Copy-Item (Join-Path $PSScriptRoot "config.example.json") $cfgPath
 }
 
 Write-Host "`n[2/4] Updating Pizza (192.168.5.234 CP255) & Bar/Receipt (192.168.5.232 CP26)..." -ForegroundColor Yellow
-$cfg = Get-Content $cfgPath -Raw | ConvertFrom-Json
+$cfg = Get-Content -LiteralPath $cfgPath -Raw -Encoding UTF8 | ConvertFrom-Json
 if ($null -eq $cfg.PSObject.Properties['lineWidth']) { $cfg | Add-Member -NotePropertyName lineWidth -NotePropertyValue 48 } else { $cfg.lineWidth = 48 }
 if ($null -eq $cfg.PSObject.Properties['maxFailedAttempts']) { $cfg | Add-Member -NotePropertyName maxFailedAttempts -NotePropertyValue 2 } else { $cfg.maxFailedAttempts = 2 }
 if ($null -eq $cfg.PSObject.Properties['maxSlipsPerMinute']) { $cfg | Add-Member -NotePropertyName maxSlipsPerMinute -NotePropertyValue 20 } else { $cfg.maxSlipsPerMinute = 20 }
@@ -29,38 +29,61 @@ if ($null -eq $cfg.printers.PSObject.Properties['PIZZA']) { $cfg.printers | Add-
 if ($null -eq $cfg.printers.PSObject.Properties['BAR'])   { $cfg.printers | Add-Member -NotePropertyName BAR   -NotePropertyValue $barObj }   else { $cfg.printers.BAR   = $barObj }
 if ($null -eq $cfg.printers.PSObject.Properties['RECEIPT']) { $cfg.printers | Add-Member -NotePropertyName RECEIPT -NotePropertyValue $barObj } else { $cfg.printers.RECEIPT = $barObj }
 
-$cfg | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $cfgPath -Encoding UTF8
-Write-Host "Updated $cfgPath successfully (KITCHEN & appsScriptUrl preserved)." -ForegroundColor Green
+# Write UTF-8 WITHOUT BOM so Python json.load() always parses cleanly
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+$jsonText = ($cfg | ConvertTo-Json -Depth 6) + "`r`n"
+[System.IO.File]::WriteAllText($cfgPath, $jsonText, $utf8NoBom)
+Write-Host "Updated $cfgPath (UTF-8 without BOM; KITCHEN & appsScriptUrl preserved)." -ForegroundColor Green
 
 Write-Host "`n[3/4] Restarting MANA Printer Bridge..." -ForegroundColor Yellow
 Get-CimInstance Win32_Process -Filter "Name='python.exe' OR Name='pythonw.exe'" -ErrorAction SilentlyContinue |
     Where-Object { $_.CommandLine -like '*printer_bridge.py*' } |
     ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+Start-Sleep -Milliseconds 600
 
-if (Get-ScheduledTask -TaskName 'MANA Printer Bridge' -ErrorAction SilentlyContinue) {
+$task = Get-ScheduledTask -TaskName 'MANA Printer Bridge' -ErrorAction SilentlyContinue
+if ($task) {
     Start-ScheduledTask -TaskName 'MANA Printer Bridge'
+} elseif (Test-Path (Join-Path $PSScriptRoot "kds-token.dpapi")) {
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "start-hidden.ps1")
 } else {
     powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "install-autostart.ps1")
 }
 
-Start-Sleep -Seconds 2
 Write-Host "`n[4/4] Checking Bridge Health (http://127.0.0.1:8787/health)..." -ForegroundColor Yellow
-try {
-    $health = Invoke-RestMethod http://127.0.0.1:8787/health -TimeoutSec 5
-    $health | ConvertTo-Json -Depth 4
-    Write-Host "`n[OK] Printer Bridge is RUNNING!" -ForegroundColor Green
-} catch {
-    Write-Host "`n[WARN] Could not reach http://127.0.0.1:8787/health: $($_.Exception.Message)" -ForegroundColor Red
+$healthy = $false
+for ($i = 1; $i -le 6; $i++) {
+    Start-Sleep -Seconds 1
+    try {
+        $health = Invoke-RestMethod http://127.0.0.1:8787/health -TimeoutSec 3
+        $health | ConvertTo-Json -Depth 4
+        Write-Host "`n[OK] Printer Bridge is RUNNING!" -ForegroundColor Green
+        $healthy = $true
+        break
+    } catch {
+        # keep retrying up to 6s
+    }
 }
 
-$ans = Read-Host "`nต้องการทดสอบพิมพ์ใบตัวอย่างทุกเครื่อง (KITCHEN, PIZZA, BAR, RECEIPT) เลยไหม? (พิมพ์ y แล้วกด Enter)"
-if ($ans -match '^[yY]') {
-    'KITCHEN','PIZZA','BAR','RECEIPT' | ForEach-Object {
-        try {
-            $res = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8787/test-print -ContentType 'application/json' -Body "{`"route`":`"$_`"}"
-            Write-Host "  [OK] $_ -> $($res.status)" -ForegroundColor Green
-        } catch {
-            Write-Host "  [FAIL] $_ -> $($_.Exception.Message)" -ForegroundColor Red
+if (-not $healthy) {
+    Write-Host "`n[WARN] Could not reach http://127.0.0.1:8787/health" -ForegroundColor Red
+    $errLog = Join-Path $PSScriptRoot "printer-bridge.err.log"
+    if (Test-Path $errLog) {
+        Write-Host "--- printer-bridge.err.log ---" -ForegroundColor Yellow
+        Get-Content -LiteralPath $errLog -Tail 25
+    }
+}
+
+if ($healthy) {
+    $ans = Read-Host "`nต้องการทดสอบพิมพ์ใบตัวอย่างทุกเครื่อง (KITCHEN, PIZZA, BAR, RECEIPT) เลยไหม? (พิมพ์ y แล้วกด Enter)"
+    if ($ans -match '^[yY]') {
+        'KITCHEN','PIZZA','BAR','RECEIPT' | ForEach-Object {
+            try {
+                $res = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8787/test-print -ContentType 'application/json' -Body "{`"route`":`"$_`"}"
+                Write-Host "  [OK] $_ -> $($res.status)" -ForegroundColor Green
+            } catch {
+                Write-Host "  [FAIL] $_ -> $($_.Exception.Message)" -ForegroundColor Red
+            }
         }
     }
 }
