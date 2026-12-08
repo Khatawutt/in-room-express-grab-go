@@ -628,6 +628,7 @@ function doPost(e) {
   try {
     const data = JSON.parse(e.postData.contents);
     if (data.action === 'uploadImage') return handleImageUpload_(data);
+    if (data.action === 'addMenuItem') return handleAddMenuItem_(data);
     const staffActions = ['cancelItem', 'markPrinted', 'closeDailySales'];
     if (staffActions.includes(data.action)) requireKdsActionToken_(data);
     else if (data.action && data.action !== 'updateStatus' && data.action !== 'historicalOrder') {

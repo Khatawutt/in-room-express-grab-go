@@ -106,7 +106,7 @@
     remote: {}, staged: store.get('localStorage', STAGED_KEY, {}), failed: {},
     dev: store.get('sessionStorage', DEV_FLAG, false) === true, devLogin: false,
     saving: false, saveDone: 0, saveTotal: 0, crop: null, cz: 1,
-    shopOpen: false, ordersOpen: false, qrRetry: 0, historicalOrder: null,
+    shopOpen: false, ordersOpen: false, qrRetry: 0, historicalOrder: null, addMenu: null,
     hoursOpen: isOrderHoursOpen()
   };
   const layout = ['grid', 'list', 'editorial'].includes(params.get('layout')) ? params.get('layout') : 'grid';
@@ -189,7 +189,7 @@
   }
 
   function syncBodyLock() {
-    document.body.classList.toggle('lock', !!S.dish || S.devLogin || !!S.crop || !!S.historicalOrder || S.shopOpen || S.ordersOpen);
+    document.body.classList.toggle('lock', !!S.dish || S.devLogin || !!S.crop || !!S.historicalOrder || !!S.addMenu || S.shopOpen || S.ordersOpen);
   }
 
   let toastTimer;
@@ -912,6 +912,7 @@
     document.body.classList.toggle('dev', S.dev);
     if (S.dev) {
       bar.innerHTML = `<span class="dev-dot"></span><span class="dev-msg">${esc(T.devBar)}</span>
+        <button type="button" class="dev-btn" data-action="dev-add-menu">${esc(T.addMenuTitle)}</button>
         <button type="button" class="dev-btn" data-action="dev-history">${esc(T.historyTitle)}</button>
         ${S.saving ? `<span class="num">${esc(T.saving.replace('{d}', S.saveDone).replace('{n}', S.saveTotal))}</span>`
           : n ? `<button type="button" class="link" data-action="dev-reset">${esc(T.devReset)}</button>
@@ -1112,12 +1113,129 @@
     renderHistoricalOrder();
   }
 
+  // ── Dev mode: add a new sellable menu item (writes a new row in Menu Master) ──
+  function addMenuCategories() {
+    return (C.menuCategories || []).map(([cat, sub]) => ({ value: cat + '\u001f' + sub, cat, sub }));
+  }
+  function renderAddMenu() {
+    const overlay = $('#add-menu');
+    overlay.hidden = !S.addMenu;
+    if (!S.addMenu) return;
+    const T = t(), form = S.addMenu;
+    $('#add-menu-title').textContent = T.addMenuTitle;
+    $('#add-menu-th-label').textContent = T.addMenuNameTh;
+    $('#add-menu-en-label').textContent = T.addMenuNameEn;
+    $('#add-menu-zh-label').textContent = T.addMenuNameZh;
+    $('#add-menu-cat-label').textContent = T.addMenuCategory;
+    $('#add-menu-price-label').textContent = T.addMenuPrice;
+    $('#add-menu-delivery-label').textContent = T.addMenuDelivery;
+    $('#add-menu-status-label').textContent = T.addMenuStatus;
+    $('#add-menu-cancel').textContent = T.cancel;
+    $('#add-menu-submit').textContent = form.sending ? T.sending : T.addMenuSubmit;
+    $('#add-menu-submit').disabled = form.sending;
+    $('#add-menu-th').value = form.th;
+    $('#add-menu-en').value = form.en;
+    $('#add-menu-zh').value = form.zh;
+    $('#add-menu-price').value = form.price;
+    $('#add-menu-delivery').value = form.delivery;
+    $('#add-menu-cat').innerHTML = `<option value="">${esc(T.addMenuCategory)}</option>` + addMenuCategories()
+      .map(o => `<option value="${esc(o.value)}" ${form.category === o.value ? 'selected' : ''}>${esc(o.sub + ' · ' + o.cat)}</option>`).join('');
+    $('#add-menu-status').innerHTML = [[Menu.ON_SALE, T.addMenuOnSale], ['งดขายชั่วคราว', T.addMenuPaused]]
+      .map(([value, label]) => `<option value="${esc(value)}" ${form.status === value ? 'selected' : ''}>${esc(label)}</option>`).join('');
+    $('#add-menu-error').textContent = form.error || '';
+    $('#add-menu-error').hidden = !form.error;
+  }
+  function openAddMenu() {
+    if (!S.dev) return;
+    S.addMenu = { th: '', en: '', zh: '', category: '', price: '', delivery: '', status: Menu.ON_SALE, sending: false, error: '' };
+    render();
+    setTimeout(() => { const el = $('#add-menu-th'); if (el) el.focus(); }, 30);
+  }
+  function updateAddMenuField(el) {
+    const form = S.addMenu;
+    if (!form) return;
+    const key = { 'add-menu-th': 'th', 'add-menu-en': 'en', 'add-menu-zh': 'zh', 'add-menu-cat': 'category',
+      'add-menu-price': 'price', 'add-menu-delivery': 'delivery', 'add-menu-status': 'status' }[el.id];
+    if (!key) return;
+    form[key] = el.value;
+    if (form.error) { form.error = ''; $('#add-menu-error').hidden = true; }
+  }
+  // Show the new item right away (same parser as the sheet CSV) so a photo can be added at once.
+  function addItemToMenu(saved) {
+    if (!saved || saved.status !== Menu.ON_SALE) return;
+    const cell = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+    const csv = ['ID,Status,Category,Subcategory,Name TH,Name EN,Name CHI,Price (THB),Image URL',
+      [saved.id, saved.status, saved.category, saved.subcategory, saved.nameTh, saved.nameEn, saved.nameZh, saved.price, '']
+        .map(cell).join(',')].join('\n');
+    let item;
+    try { item = Menu.itemsFromCsv(csv)[0]; } catch (e) { return; }
+    if (!item || byId()[item.id]) return;
+    item.seq = 1e6;
+    let at = -1;
+    S.menu.forEach((m, i) => { if (m.desc === item.desc) at = i; });
+    if (at < 0) S.menu.push(item); else S.menu.splice(at + 1, 0, item);
+    picksKey = '';
+  }
+  async function submitAddMenu() {
+    const T = t(), form = S.addMenu;
+    if (!form || form.sending) return;
+    const pair = addMenuCategories().find(o => o.value === form.category);
+    const price = Number(form.price), delivery = form.delivery === '' ? '' : Number(form.delivery);
+    if (!form.th.trim() || !pair || !(price > 0) || (delivery !== '' && !(delivery >= 0))) {
+      form.error = T.addMenuRequired;
+      renderAddMenu();
+      return;
+    }
+    const cred = store.get('sessionStorage', DEV_CRED, {}) || {};
+    const payload = {
+      action: 'addMenuItem', user: cred.u || '', pass: cred.p || '',
+      nameTh: form.th.trim(), nameEn: form.en.trim(), nameZh: form.zh.trim(),
+      category: pair.cat, subcategory: pair.sub, price: price, deliveryPrice: delivery, status: form.status
+    };
+    form.sending = true;
+    form.error = '';
+    renderAddMenu();
+    let result;
+    try {
+      const response = await fetch(C.appsScriptUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload)
+      });
+      const text = await response.text();
+      try { result = JSON.parse(text); }
+      catch (error) { result = { status: 'error', message: 'Unexpected response from the menu system' }; }
+    } catch (error) {
+      console.error('Add menu failed:', error);
+      result = { status: 'error', message: error.message };
+    }
+    form.sending = false;
+    if (result && result.status === 'success' && result.item) {
+      addItemToMenu(result.item);
+      S.addMenu = null;
+      render();
+      toast(T.addMenuSaved.replace('{id}', result.item.id));
+      return;
+    }
+    if (result && result.message === 'unauthorized') {
+      logoutDev();
+      S.addMenu = null;
+      S.devLogin = true;
+      render();
+      toast(T.unauthorized);
+      return;
+    }
+    form.error = result && result.message === 'duplicate name' ? T.addMenuDuplicate
+      : T.sendFail + (result && result.message ? ' (' + result.message + ')' : '');
+    renderAddMenu();
+  }
+
   function render() {
     renderHeader();
     const onMenu = S.screen === 'menu';
     $('#menu').hidden = !onMenu;
     if (onMenu) { renderPicks(); renderCats(); renderItems(); }
-    renderBar(); renderCheckout(); renderReceipt(); renderDish(); renderOrdersModal(); renderDev(); renderHistoricalOrder();
+    renderBar(); renderCheckout(); renderReceipt(); renderDish(); renderOrdersModal(); renderDev(); renderHistoricalOrder(); renderAddMenu();
   }
 
   function updateArrows(el, prevSel, nextSel) {
@@ -1554,6 +1672,8 @@
       case 'order-more': S.rc = null; menuScrollY = 0; go('menu', 'replace'); break;
       case 'dev-save': saveAllPhotos(); break;
       case 'dev-history': openHistoricalOrder(); break;
+      case 'dev-add-menu': openAddMenu(); break;
+      case 'add-menu-close': S.addMenu = null; render(); break;
       case 'history-close': S.historicalOrder = null; render(); break;
       case 'history-add-item':
         if (S.historicalOrder) { S.historicalOrder.items.push({ id: '', quantity: 1, note: '' }); renderHistoricalOrder(); }
@@ -1570,7 +1690,8 @@
   $('#dish').addEventListener('click', e => { if (e.target.classList.contains('backdrop')) { S.dish = null; S.derr = ''; render(); } });
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
-      if (S.historicalOrder) { S.historicalOrder = null; render(); }
+      if (S.addMenu) { S.addMenu = null; render(); }
+      else if (S.historicalOrder) { S.historicalOrder = null; render(); }
       else if (S.crop) { S.crop = null; render(); }
       else if (S.devLogin) { S.devLogin = false; render(); }
       else if (S.dish) { S.dish = null; S.derr = ''; render(); }
@@ -1587,6 +1708,10 @@
     e.preventDefault();
     submitHistoricalOrder();
   });
+  $('#add-menu-form').addEventListener('submit', e => {
+    e.preventDefault();
+    submitAddMenu();
+  });
 
   function clearCheckoutErr() {
     if (S.err) { S.err = ''; const p = $('#checkout .err-text'); if (p) p.hidden = true; }
@@ -1594,6 +1719,7 @@
   document.addEventListener('input', e => {
     const el = e.target;
     if (el.id.startsWith('history-') || el.dataset.historyField) updateHistoricalField(el);
+    else if (el.id.startsWith('add-menu-')) updateAddMenuField(el);
     else if (el.id === 'q') { S.q = el.value; renderPicks(); renderItems(); }
     else if (el.id === 'custom-accent-input') {
       S.accent = el.value;
@@ -1612,6 +1738,8 @@
     const el = e.target;
     if (el.id.startsWith('history-') || el.dataset.historyField) {
       updateHistoricalField(el);
+    } else if (el.id.startsWith('add-menu-')) {
+      updateAddMenuField(el);
     } else if (el.id === 'slip-input') {
       const f = el.files && el.files[0];
       if (!f) return;

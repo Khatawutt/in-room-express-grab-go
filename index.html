@@ -230,6 +230,30 @@
   </form>
 </div>
 
+<div id="add-menu" class="overlay center" hidden>
+  <div class="backdrop" data-action="add-menu-close"></div>
+  <form id="add-menu-form" class="dialog history-dialog" role="dialog" aria-modal="true" aria-labelledby="add-menu-title">
+    <div class="dialog-head row-between">
+      <h2 id="add-menu-title" class="dialog-title"></h2>
+      <button type="button" class="icon-btn" data-action="add-menu-close" aria-label="Close">×</button>
+    </div>
+    <div class="history-fields">
+      <label class="field boxed"><span class="lbl" id="add-menu-th-label"></span><input id="add-menu-th" maxlength="120" required></label>
+      <label class="field boxed"><span class="lbl" id="add-menu-en-label"></span><input id="add-menu-en" maxlength="120"></label>
+      <label class="field boxed"><span class="lbl" id="add-menu-zh-label"></span><input id="add-menu-zh" maxlength="120"></label>
+      <label class="field boxed"><span class="lbl" id="add-menu-cat-label"></span><select id="add-menu-cat" required></select></label>
+      <label class="field boxed"><span class="lbl" id="add-menu-price-label"></span><input id="add-menu-price" type="number" inputmode="decimal" min="1" max="100000" step="any" required></label>
+      <label class="field boxed"><span class="lbl" id="add-menu-delivery-label"></span><input id="add-menu-delivery" type="number" inputmode="decimal" min="0" max="100000" step="any"></label>
+      <label class="field boxed"><span class="lbl" id="add-menu-status-label"></span><select id="add-menu-status" required></select></label>
+    </div>
+    <p id="add-menu-error" class="err-text" role="alert" hidden></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn outline grow" data-action="add-menu-close" id="add-menu-cancel"></button>
+      <button type="submit" class="btn primary grow" id="add-menu-submit"></button>
+    </div>
+  </form>
+</div>
+
 <div id="devlogin" class="overlay center" hidden>
   <div class="backdrop"></div>
   <form id="dev-form" class="dialog" role="dialog" aria-modal="true" aria-labelledby="dev-title">

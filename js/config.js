@@ -42,6 +42,20 @@ window.CONFIG = {
   // How often to refresh cloud menu photos (ms)
   photoPollMs: 30000,
 
+  // Dev mode → เพิ่มเมนู: Category / Subcategory exactly as written in Menu Master
+  // (Apps Script accepts only pairs that already exist in the sheet).
+  menuCategories: [
+    ['Food Menu', 'WOK, STIR-FRY & FRIED'], ['Food Menu', 'Rice & Noodles'], ['Food Menu', 'Appetizer'],
+    ['Food Menu', 'Pasta'], ['Food Menu', 'Pizza'], ['Food Menu', 'Soup & Curry'], ['Food Menu', 'Yum'],
+    ['Food Menu', 'Steak'], ['Food Menu', 'Salad'], ['Food Menu', 'Grilled'],
+    ['Best Sellers', 'Recommendation👍🏻'], ['Desserts & Bakery', 'Cake & Bakery'],
+    ['Beverage', 'Soft drink'], ['Beverage', 'Smoothie & Blended'], ['Beverage', 'Matcha Flavor'],
+    ['Beverage', 'Kombucha natural fruit tea'], ['Beverage', 'Wine'], ['Beverage', 'Beer🍺'],
+    ['Beverage', 'Services'], ['Hot tea', 'hot tea'],
+    ['Promotion', 'Promotion set'], ['Promotion', 'Promotion Timing'], ['Promotion', 'promotion Ceke 1free1'],
+    ['ETC.', 'Dipping Sauce']
+  ],
+
   // Free built-in Modifiers & Add-ons (auto-matched by category/item name)
   modifiers: {
     doneness: {
