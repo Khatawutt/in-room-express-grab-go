@@ -28,6 +28,8 @@ class SimulatedSheet {
   }
   getName() { return this.name; }
   getSheetId() { return this.sheetId; }
+  getMaxRows() { return this.maxRows || 1000; }
+  insertRowsAfter(after, count) { this.maxRows = after + count; }
   getLastRow() { return this.lastRow; }
   getLastColumn() { return this.lastCol; }
   getRange(row,col,numRows=1,numCols=1) { return new SimulatedRange(this,row,col,numRows,numCols); }
@@ -55,7 +57,7 @@ function formatDateMs(ms,tz,fmt){
   return d.toISOString();
 }
 
-global.SpreadsheetApp={ getActiveSpreadsheet:()=>global._testSpreadsheet };
+global.SpreadsheetApp={ flush:()=>{}, getActiveSpreadsheet:()=>global._testSpreadsheet };
 global.Utilities={
   formatDate:(date,tz,fmt)=>formatDateMs(date.getTime(),tz,fmt),
   getUuid:()=>'test-uuid-'+Math.random().toString(36).slice(2),
@@ -67,7 +69,7 @@ global.DriveApp={
   getFoldersByName:()=>({hasNext:()=>false}),
   createFolder:(name)=>({getUrl:()=>'https://drive.google.com/drive/folders/test',createFile:(blob)=>{global._driveFiles.push(blob);return {getUrl:()=>'https://drive.google.com/file/d/'+blob.getName()+'/view'};}})
 };
-global.LockService={ getScriptLock:()=>({waitLock:()=>{},releaseLock:()=>{}}) };
+global.LockService={ getScriptLock:()=>({tryLock:()=>true,releaseLock:()=>{}}) };
 global._kdsActionToken='test-kds-token';
 global.PropertiesService={
   getScriptProperties:()=>({getProperty:key=>key==='KDS_ACTION_TOKEN'?global._kdsActionToken:null})
@@ -161,7 +163,7 @@ const res2 = appendOrder_(sheet3, {
   price: 1730, orderId: 'ORD-001', payment: 'Cash'
 });
 assert(res2.duplicate===true,'2b: duplicate detected');
-assert(data3.length===3,'2b: no new rows added');
+assert(sheet3.getLastRow()===3,'2b: no new rows added');
 
 console.log('TEST 2 done. passed='+passed+' failed='+failed);
 
@@ -333,4 +335,51 @@ assert(sbadMime, '7f: non-image slips are rejected');
 assert(!ssheet7.getDataRange().getValues().some(r=>r[sm7.orderId]==='BAD'), '7f: rejected order is not written');
 console.log('TEST 7 done. passed='+passed+' failed='+failed);
 
+// Exercise the public entry points while another request holds the write lock.
+const pollSheet = new SimulatedSheet('Orders', [
+  ['Room', 'Menu Details', 'Status'],
+  ['TEST', 'Soup', 'Pending']
+], 1306309405);
+const emptyClosing = new SimulatedSheet('Daily Sales Closing', [], 42);
+global._testSpreadsheet = new SimulatedSpreadsheet([pollSheet, emptyClosing]);
+const previousLockService = global.LockService;
+const lockEvents = [];
+let busy = true;
+global.LockService = { getScriptLock: () => ({
+  tryLock() { lockEvents.push('try'); return !busy; },
+  releaseLock() { lockEvents.push('release'); }
+}) };
+global.SpreadsheetApp.flush = () => lockEvents.push('flush');
+const beforePoll = JSON.stringify(pollSheet.data);
+assert(doGet({parameter:{action:'getOrders'}}).orders[0].room === 'TEST', 'poll reads legacy rows while busy');
+assert(doGet({parameter:{action:'getDailySalesSummary', date:today}}).status === 'success', 'summary reads while busy');
+assert(lockEvents.length === 0 && emptyClosing.getLastRow() === 0 && JSON.stringify(pollSheet.data) === beforePoll,
+  'polls neither lock nor migrate the sheets');
+
+const event = {postData:{contents:JSON.stringify({room:'TEST', orderId:'RETRY', items:[
+  {name:'Soup', quantity:1, station:'KITCHEN'}, {name:'Tea', quantity:1, station:'BAR'}
+]})}};
+const denied = JSON.parse(doPost(event).getContent());
+assert(denied.status === 'error' && /busy/i.test(denied.message), 'busy POST returns a readable error');
+assert(lockEvents.join(',') === 'try' && JSON.stringify(pollSheet.data) === beforePoll, 'failed lock leaves sheet untouched');
+busy = false;
+pollSheet.maxRows = pollSheet.getLastRow();
+assert(doPost(event).status === 'success' && pollSheet.maxRows === 4, 'retry saves both items and extends full grid');
+assert(doPost(event).duplicate === true && pollSheet.getLastRow() === 4, 'second POST with same ID does not add rows');
+assert(lockEvents.join(',') === 'try,try,flush,release,try,flush,release', 'pending writes flush before releasing each lock');
+const pollOrder = doGet({parameter:{action:'getOrders'}}).orders.find(o => o.orderId === 'RETRY');
+assert(pollOrder.items.map(item => item.station).join(',') === 'KITCHEN,BAR', 'poll sees the complete retried order');
+let headerReads = 0;
+const getRange = pollSheet.getRange.bind(pollSheet);
+pollSheet.getRange = (...args) => {
+  const range = getRange(...args);
+  headerReads++;
+  range.setValue = range.setValues = () => { throw Error('unexpected header rewrite'); };
+  return range;
+};
+ensureOrderColumns_(pollSheet);
+assert(headerReads === 1, 'current headers need one range read and no writes');
+global.LockService = previousLockService;
+
+process.exitCode = failed ? 1 : 0;
 console.log('TOTAL: passed='+passed+' failed='+failed);
