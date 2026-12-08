@@ -67,7 +67,8 @@ global.DriveApp={
   getFoldersByName:()=>({hasNext:()=>false}),
   createFolder:(name)=>({getUrl:()=>'https://drive.google.com/drive/folders/test',createFile:(blob)=>{global._driveFiles.push(blob);return {getUrl:()=>'https://drive.google.com/file/d/'+blob.getName()+'/view'};}})
 };
-global.LockService={ getScriptLock:()=>({waitLock:()=>{},releaseLock:()=>{}}) };
+global._lockFree=true; global._lockCalls=0;
+global.LockService={ getScriptLock:()=>({waitLock:()=>{global._lockCalls++;},tryLock:()=>{global._lockCalls++;return global._lockFree;},releaseLock:()=>{}}) };
 global._kdsActionToken='test-kds-token';
 global.PropertiesService={
   getScriptProperties:()=>({getProperty:key=>key==='KDS_ACTION_TOKEN'?global._kdsActionToken:null})
@@ -332,5 +333,29 @@ let sbadMime=false; try { appendOrder_(ssheet7,{roomNumber:'207',orderId:'BAD',i
 assert(sbadMime, '7f: non-image slips are rejected');
 assert(!ssheet7.getDataRange().getValues().some(r=>r[sm7.orderId]==='BAD'), '7f: rejected order is not written');
 console.log('TEST 7 done. passed='+passed+' failed='+failed);
+
+// ====== HOTFIX: lock contention must never break guest orders ======
+console.log('--- HOTFIX: lock and header writes ---');
+const hsheet = new SimulatedSheet('Orders', [], 1306309405);
+global._testSpreadsheet = new SimulatedSpreadsheet([hsheet]);
+ensureOrderColumns_(hsheet);
+let headerWrites = 0;
+const origGetRange = hsheet.getRange.bind(hsheet);
+hsheet.getRange = (...a) => { const rg = origGetRange(...a); const sv = rg.setValue.bind(rg); rg.setValue = v => { if (a[0] === 1) headerWrites++; return sv(v); }; return rg; };
+ensureOrderColumns_(hsheet); ensureOrderColumns_(hsheet);
+assert(headerWrites === 0, 'H1: complete header row causes no sheet writes per request');
+hsheet.getRange = origGetRange;
+global._lockCalls = 0;
+doGet({ parameter:{ action:'getOrders' } });
+assert(global._lockCalls === 0, 'H2: getOrders polling does not take the script lock');
+global._lockFree = false;
+const busy = doPostQuiet({ postData:{ contents:JSON.stringify({ roomNumber:'501', items:[{name:'Tea',quantity:1}], orderId:'BUSY-1' }) } });
+assert(busy.status==='error' && busy.code==='busy', 'H3: busy lock returns JSON (retryable) instead of throwing an HTML error');
+assert(!hsheet.getDataRange().getValues().some(r=>r.indexOf('BUSY-1')>=0), 'H3: nothing written while busy');
+global._lockFree = true;
+const ok = doPostQuiet({ postData:{ contents:JSON.stringify({ roomNumber:'501', items:[{name:'Tea',quantity:1}], orderId:'BUSY-1' }) } });
+const again = doPostQuiet({ postData:{ contents:JSON.stringify({ roomNumber:'501', items:[{name:'Tea',quantity:1}], orderId:'BUSY-1' }) } });
+assert(ok.status==='success' && again.duplicate===true, 'H4: retry after busy saves once; repeated send is a duplicate, not a second order');
+console.log('HOTFIX done. passed='+passed+' failed='+failed);
 
 console.log('TOTAL: passed='+passed+' failed='+failed);

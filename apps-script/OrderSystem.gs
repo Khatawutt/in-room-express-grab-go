@@ -236,6 +236,12 @@ function ensureOrderColumns_(sheet) {
     sheet.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]);
     return;
   }
+  // Fast path: every column already exists with its label -> no sheet writes.
+  // (Previously each request rewrote ~14 header cells, which made every call slow
+  //  and kept the script lock busy, so guest orders timed out with "Failed to fetch".)
+  const width = Math.max(sheet.getLastColumn(), 1);
+  const current = sheet.getRange(1, 1, 1, width).getDisplayValues()[0].map(v => String(v).trim());
+  if (HEADERS.every(label => current.indexOf(label) >= 0)) return;
 
   ensureColumnAfter_(sheet, 'timestamp', 'timestamp', 'Timestamp');
   ensureColumnAfter_(sheet, 'timestamp', 'time', 'เวลา');
@@ -543,9 +549,8 @@ function requireKdsActionToken_(data) {
   if (String(data.token || '') !== expected) throw new Error('KDS authorization failed');
 }
 
+// Reads do not take the script lock, so KDS / printer-bridge polling never blocks guest orders.
 function doGet(e) {
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
   try {
     if (e && e.parameter && e.parameter.action === 'images') {
       return handleImages_();
@@ -561,15 +566,19 @@ function doGet(e) {
   } catch (error) {
     console.error(error);
     return json({ status: 'error', message: error.message });
-  } finally {
-    lock.releaseLock();
   }
 }
 
+const ORDER_LOCK_WAIT_MS = 20000;
+
 function doPost(e) {
   const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  // Waiting for the lock happens inside try: a timeout returns JSON (which the app can retry)
+  // instead of Google's HTML error page, which browsers report as "Failed to fetch".
+  let locked = false;
   try {
+    locked = lock.tryLock(ORDER_LOCK_WAIT_MS);
+    if (!locked) return json({ status: 'error', code: 'busy', message: 'Order system is busy, please try again' });
     const data = JSON.parse(e.postData.contents);
     if (data.action === 'uploadImage') return handleImageUpload_(data);
     const sheet = getSheet();
@@ -592,7 +601,7 @@ function doPost(e) {
     console.error(error);
     return json({ status: 'error', message: error.message });
   } finally {
-    lock.releaseLock();
+    if (locked) lock.releaseLock();
   }
 }
 

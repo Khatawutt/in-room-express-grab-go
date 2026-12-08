@@ -1038,6 +1038,29 @@
     });
   }
 
+  // Send with automatic retries. Safe because the server ignores a repeated orderId
+  // (no duplicate orders); covers a busy Apps Script lock and brief mobile network drops.
+  async function sendOrder(payload) {
+    const body = JSON.stringify(payload), waits = [0, 2000, 4000];
+    let last = { status: 'error', message: 'Network error' };
+    for (const wait of waits) {
+      if (wait) await new Promise(r => setTimeout(r, wait));
+      try {
+        const res = await fetch(C.appsScriptUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body });
+        const text = await res.text();
+        let json;
+        try { json = JSON.parse(text); } catch (e) { last = { status: 'error', message: 'Unexpected response from the order system' }; continue; }
+        if (json && json.status === 'success') return json;
+        last = json || last;
+        if (json && json.code !== 'busy') return json; // real validation error: do not retry
+      } catch (e) {
+        console.warn('Order send attempt failed:', e);
+        last = { status: 'error', message: e.message === 'Failed to fetch' ? 'Network error' : e.message };
+      }
+    }
+    return last;
+  }
+
   async function placeOrder() {
     const T = t();
     if (!isOrderHoursOpen()) { syncOrderHours(); S.err = T.closedOrderBlocked(orderHoursLabel()); renderCheckout(); return; }
@@ -1085,9 +1108,7 @@
       if (!isOrderHoursOpen()) {
         syncOrderHours(); S.sending = false; S.err = T.closedOrderBlocked(orderHoursLabel()); renderCheckout(); return;
       }
-      const res = await fetch(C.appsScriptUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) });
-      const text = await res.text();
-      try { result = JSON.parse(text); } catch (e) { result = { status: 'error', message: 'Unexpected response from the order system' }; }
+      result = await sendOrder(payload);
     } catch (e) {
       console.error('Order send failed:', e);
       result = { status: 'error', message: e.message };
