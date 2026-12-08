@@ -73,8 +73,14 @@ global.DriveApp={
 global._lockFree=true; global._lockCalls=0;
 global.LockService={ getScriptLock:()=>({waitLock:()=>{global._lockCalls++;},tryLock:()=>{global._lockCalls++;return global._lockFree;},releaseLock:()=>{}}) };
 global._kdsActionToken='test-kds-token';
+global._devUser='test-dev-user';
+global._devPass='test-dev-pass';
 global.PropertiesService={
-  getScriptProperties:()=>({getProperty:key=>key==='KDS_ACTION_TOKEN'?global._kdsActionToken:null})
+  getScriptProperties:()=>({getProperty:key=>({
+    KDS_ACTION_TOKEN:global._kdsActionToken,
+    DEV_USER:global._devUser,
+    DEV_PASS:global._devPass
+  })[key]||null})
 };
 global.ContentService={
   createTextOutput:(s)=>{ const o = typeof s==='string' ? JSON.parse(s) : s; o.getContent=()=>JSON.stringify(o||{}); o.setMimeType=()=>o; return o; },
@@ -103,9 +109,9 @@ const sheet1 = new SimulatedSheet('Orders', [], 12345);
 global._testSpreadsheet = new SimulatedSpreadsheet([sheet1]);
 ensureOrderColumns_(sheet1);
 assert(sheet1.getLastRow()===1, '1a: empty sheet gets header row');
-assert(sheet1.getLastColumn()===14, '1a: 14 headers');
+assert(sheet1.getLastColumn()===15, '1a: 15 headers');
 const h1 = sheet1.getDataRange().getValues()[0];
-assert(h1[0]==='Timestamp'&&h1[3]==='ชื่อ'&&h1[5]==='จำนวน'&&h1[10]==='Cancel Reason'&&h1[13]==='Station','1a: headers correct');
+assert(h1[0]==='Timestamp'&&h1[3]==='ชื่อ'&&h1.includes('Phone')&&h1.includes('จำนวน')&&h1.includes('Cancel Reason')&&h1.includes('Station'),'1a: headers correct');
 
 // Test 1b: Sheet with old partial headers + data, missing ชื่อ/จำนวน/Cancel Reason
 const oldHeaders = ['Timestamp','เวลา','Room','Menu Details','Price','Status','Payment','Order ID'];
@@ -135,7 +141,7 @@ ensureOrderColumns_(sheet3);
 let res1;
 try {
   res1 = appendOrder_(sheet3, {
-    roomNumber: '101', room: '101', name: 'Somchai',
+    roomNumber: '101', room: '101', name: 'Somchai', phone: '0812345678',
     items: [
       { name: 'Pizza', quantity: 2, price: 690, station: 'PIZZA' },
       { name: 'Salad', quantity: 1, price: 350, station: 'KITCHEN' }
@@ -146,17 +152,19 @@ try {
 assert(res1.status==='success','2a: status success');
 assert(res1.orderId==='ORD-001','2a: orderId returned');
 const data3 = sheet3.getDataRange().getValues();
+const map3 = headerMap_(sheet3);
 assert(data3.length===3,'2a: header + 2 item rows = 3 rows');
-assert(data3[1][4]==='Pizza','2a: row1 menu Pizza');
-assert(data3[1][5]===2,'2a: row1 qty 2');
-assert(data3[1][3]==='Somchai','2a: row1 name Somchai');
-assert(data3[1][2]==='101','2a: row1 room 101');
-assert(data3[2][4]==='Salad','2a: row2 menu Salad');
-assert(data3[2][5]===1,'2a: row2 qty 1');
-assert(data3[2][9]==='ORD-001','2a: row2 orderId ORD-001');
-assert(data3[2][8]==='Thai QR (PromptPay - slip attached)','2a: row2 payment');
-assert(data3[1][13]==='PIZZA','2a: row1 station PIZZA');
-assert(data3[2][13]==='KITCHEN','2a: row2 station KITCHEN');
+assert(data3[1][map3.menu]==='Pizza','2a: row1 menu Pizza');
+assert(data3[1][map3.quantity]===2,'2a: row1 qty 2');
+assert(data3[1][map3.name]==='Somchai','2a: row1 name Somchai');
+assert(data3[1][map3.room]==='101','2a: row1 room 101');
+assert(data3[1][map3.phone]==='0812345678','2a: guest phone is stored');
+assert(data3[2][map3.menu]==='Salad','2a: row2 menu Salad');
+assert(data3[2][map3.quantity]===1,'2a: row2 qty 1');
+assert(data3[2][map3.orderId]==='ORD-001','2a: row2 orderId ORD-001');
+assert(data3[2][map3.payment]==='Thai QR (PromptPay - slip attached)','2a: row2 payment');
+assert(data3[1][map3.station]==='PIZZA','2a: row1 station PIZZA');
+assert(data3[2][map3.station]==='KITCHEN','2a: row2 station KITCHEN');
 
 // Test 2b: Duplicate orderId
 const res2 = appendOrder_(sheet3, {
@@ -310,6 +318,13 @@ const summaryRoute = doGet({ parameter:{ action:'getDailySalesSummary', date:tod
 assert(summaryRoute.status==='success'&&summaryRoute.summary.closed,'6f: summary endpoint returns the stored close');
 try { appendOrder_(sheet7, { roomNumber:'303', items:[{name:'Cake',quantity:1}], price:80, orderId:'ORD-AFTER-CLOSE' }); assert(false,'6e: closed day should reject new orders'); }
 catch(e) { assert(e.message.indexOf('Sales for today are closed')===0,'6e: closed day rejects new orders'); }
+const closedHistory = doPostQuiet({ postData:{ contents:JSON.stringify({
+  action:'historicalOrder', user:global._devUser, pass:global._devPass,
+  roomNumber:'303', phone:'0812345678', occurredAt:new Date().toISOString(),
+  status:'Completed', payment:'Cash', price:80, orderId:'ORD-CLOSED-HISTORY',
+  items:[{name:'Cake',quantity:1,price:80}]
+}) } });
+assert(closedHistory.status==='error'&&closedHistory.message==='Sales for the selected date are closed','6g: closed day rejects historical entries');
 console.log('TEST 6 done. passed='+passed+' failed='+failed);
 
 // ====== TEST 7: Slip upload ======
@@ -400,6 +415,45 @@ const byRow = updateStatus_(sheet8b, { rowIndex:3, status:'Completed' });
 assert(byRow.rowIndexes.join(',')==='2,3', '8d: rowIndex lookup expands to the whole order');
 assert(sheet8b.getDataRange().getValues()[3][map8b.status]==='Pending', '8d: other order stays Pending');
 console.log('TEST 8 done. passed='+passed+' failed='+failed);
+
+// ====== TEST 9: authenticated historical orders ======
+console.log('--- TEST 9: historical order entry ---');
+const historySheet9 = new SimulatedSheet('Orders', [], 1306309405);
+global._testSpreadsheet = new SimulatedSpreadsheet([historySheet9]);
+ensureOrderColumns_(historySheet9);
+const deniedHistory = doPostQuiet({ postData:{ contents:JSON.stringify({
+  action:'historicalOrder', user:'wrong', pass:'wrong',
+  roomNumber:'401', phone:'0812345678', occurredAt:'2026-10-01T04:30:00.000Z',
+  status:'Completed', payment:'Cash', price:100, orderId:'ORD-HISTORY-DENIED',
+  items:[{name:'Soup',quantity:1,price:100}]
+}) } });
+assert(deniedHistory.status==='error'&&deniedHistory.message==='unauthorized','9a: historical entry requires developer credentials');
+assert(historySheet9.getLastRow()===1,'9a: unauthorized request writes no order');
+const historicalTime = new Date(Date.now() - 24 * 60 * 60 * 1000);
+const historicalOrder = doPostQuiet({ postData:{ contents:JSON.stringify({
+  action:'historicalOrder', user:global._devUser, pass:global._devPass,
+  roomNumber:'401', name:'History Guest', phone:'0812345678', occurredAt:historicalTime.toISOString(),
+  status:'Completed', payment:'Cash', price:250, orderId:'ORD-HISTORY-1',
+  items:[{name:'Soup',quantity:1,price:100},{name:'Tea',quantity:1,price:150}]
+}) } });
+assert(historicalOrder.status==='success'&&historicalOrder.orderId==='ORD-HISTORY-1','9b: valid historical entry succeeds');
+const historyMap9 = headerMap_(historySheet9), historyRows9 = historySheet9.getDataRange().getValues();
+assert(historyRows9.length===3,'9b: historical order writes one row per item');
+assert(historyRows9[1][historyMap9.timestamp].getTime()===historicalTime.getTime(),'9b: selected historical timestamp is saved');
+assert(historyRows9[1][historyMap9.phone]==='0812345678','9b: phone is saved with the order');
+assert(historyRows9[1][historyMap9.status]==='Completed'&&historyRows9[2][historyMap9.status]==='Completed','9b: selected status applies to each item');
+const historicalDate = dateKey_(historicalTime,'Asia/Bangkok');
+const historicalSummary9 = dailySalesSummary_(historySheet9,historicalDate);
+assert(historicalSummary9.completedOrderCount===1&&historicalSummary9.totalSales===250,'9b: historical completed order is included in its sales date');
+const badTotalHistory = doPostQuiet({ postData:{ contents:JSON.stringify({
+  action:'historicalOrder', user:global._devUser, pass:global._devPass,
+  roomNumber:'402', phone:'0812345678', occurredAt:historicalTime.toISOString(),
+  status:'Completed', payment:'Cash', price:99, orderId:'ORD-HISTORY-BAD-TOTAL',
+  items:[{name:'Soup',quantity:1,price:100}]
+}) } });
+assert(badTotalHistory.status==='error'&&badTotalHistory.message==='Order total does not match the menu items','9c: mismatched historical totals are rejected');
+assert(historySheet9.getLastRow()===3,'9c: invalid historical total writes no order');
+console.log('TEST 9 done. passed='+passed+' failed='+failed);
 
 console.log('TOTAL: passed='+passed+' failed='+failed);
 if (failed) process.exitCode = 1;

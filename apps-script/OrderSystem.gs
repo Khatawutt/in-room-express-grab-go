@@ -3,7 +3,7 @@
 
 const SHEET_GID = 1306309405;
 const HEADERS = [
-  'Timestamp', 'เวลา', 'Room', 'ชื่อ', 'Menu Details', 'จำนวน',
+  'Timestamp', 'เวลา', 'Room', 'ชื่อ', 'Phone', 'Menu Details', 'จำนวน',
   'Price', 'Status', 'Payment', 'Order ID', 'Cancel Reason', 'Slip', 'Printed', 'Station'
 ];
 const VALID_STATIONS = ['KITCHEN', 'PIZZA', 'BAR'];
@@ -195,6 +195,7 @@ function headerKey_(value) {
   const aliases = {
     timestamp: 'timestamp', time: 'time', 'เวลา': 'time',
     room: 'room', name: 'name', guest: 'name', 'ชื่อ': 'name',
+    phone: 'phone', telephone: 'phone',
     menu: 'menu', menudetails: 'menu',
     quantity: 'quantity', qty: 'quantity', 'จำนวน': 'quantity',
     price: 'price', totalprice: 'price',
@@ -261,7 +262,7 @@ function ensureOrderColumns_(sheet) {
   }
 
   const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getDisplayValues()[0];
-  const anchors = { time: 'timestamp', name: 'room', quantity: 'menu' };
+  const anchors = { time: 'timestamp', name: 'room', phone: 'name', quantity: 'menu' };
   for (const label of HEADERS) {
     const key = headerKey_(label);
     const index = headers.findIndex(value => headerKey_(value) === key);
@@ -339,8 +340,9 @@ function saveSlip_(slip, orderId) {
   return slipFolder_().createFile(blob).getUrl();
 }
 
-function appendOrder_(sheet, data) {
-  if (dailyClosingRecord_(todayDateKey_())) {
+function appendOrder_(sheet, data, options) {
+  const config = options || {};
+  if (!config.historical && dailyClosingRecord_(todayDateKey_())) {
     throw new Error('Sales for today are closed; new orders are not being accepted');
   }
   const items = orderItems_(data);
@@ -350,10 +352,11 @@ function appendOrder_(sheet, data) {
     return json({ status: 'success', orderId: orderId, duplicate: true });
   }
 
-  const now = new Date();
+  const now = config.timestamp || new Date();
   const timezone = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone();
   const room = String(data.roomNumber || data.room || '').trim();
   const name = String(data.name || '').trim();
+  const phone = String(data.phone || '').trim();
   if (!room) throw new Error('Room is required');
   const slipUrl = saveSlip_(data.slip, orderId);
 
@@ -364,10 +367,11 @@ function appendOrder_(sheet, data) {
     row[map.time] = Utilities.formatDate(now, timezone, 'HH:mm');
     row[map.room] = room;
     row[map.name] = name;
+    if (map.phone != null) row[map.phone] = phone;
     row[map.menu] = item.name;
     row[map.quantity] = item.quantity;
     row[map.price] = index === 0 ? (data.price == null ? '' : data.price) : '';
-    row[map.status] = 'Pending';
+    row[map.status] = config.status || 'Pending';
     row[map.payment] = String(data.payment || data.paymentMethod || '');
     row[map.orderId] = orderId;
     row[map.cancelReason] = '';
@@ -381,6 +385,58 @@ function appendOrder_(sheet, data) {
   if (extraRows > 0) sheet.insertRowsAfter(maxRows, extraRows);
   sheet.getRange(firstRow, 1, rows.length, width).setValues(rows);
   return json({ status: 'success', orderId: orderId, slip: slipUrl ? 'saved' : 'none' });
+}
+
+function requireDeveloperCredentials_(data) {
+  const properties = PropertiesService.getScriptProperties();
+  const user = properties.getProperty('DEV_USER');
+  const pass = properties.getProperty('DEV_PASS');
+  if (!user || !pass) throw new Error('Developer credentials are not configured');
+  if (String(data.user || '') !== user || String(data.pass || '') !== pass) {
+    throw new Error('unauthorized');
+  }
+}
+
+function appendHistoricalOrder_(sheet, data) {
+  requireDeveloperCredentials_(data);
+  const occurredAt = new Date(String(data.occurredAt || ''));
+  if (isNaN(occurredAt.getTime())) throw new Error('A valid order date and time are required');
+  if (occurredAt.getTime() > Date.now()) throw new Error('Historical order date and time cannot be in the future');
+
+  const room = String(data.roomNumber || data.room || '').trim();
+  const phone = String(data.phone || '').trim();
+  const payment = String(data.payment || data.paymentMethod || '').trim();
+  if (!room) throw new Error('Room is required');
+  if (!phone) throw new Error('Phone is required');
+  if (!payment) throw new Error('Payment method is required');
+  if (data.status !== 'Completed' && data.status !== 'Pending') {
+    throw new Error('Historical order status must be Completed or Pending');
+  }
+
+  orderItems_(data);
+  if (!Array.isArray(data.items) || !data.items.length) {
+    throw new Error('Historical orders need at least one menu item');
+  }
+  const amount = moneyNumber_(data.price);
+  if (amount == null || amount < 0) throw new Error('A valid order total is required');
+  const itemTotal = data.items.reduce((sum, item) => {
+    const quantity = Number(item && (item.quantity == null ? item.qty : item.quantity));
+    const price = moneyNumber_(item && item.price);
+    if (price == null || price < 0) throw new Error('Each historical menu item needs a valid price');
+    return sum + price * quantity;
+  }, 0);
+  if (Math.abs(itemTotal - amount) > 0.01) throw new Error('Order total does not match the menu items');
+
+  const timezone = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone();
+  const orderDate = dateKey_(occurredAt, timezone);
+  if (dailyClosingRecord_(orderDate)) {
+    throw new Error('Sales for the selected date are closed');
+  }
+  return appendOrder_(sheet, data, {
+    historical: true,
+    timestamp: occurredAt,
+    status: data.status
+  });
 }
 
 function getOrders_(sheet) {
@@ -574,7 +630,9 @@ function doPost(e) {
     if (data.action === 'uploadImage') return handleImageUpload_(data);
     const staffActions = ['cancelItem', 'markPrinted', 'closeDailySales'];
     if (staffActions.includes(data.action)) requireKdsActionToken_(data);
-    else if (data.action && data.action !== 'updateStatus') return json({ status: 'error', message: 'unknown action' });
+    else if (data.action && data.action !== 'updateStatus' && data.action !== 'historicalOrder') {
+      return json({ status: 'error', message: 'unknown action' });
+    }
 
     // รอคิวสูงสุด 20 วินาที ถ้าไม่ว่างตอบ JSON code 'busy' ให้หน้าเว็บลูกค้าส่งซ้ำอัตโนมัติ (orderId เดิม ไม่เกิดออร์เดอร์ซ้ำ)
     const lock = LockService.getScriptLock();
@@ -588,6 +646,7 @@ function doPost(e) {
       if (data.action === 'cancelItem') return cancelItem_(sheet, data);
       if (data.action === 'markPrinted') return markPrinted_(sheet, data);
       if (data.action === 'closeDailySales') return closeDailySales_(sheet, data);
+      if (data.action === 'historicalOrder') return appendHistoricalOrder_(sheet, data);
       return appendOrder_(sheet, data);
     } finally {
       try {

@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="images/icon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;600;700&family=Lora:ital,wght@0,400;0,600;1,400&family=Noto+Serif+Thai:wght@400;600;700&family=Noto+Sans+Thai:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;600;700&family=Lora:ital,wght@0,400;0,600;1,400&family=Noto+Serif+Thai:wght@400;600;700&family=Noto+Sans+SC:wght@400;600;700&family=Noto+Sans+Thai:wght@400;600;700&display=swap">
 <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
@@ -201,6 +201,35 @@
 </div>
 
 <!-- DEVELOPER: login + crop -->
+<div id="history-order" class="overlay center" hidden>
+  <div class="backdrop" data-action="history-close"></div>
+  <form id="history-form" class="dialog history-dialog" role="dialog" aria-modal="true" aria-labelledby="history-title">
+    <div class="dialog-head row-between">
+      <h2 id="history-title" class="dialog-title"></h2>
+      <button type="button" class="icon-btn" data-action="history-close" aria-label="Close">×</button>
+    </div>
+    <div class="history-fields">
+      <label class="field boxed"><span class="lbl" id="history-room-label"></span><input id="history-room" maxlength="40" required></label>
+      <label class="field boxed"><span class="lbl" id="history-name-label"></span><input id="history-name" maxlength="60"></label>
+      <label class="field boxed"><span class="lbl" id="history-phone-label"></span><input id="history-phone" type="tel" maxlength="20" required></label>
+      <label class="field boxed"><span class="lbl" id="history-date-label"></span><input id="history-date" type="datetime-local" required></label>
+      <label class="field boxed"><span class="lbl" id="history-payment-label"></span><select id="history-payment" required></select></label>
+      <label class="field boxed"><span class="lbl" id="history-status-label"></span><select id="history-status" required></select></label>
+    </div>
+    <div class="history-items-head">
+      <span class="lbl" id="history-items-label"></span>
+      <button type="button" class="link" data-action="history-add-item" id="history-add-item"></button>
+    </div>
+    <div id="history-items" class="history-items"></div>
+    <div class="history-total"><span id="history-total-label"></span><strong id="history-total"></strong></div>
+    <p id="history-error" class="err-text" role="alert" hidden></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn outline grow" data-action="history-close" id="history-cancel"></button>
+      <button type="submit" class="btn primary grow" id="history-submit"></button>
+    </div>
+  </form>
+</div>
+
 <div id="devlogin" class="overlay center" hidden>
   <div class="backdrop"></div>
   <form id="dev-form" class="dialog" role="dialog" aria-modal="true" aria-labelledby="dev-title">

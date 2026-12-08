@@ -208,6 +208,38 @@
   }
 
   const isRec = i => i && i.desc === 'Recommend';
+  function selectFeaturedPicks(items, limit) {
+    const maxItems = Number.isInteger(limit) ? Math.max(0, limit) : 8;
+    if (!Array.isArray(items) || maxItems === 0) return [];
+
+    const recommendations = items.filter(isRec);
+    const prices = items.map(i => Number(i && i.price))
+      .filter(price => Number.isFinite(price) && price > 0)
+      .sort((a, b) => a - b);
+    if (!prices.length) return recommendations.slice(0, maxItems);
+
+    // The menu feed has no sales counts; use its Best Sellers tag as a popularity proxy.
+    const highPriceThreshold = prices[Math.floor((prices.length - 1) * 0.75)];
+    const premiumCandidates = items.filter(i =>
+      i && !isRec(i) && Number(i.price) >= highPriceThreshold
+    ).sort((a, b) => Number(b.price) - Number(a.price) ||
+      String(a.id).localeCompare(String(b.id)));
+
+    const picks = [];
+    const seen = new Set();
+    const append = list => list.forEach(item => {
+      if (item && !seen.has(item.id) && picks.length < maxItems) {
+        seen.add(item.id);
+        picks.push(item);
+      }
+    });
+    const premiumSlots = Math.floor(maxItems / 2);
+    append(recommendations.slice(0, maxItems - premiumSlots));
+    append(premiumCandidates.slice(0, premiumSlots));
+    append(recommendations.slice(maxItems - premiumSlots));
+    append(premiumCandidates.slice(premiumSlots));
+    return picks;
+  }
   const rotateCW = i => /brownie|tiramisu/i.test((i.name_en || '') + ' ' + (i.name || ''));
 
   const STATIONS = [
@@ -259,7 +291,7 @@
   }
 
   window.Menu = {
-    loadMenu, fetchCloudPhotos, itemsFromCsv, isRec, rotateCW, stationOf, modifiersFor,
+    loadMenu, fetchCloudPhotos, itemsFromCsv, isRec, selectFeaturedPicks, rotateCW, stationOf, modifiersFor,
     STATIONS, ORDERED_CATEGORIES, ON_SALE
   };
 })();

@@ -44,19 +44,20 @@ powershell -ExecutionPolicy Bypass -File serve.ps1
 
 ## การส่งออร์เดอร์
 
-POST ไปที่ `CONFIG.appsScriptUrl` โดยส่ง `roomNumber`, `name`, `items` (ชื่อ, จำนวน, ราคา, หมายเหตุ), `menu`, `price`, `orderId` และ `payment`; แนบ `slip` เฉพาะช่องทาง Thai QR
+POST ไปที่ `CONFIG.appsScriptUrl` โดยส่ง `roomNumber`, `name`, `phone`, `items` (ชื่อ, จำนวน, ราคา, หมายเหตุ), `menu`, `price`, `orderId` และ `payment`; แนบ `slip` เฉพาะช่องทาง Thai QR
 หมายเหตุจากแขก (เช่น "Less spicy") ต่อท้ายชื่อเมนูในวงเล็บ `[...]` เป็นภาษาอังกฤษเสมอ เพื่อให้ครัวอ่านง่าย
 ชำระเงินได้ 4 ช่องทาง: Thai QR (PromptPay พร้อมแนบสลิป), Alipay (พนักงานนำ QR ไปให้สแกนเมื่อส่งถึงห้อง), บัตรเครดิต Visa/Mastercard/JCB (ชำระที่ร้าน), เงินสด (ชำระที่เคาน์เตอร์ร้าน)
 
 ## โหมดแก้รูปเมนู (สำหรับพนักงาน)
 
 แตะหมวด **Wine** 9 ครั้งติดกัน → กรอก Username/Password → แตะรูปเมนูเพื่อครอปและอัปโหลด
-รหัสผ่าน **ไม่ได้อยู่ในโค้ดหน้าเว็บแล้ว** ตรวจสอบที่ Apps Script (Script properties `DEV_USER` / `DEV_PASS`) ตอนกดบันทึก
+รหัสผ่าน **ไม่ได้อยู่ในโค้ดหน้าเว็บแล้ว** ตรวจสอบที่ Apps Script (Script properties `DEV_USER` / `DEV_PASS`) ตอนกดบันทึกหรือบันทึกออร์เดอร์ย้อนหลัง
+ในโหมดนักพัฒนามีปุ่ม **บันทึกออร์เดอร์ย้อนหลัง** สำหรับกรอกห้อง ชื่อผู้เข้าพัก เบอร์โทร วันที่/เวลา รายการ จำนวน หมายเหตุ วิธีชำระ และสถานะ ระบบบันทึกเวลาและยอดให้ตรงกับวันที่เลือก และปฏิเสธวันที่ปิดรอบขายแล้ว
 การ sync และอัปโหลดรูปต้องติดตั้ง `apps-script/ImageUpload.gs` ใน Apps Script เดียวกับ `OrderSystem.gs` (route `images` และ `uploadImage` ถูกเชื่อมไว้แล้ว) แล้ว Deploy เวอร์ชันใหม่
 
 ## ระบบออร์เดอร์และ KDS
 
-นำ `apps-script/OrderSystem.gs` ไปแทนโค้ดรับออร์เดอร์เดิมใน Apps Script ของแท็บชีตที่ใช้งานจริง (ตรวจ `SHEET_GID` ในไฟล์ก่อน) แล้ว Deploy เป็นเวอร์ชันใหม่ของ deployment เดิม ไฟล์จะเพิ่มคอลัมน์ `เวลา`, `ชื่อ`, `จำนวน`, `Payment`, `Order ID`, `Cancel Reason`, `Slip` และ `Printed` โดยแทรกคอลัมน์ติดกับข้อมูลเดิม และเก็บหัวคอลัมน์เดิม/ข้อมูลเดิมไว้
+นำ `apps-script/OrderSystem.gs` ไปแทนโค้ดรับออร์เดอร์เดิมใน Apps Script ของแท็บชีตที่ใช้งานจริง (ตรวจ `SHEET_GID` ในไฟล์ก่อน) แล้ว Deploy เป็นเวอร์ชันใหม่ของ deployment เดิม ไฟล์จะเพิ่มคอลัมน์ `เวลา`, `ชื่อ`, `Phone`, `จำนวน`, `Payment`, `Order ID`, `Cancel Reason`, `Slip` และ `Printed` โดยแทรกคอลัมน์ติดกับข้อมูลเดิม และเก็บหัวคอลัมน์เดิม/ข้อมูลเดิมไว้
 
 ออร์เดอร์ใหม่ที่ส่ง `items` จะถูกบันทึกหนึ่งรายการอาหารต่อหนึ่งแถว พร้อมจำนวน; `GET ?action=getOrders` จะรวมแถวกลับเป็นออร์เดอร์และส่ง `payment`, `items` (รวม `rowIndex` และสถานะรายรายการ), `menu`, `overdue`, `canCancel` และ `cancelReasonOptions` ให้ KDS สำหรับการยกเลิกทั้งออร์เดอร์ ใช้ `POST` `{action:"updateStatus", orderId, status:"Cancelled", reason:"เกินกำหนดเวลาชำระเงิน"}`; เซิร์ฟเวอร์อนุญาตเฉพาะออร์เดอร์ `Pending` ที่เกิน 1 ชั่วโมง การยกเลิกรายการเดี่ยวใช้ `POST` `{action:"cancelItem", orderId, rowIndex}` และบันทึกเหตุผล `ลูกค้าไม่เอาแล้ว` ในแถวนั้น โดยไม่คำนวณยอดหรือคืนเงินอัตโนมัติ
 

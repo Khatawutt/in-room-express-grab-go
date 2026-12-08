@@ -106,7 +106,7 @@
     remote: {}, staged: store.get('localStorage', STAGED_KEY, {}), failed: {},
     dev: store.get('sessionStorage', DEV_FLAG, false) === true, devLogin: false,
     saving: false, saveDone: 0, saveTotal: 0, crop: null, cz: 1,
-    shopOpen: false, ordersOpen: false, qrRetry: 0,
+    shopOpen: false, ordersOpen: false, qrRetry: 0, historicalOrder: null,
     hoursOpen: isOrderHoursOpen()
   };
   const layout = ['grid', 'list', 'editorial'].includes(params.get('layout')) ? params.get('layout') : 'grid';
@@ -189,7 +189,7 @@
   }
 
   function syncBodyLock() {
-    document.body.classList.toggle('lock', !!S.dish || S.devLogin || !!S.crop || S.shopOpen || S.ordersOpen);
+    document.body.classList.toggle('lock', !!S.dish || S.devLogin || !!S.crop || !!S.historicalOrder || S.shopOpen || S.ordersOpen);
   }
 
   let toastTimer;
@@ -355,8 +355,18 @@
     const sales = S.bestsellers || {};
     const withSales = S.menu.filter(i => hasImg(i) && Number(sales[i.id]) > 0)
       .sort((a, b) => (sales[b.id] || 0) - (sales[a.id] || 0));
+    const featured = Menu.selectFeaturedPicks(S.menu.filter(hasImg), 8);
+    const premium = featured.filter(i => !Menu.isRec(i) && !withSales.includes(i));
     const rec = S.menu.filter(i => Menu.isRec(i) && hasImg(i) && !withSales.includes(i));
-    return [...withSales, ...rec].slice(0, 10);
+    const picks = [];
+    const seen = new Set();
+    [...withSales.slice(0, 3), ...premium, ...withSales.slice(3), ...rec].forEach(item => {
+      if (!seen.has(item.id) && picks.length < 10) {
+        seen.add(item.id);
+        picks.push(item);
+      }
+    });
+    return picks;
   }
 
   let picksKey = '';
@@ -369,7 +379,7 @@
     const T = t();
     $('#picks-title').textContent = T.picks;
     $('#picks-by').textContent = T.byChef;
-    const key = S.lang + '|' + (S.hoursOpen ? '1' : '0') + '|' + picks.map(i => i.id + ':' + itemQty(i) + ':' + imgOf(i)).join('|');
+    const key = S.lang + '|' + (S.hoursOpen ? '1' : '0') + '|' + picks.map(i => i.id + ':' + i.price + ':' + itemQty(i) + ':' + imgOf(i)).join('|');
     if (key !== picksKey) {
       picksKey = key;
       $('#picks-row').innerHTML = picks.map((i, idx) => {
@@ -670,7 +680,7 @@
               <input id="room" class="room-input" value="${esc(S.room)}" placeholder="${esc(T.roomPh)}" autocomplete="off" maxlength="40" required></label>
               ${qrRoom && S.room === qrRoom ? `<span class="from-qr">${ICON.check}${esc(T.fromQr)}</span>` : ''}</div>
             <label class="field"><span class="lbl">${esc(T.guest)}</span>
-              <input id="guest" value="${esc(S.name)}" placeholder="${esc(T.guestPh)}" autocomplete="name" maxlength="60" required></label>
+              <input id="guest" value="${esc(S.name)}" placeholder="${esc(T.guestPh)}" autocomplete="name" maxlength="60"></label>
             <label class="field"><span class="lbl">${esc(T.phone)}</span>
               <input id="phone" type="tel" value="${esc(S.phone)}" placeholder="${esc(T.phonePh)}" autocomplete="tel" maxlength="20" required></label>
           </div></section>
@@ -753,7 +763,9 @@
 
     return {
       orderId: r.orderId, room: r.room, name: r.name, phone: r.phone || '',
-      timeStr: (r.time instanceof Date ? r.time : new Date(r.time)).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }),
+      timeStr: new Intl.DateTimeFormat(S.lang === 'zh' ? 'zh-CN' : S.lang === 'th' ? 'th-TH' : 'en-GB', {
+        dateStyle: 'medium', timeStyle: 'short', timeZone: C.orderHours.timeZone
+      }).format(r.time instanceof Date ? r.time : new Date(r.time)),
       items: r.items.map(i => ({
         label: itemDisplayName(i).title + ' ×' + i.qty,
         note: itemNoteLocal(i),
@@ -871,7 +883,8 @@
   }
 
   let printResetTimer;
-  function printReceiptSlips(target) {
+  async function printReceiptSlips(target) {
+    if (document.fonts) await document.fonts.ready;
     const mode = target || 'all';
     document.querySelectorAll('.print-slip.print-only-active').forEach(el => el.classList.remove('print-only-active'));
     if (mode !== 'all') {
@@ -899,6 +912,7 @@
     document.body.classList.toggle('dev', S.dev);
     if (S.dev) {
       bar.innerHTML = `<span class="dev-dot"></span><span class="dev-msg">${esc(T.devBar)}</span>
+        <button type="button" class="dev-btn" data-action="dev-history">${esc(T.historyTitle)}</button>
         ${S.saving ? `<span class="num">${esc(T.saving.replace('{d}', S.saveDone).replace('{n}', S.saveTotal))}</span>`
           : n ? `<button type="button" class="link" data-action="dev-reset">${esc(T.devReset)}</button>
                  <button type="button" class="dev-btn" data-action="dev-save">${esc(T.saveAll.replace('{n}', n))}</button>` : ''}
@@ -930,12 +944,180 @@
     syncBodyLock();
   }
 
+  function localDateTimeValue(date) {
+    const pad = value => String(value).padStart(2, '0');
+    return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate())
+      + 'T' + pad(date.getHours()) + ':' + pad(date.getMinutes());
+  }
+  function historyTotal() {
+    const menu = byId();
+    return S.historicalOrder.items.reduce((sum, entry) => {
+      const item = menu[entry.id], quantity = Number(entry.quantity);
+      return item && Number.isInteger(quantity) && quantity > 0 ? sum + item.price * quantity : sum;
+    }, 0);
+  }
+  function renderHistoricalOrder() {
+    const overlay = $('#history-order');
+    overlay.hidden = !S.historicalOrder;
+    if (!S.historicalOrder) return;
+
+    const T = t(), history = S.historicalOrder;
+    $('#history-title').textContent = T.historyTitle;
+    $('#history-room-label').textContent = T.roomL;
+    $('#history-name-label').textContent = T.guest;
+    $('#history-phone-label').textContent = T.phone;
+    $('#history-date-label').textContent = T.historyDate;
+    $('#history-payment-label').textContent = T.historyPayment;
+    $('#history-status-label').textContent = T.historyStatus;
+    $('#history-items-label').textContent = T.historyItems;
+    $('#history-add-item').textContent = T.historyAddItem;
+    $('#history-total-label').textContent = T.historyTotal;
+    $('#history-cancel').textContent = T.cancel;
+    $('#history-submit').textContent = history.sending ? T.sending : T.historySubmit;
+    $('#history-submit').disabled = history.sending;
+    $('#history-room').value = history.room;
+    $('#history-name').value = history.name;
+    $('#history-phone').value = history.phone;
+    $('#history-date').value = history.occurredAt;
+    $('#history-date').max = localDateTimeValue(new Date());
+    $('#history-payment').innerHTML = [
+      ['qr', T.qr], ['alipay', T.ali], ['card', T.card], ['store', T.store]
+    ].map(([value, label]) => `<option value="${value}" ${history.payment === value ? 'selected' : ''}>${esc(label)}</option>`).join('');
+    $('#history-status').innerHTML = [
+      ['Completed', T.historyCompleted], ['Pending', T.historyPending]
+    ].map(([value, label]) => `<option value="${value}" ${history.status === value ? 'selected' : ''}>${esc(label)}</option>`).join('');
+
+    const options = S.menu.map(item => {
+      const label = names(item).title + ' · ' + baht(item.price);
+      return `<option value="${esc(item.id)}">${esc(label)}</option>`;
+    }).join('');
+    $('#history-items').innerHTML = history.items.map((entry, index) => `
+      <div class="history-item-row">
+        <select data-history-field="id" data-index="${index}" aria-label="${esc(T.historySelectItem)}" required>
+          <option value="">${esc(T.historySelectItem)}</option>
+          ${options.replace(`value="${esc(entry.id)}"`, `value="${esc(entry.id)}" selected`)}
+        </select>
+        <input type="number" min="1" max="99" step="1" value="${esc(entry.quantity)}" data-history-field="quantity" data-index="${index}" aria-label="${esc(T.item(1))}" required>
+        <button type="button" class="icon-btn" data-action="history-remove-item" data-index="${index}" aria-label="${esc(T.remove)}">×</button>
+        <input class="history-note" type="text" maxlength="200" value="${esc(entry.note)}" data-history-field="note" data-index="${index}" placeholder="${esc(T.notesPh)}" aria-label="${esc(T.notes)}">
+      </div>`).join('');
+    $('#history-total').textContent = baht(historyTotal());
+    $('#history-error').textContent = history.error || '';
+    $('#history-error').hidden = !history.error;
+  }
+
+  function openHistoricalOrder() {
+    if (!S.dev) return;
+    S.historicalOrder = {
+      room: S.room, name: S.name, phone: S.phone,
+      occurredAt: localDateTimeValue(new Date()), payment: 'store', status: 'Completed',
+      items: [{ id: '', quantity: 1, note: '' }], sending: false, error: ''
+    };
+    render();
+  }
+
+  function updateHistoricalField(element) {
+    if (!S.historicalOrder) return;
+    if (element.id === 'history-room') S.historicalOrder.room = element.value;
+    else if (element.id === 'history-name') S.historicalOrder.name = element.value;
+    else if (element.id === 'history-phone') S.historicalOrder.phone = element.value;
+    else if (element.id === 'history-date') S.historicalOrder.occurredAt = element.value;
+    else if (element.id === 'history-payment') S.historicalOrder.payment = element.value;
+    else if (element.id === 'history-status') S.historicalOrder.status = element.value;
+    else if (element.dataset.historyField) {
+      const entry = S.historicalOrder.items[Number(element.dataset.index)];
+      if (entry) entry[element.dataset.historyField] = element.dataset.historyField === 'quantity'
+        ? Number(element.value) : element.value;
+    } else return;
+    $('#history-total').textContent = baht(historyTotal());
+    if (S.historicalOrder.error) {
+      S.historicalOrder.error = '';
+      $('#history-error').hidden = true;
+    }
+  }
+
+  async function submitHistoricalOrder() {
+    const T = t(), history = S.historicalOrder;
+    if (!history || history.sending) return;
+    const menu = byId();
+    const entries = history.items.map(entry => {
+      const item = menu[entry.id], quantity = Number(entry.quantity);
+      return item && Number.isInteger(quantity) && quantity > 0
+        ? { name: item.name, price: item.price, quantity: quantity, note: entry.note.trim() }
+        : null;
+    });
+    if (!history.room.trim() || !history.phone.trim() || !history.occurredAt
+        || !history.payment || !entries.length || entries.some(entry => !entry)) {
+      history.error = T.historyRequired;
+      renderHistoricalOrder();
+      return;
+    }
+    const occurredAt = new Date(history.occurredAt);
+    if (isNaN(occurredAt.getTime())) {
+      history.error = T.historyRequired;
+      renderHistoricalOrder();
+      return;
+    }
+
+    const cred = store.get('sessionStorage', DEV_CRED, {}) || {};
+    const orderId = newOrderId();
+    const payload = {
+      action: 'historicalOrder',
+      user: cred.u || '',
+      pass: cred.p || '',
+      roomNumber: history.room.trim(),
+      name: history.name.trim(),
+      phone: history.phone.trim(),
+      occurredAt: occurredAt.toISOString(),
+      status: history.status,
+      payment: C.payBackend[history.payment],
+      items: entries,
+      price: historyTotal(),
+      orderId: orderId
+    };
+
+    history.sending = true;
+    history.error = '';
+    renderHistoricalOrder();
+    let result;
+    try {
+      const response = await fetch(C.appsScriptUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload)
+      });
+      const text = await response.text();
+      try { result = JSON.parse(text); }
+      catch (error) { result = { status: 'error', message: 'Unexpected response from the order system' }; }
+    } catch (error) {
+      console.error('Historical order send failed:', error);
+      result = { status: 'error', message: error.message };
+    }
+    history.sending = false;
+    if (result && result.status === 'success') {
+      S.historicalOrder = null;
+      render();
+      toast(T.historySaved);
+      return;
+    }
+    if (result && result.message === 'unauthorized') {
+      logoutDev();
+      S.historicalOrder = null;
+      S.devLogin = true;
+      render();
+      toast(T.unauthorized);
+      return;
+    }
+    history.error = T.sendFail + (result && result.message ? ' (' + result.message + ')' : '');
+    renderHistoricalOrder();
+  }
+
   function render() {
     renderHeader();
     const onMenu = S.screen === 'menu';
     $('#menu').hidden = !onMenu;
     if (onMenu) { renderPicks(); renderCats(); renderItems(); }
-    renderBar(); renderCheckout(); renderReceipt(); renderDish(); renderOrdersModal(); renderDev();
+    renderBar(); renderCheckout(); renderReceipt(); renderDish(); renderOrdersModal(); renderDev(); renderHistoricalOrder();
   }
 
   function updateArrows(el, prevSel, nextSel) {
@@ -1066,7 +1248,6 @@
     if (!isOrderHoursOpen()) { syncOrderHours(); S.err = T.closedOrderBlocked(orderHoursLabel()); renderCheckout(); return; }
     if (S.sending) return;
     if (!S.room.trim()) { S.err = T.needRoom; renderCheckout(); $('#room').focus(); return; }
-    if (!S.name.trim()) { S.err = T.needGuest; renderCheckout(); $('#guest').focus(); return; }
     if (!S.phone.trim()) { S.err = T.needPhone; renderCheckout(); $('#phone').focus(); return; }
     if (S.pay === 'qr' && !S.slip) { S.err = T.needSlip; renderCheckout(); return; }
 
@@ -1085,6 +1266,7 @@
         note: enNote
       };
     });
+    if (!items.length) { S.err = T.selectOne; renderCheckout(); return; }
     const tot = total(), room = S.room.trim(), name = S.name.trim(), phone = S.phone.trim();
     const orderId = S.pendingOrderId || (S.pendingOrderId = newOrderId());
 
@@ -1140,7 +1322,16 @@
     document.body.appendChild(a); a.click(); a.remove();
   }
 
-  function saveReceiptImage() {
+  async function saveReceiptImage() {
+    if (document.fonts) {
+      await document.fonts.ready;
+      const fontLoads = [document.fonts.load('400 22px "Noto Sans Thai"', 'ภาษาไทย')];
+      if (S.lang === 'zh') fontLoads.push(document.fonts.load('400 22px "Noto Sans SC"', '简体中文'));
+      const fontResults = await Promise.allSettled(fontLoads);
+      if (fontResults.some(result => result.status === 'rejected')) {
+        console.warn('Receipt web font unavailable; using system font fallbacks');
+      }
+    }
     const d = receiptData(), T = t(), W = 720, P = 48, LH = 36;
     const rows = [[T.orderNo, d.orderId], [T.date, d.timeStr], [T.roomL.replace(/\s*\*$/, ''), d.room]];
     if (d.name) rows.push([T.guestR, d.name]);
@@ -1148,7 +1339,7 @@
     const H = P * 2 + 130 + (rows.length + d.items.length + 2) * LH + 50 + 3 * LH;
     const c = document.createElement('canvas'), g = c.getContext('2d');
     c.width = W; c.height = H;
-    const font = (sz, w) => `${w || 400} ${sz}px "Noto Sans Thai", "Noto Sans SC", system-ui, sans-serif`;
+    const font = (sz, w) => `${w || 400} ${sz}px "Noto Sans Thai", "Noto Sans SC", "Leelawadee UI", system-ui, sans-serif`;
     g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
     g.fillStyle = '#201f1d'; g.textBaseline = 'middle';
     let y = P + 20;
@@ -1360,9 +1551,18 @@
       case 'save-receipt': saveReceiptImage(); break;
       case 'print-receipt': printReceiptSlips('all'); break;
       case 'print-one': printReceiptSlips(b.dataset.slip); break;
-      case 'order-more': menuScrollY = 0; go('menu', 'replace'); break;
+      case 'order-more': S.rc = null; menuScrollY = 0; go('menu', 'replace'); break;
       case 'dev-save': saveAllPhotos(); break;
-      case 'dev-reset': store.del('localStorage', STAGED_KEY); S.staged = {}; picksKey = ''; render(); toast(T.imgReset); break;
+      case 'dev-history': openHistoricalOrder(); break;
+      case 'history-close': S.historicalOrder = null; render(); break;
+      case 'history-add-item':
+        if (S.historicalOrder) { S.historicalOrder.items.push({ id: '', quantity: 1, note: '' }); renderHistoricalOrder(); }
+        break;
+      case 'history-remove-item':
+        if (S.historicalOrder) { S.historicalOrder.items.splice(Number(b.dataset.index), 1); renderHistoricalOrder(); }
+        break;
+      case 'dev-reset':
+        store.del('localStorage', STAGED_KEY); S.staged = {}; picksKey = ''; render(); toast(T.imgReset); break;
       case 'dev-logout': logoutDev(); render(); break;
     }
   });
@@ -1370,7 +1570,8 @@
   $('#dish').addEventListener('click', e => { if (e.target.classList.contains('backdrop')) { S.dish = null; S.derr = ''; render(); } });
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
-      if (S.crop) { S.crop = null; render(); }
+      if (S.historicalOrder) { S.historicalOrder = null; render(); }
+      else if (S.crop) { S.crop = null; render(); }
       else if (S.devLogin) { S.devLogin = false; render(); }
       else if (S.dish) { S.dish = null; S.derr = ''; render(); }
       else if (S.shopOpen) { S.shopOpen = false; $('#shop-info-modal').hidden = true; syncBodyLock(); }
@@ -1382,13 +1583,24 @@
     }
   });
 
+  $('#history-form').addEventListener('submit', e => {
+    e.preventDefault();
+    submitHistoricalOrder();
+  });
+
   function clearCheckoutErr() {
     if (S.err) { S.err = ''; const p = $('#checkout .err-text'); if (p) p.hidden = true; }
   }
   document.addEventListener('input', e => {
     const el = e.target;
-    if (el.id === 'q') { S.q = el.value; renderPicks(); renderItems(); }
-    else if (el.id === 'custom-accent-input') { S.accent = el.value; store.set('localStorage', ACCENT_KEY, S.accent); applySkin(); renderHeader(); }
+    if (el.id.startsWith('history-') || el.dataset.historyField) updateHistoricalField(el);
+    else if (el.id === 'q') { S.q = el.value; renderPicks(); renderItems(); }
+    else if (el.id === 'custom-accent-input') {
+      S.accent = el.value;
+      store.set('localStorage', ACCENT_KEY, S.accent);
+      applySkin();
+      renderHeader();
+    }
     else if (el.id === 'room') { S.room = el.value; store.set('localStorage', ROOM_KEY, S.room); clearCheckoutErr(); }
     else if (el.id === 'guest') { S.name = el.value; store.set('localStorage', GUEST_KEY, S.name); clearCheckoutErr(); }
     else if (el.id === 'phone') { S.phone = el.value; store.set('localStorage', PHONE_KEY, S.phone); clearCheckoutErr(); }
@@ -1398,7 +1610,9 @@
 
   document.addEventListener('change', async e => {
     const el = e.target;
-    if (el.id === 'slip-input') {
+    if (el.id.startsWith('history-') || el.dataset.historyField) {
+      updateHistoricalField(el);
+    } else if (el.id === 'slip-input') {
       const f = el.files && el.files[0];
       if (!f) return;
       if (!/^image\//.test(f.type)) { S.err = t().slipBad; renderCheckout(); return; }
