@@ -46,6 +46,18 @@ check('orders-tab CSV is rejected (no menu columns)', (() => {
   try { Menu.itemsFromCsv('Timestamp,Room,Menu Details,Total Price,Status\n1,101,x,100,New'); return false; } catch (e) { return true; }
 })());
 
+// Recommended pizza stays in Recommend and also shows in the Pizza tab.
+const recItems = Menu.itemsFromCsv([
+  'ID,Status,Category,Subcategory,Name TH,Name EN,Name CHI,Price (THB),Delivery Price (THB),Image Preview,Image URL,Notes',
+  'M037,พร้อมขาย,Best Sellers,Recommendation👍🏻,พิซซ่าทรัฟเฟิลพาร์มาแฮม,Pizza Truffle Parma Ham,松露火腿披萨,590,760,,,',
+  'M046,พร้อมขาย,Best Sellers,Recommendation👍🏻,ยำเนื้อย่างแม่ชี,Mae Chee Spicy Beef Salad,,250,300,,,'
+].join('\n'));
+check('recommended pizza also listed under Pizza', (() => {
+  const p = recItems.find(i => i.id === 'M037');
+  return p.desc === 'Recommend' && Array.from(p.alsoIn).join() === 'Pizza';
+})());
+check('Thai yum is not pushed into Salad', recItems.find(i => i.id === 'M046').alsoIn.length === 0);
+
 // Snapshot fallback is current and well-formed.
 const snap = JSON.parse(fs.readFileSync(path.join(__dirname, 'data/menuData.json'), 'utf8'));
 check('snapshot has items with id, Thai name and price', snap.items.length > 100 && snap.items.every(i => i.id && i.name_th && i.price > 0));

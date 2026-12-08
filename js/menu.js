@@ -125,8 +125,20 @@
     return items;
   }
 
+  // Recommended dishes keep desc 'Recommend' but also show in their dish tab
+  // (e.g. Pizza Truffle Parma Ham appears under both แนะนำ and พิซซ่า).
+  function alsoInFor(i) {
+    if (!i || i.desc !== 'Recommend') return [];
+    const t = [i.name, i.name_th, i.name_en, i.name_zh].filter(Boolean).join(' ');
+    if (/pizza|พิซซ่า|披萨/i.test(t)) return ['Pizza'];
+    if (/pasta|spaghetti|carbonara|พาสต้า|สปาเก็ตตี้|คาร์โบนาร่า|意面/i.test(t)) return ['Pasta'];
+    if (/salad|สลัด|沙拉/i.test(t) && !/ยำ|แม่ชี|spicy/i.test(t)) return ['Salad'];
+    if (/steak|สเต๊ก|สเต็ก|牛排/i.test(t) && !/salmon|fish|แซลมอน|ปลา/i.test(t)) return ['Steak'];
+    return [];
+  }
+
   function prepare(list) {
-    const cleaned = list.filter(i => i && i.id).map(i => ({ ...i }));
+    const cleaned = list.filter(i => i && i.id).map(i => ({ ...i, alsoIn: alsoInFor(i) }));
     cleaned.sort((a, b) => {
       const ra = CAT_RANK[a.desc] != null ? CAT_RANK[a.desc] : 1000;
       const rb = CAT_RANK[b.desc] != null ? CAT_RANK[b.desc] : 1000;

@@ -316,7 +316,7 @@
 
   function filtered() {
     const q = S.q.trim().toLowerCase();
-    return S.menu.filter(i => (S.cat === 'ALL' || i.desc === S.cat) && (!q ||
+    return S.menu.filter(i => (S.cat === 'ALL' || i.desc === S.cat || (S.cat !== 'Recommend' && (i.alsoIn || []).includes(S.cat))) && (!q ||
       i.name.toLowerCase().includes(q) || (i.name_th || '').toLowerCase().includes(q) || (i.name_en || '').toLowerCase().includes(q) ||
       i.desc.toLowerCase().includes(q) || catLabel(i.desc).toLowerCase().includes(q) || i.id.toLowerCase().includes(q) || (i.name_zh || '').includes(S.q.trim())));
   }
