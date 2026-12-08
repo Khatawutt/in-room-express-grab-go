@@ -1,0 +1,177 @@
+From b3598f87a57b871c148c987c8c4bdf7ea3156666 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 8 Dec 2026 10:32:21 +0000
+Subject: [PATCH] fix: guest orders failing with "Failed to fetch"
+
+Every request rewrote ~14 header cells and doGet/doPost held the script
+lock while doing it. With KDS + printer bridge polling getOrders every few
+seconds, order POSTs waited on the lock; waitLock() sat outside try, so a
+timeout returned Google's HTML error page and browsers reported
+"Failed to fetch".
+
+- ensureOrderColumns_: fast path, no writes when headers are complete
+- doGet: read-only, no script lock (polling never blocks orders)
+- doPost: tryLock(20s) inside try, returns JSON {code:'busy'} on timeout
+- app: sendOrder() retries network errors / busy up to 3 times with the
+  same orderId (server de-duplicates, so no double orders)
+- tests: header write, lock, busy and duplicate-retry checks (82 pass)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01S5uYNu48RC2tfJKFEAR7oP
+---
+ apps-script/OrderSystem.gs | 21 +++++++++++++++------
+ js/app.js                  | 27 ++++++++++++++++++++++++---
+ test_ordersystem.js        | 27 ++++++++++++++++++++++++++-
+ 3 files changed, 65 insertions(+), 10 deletions(-)
+
+diff --git a/apps-script/OrderSystem.gs b/apps-script/OrderSystem.gs
+index 99f0c27..90a9d6f 100644
+--- a/apps-script/OrderSystem.gs
++++ b/apps-script/OrderSystem.gs
+@@ -236,6 +236,12 @@ function ensureOrderColumns_(sheet) {
+     sheet.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]);
+     return;
+   }
++  // Fast path: every column already exists with its label -> no sheet writes.
++  // (Previously each request rewrote ~14 header cells, which made every call slow
++  //  and kept the script lock busy, so guest orders timed out with "Failed to fetch".)
++  const width = Math.max(sheet.getLastColumn(), 1);
++  const current = sheet.getRange(1, 1, 1, width).getDisplayValues()[0].map(v => String(v).trim());
++  if (HEADERS.every(label => current.indexOf(label) >= 0)) return;
+ 
+   ensureColumnAfter_(sheet, 'timestamp', 'timestamp', 'Timestamp');
+   ensureColumnAfter_(sheet, 'timestamp', 'time', 'เวลา');
+@@ -543,9 +549,8 @@ function requireKdsActionToken_(data) {
+   if (String(data.token || '') !== expected) throw new Error('KDS authorization failed');
+ }
+ 
++// Reads do not take the script lock, so KDS / printer-bridge polling never blocks guest orders.
+ function doGet(e) {
+-  const lock = LockService.getScriptLock();
+-  lock.waitLock(10000);
+   try {
+     if (e && e.parameter && e.parameter.action === 'images') {
+       return handleImages_();
+@@ -561,15 +566,19 @@ function doGet(e) {
+   } catch (error) {
+     console.error(error);
+     return json({ status: 'error', message: error.message });
+-  } finally {
+-    lock.releaseLock();
+   }
+ }
+ 
++const ORDER_LOCK_WAIT_MS = 20000;
++
+ function doPost(e) {
+   const lock = LockService.getScriptLock();
+-  lock.waitLock(10000);
++  // Waiting for the lock happens inside try: a timeout returns JSON (which the app can retry)
++  // instead of Google's HTML error page, which browsers report as "Failed to fetch".
++  let locked = false;
+   try {
++    locked = lock.tryLock(ORDER_LOCK_WAIT_MS);
++    if (!locked) return json({ status: 'error', code: 'busy', message: 'Order system is busy, please try again' });
+     const data = JSON.parse(e.postData.contents);
+     if (data.action === 'uploadImage') return handleImageUpload_(data);
+     const sheet = getSheet();
+@@ -592,7 +601,7 @@ function doPost(e) {
+     console.error(error);
+     return json({ status: 'error', message: error.message });
+   } finally {
+-    lock.releaseLock();
++    if (locked) lock.releaseLock();
+   }
+ }
+ 
+diff --git a/js/app.js b/js/app.js
+index 187a0ca..817d867 100644
+--- a/js/app.js
++++ b/js/app.js
+@@ -1038,6 +1038,29 @@
+     });
+   }
+ 
++  // Send with automatic retries. Safe because the server ignores a repeated orderId
++  // (no duplicate orders); covers a busy Apps Script lock and brief mobile network drops.
++  async function sendOrder(payload) {
++    const body = JSON.stringify(payload), waits = [0, 2000, 4000];
++    let last = { status: 'error', message: 'Network error' };
++    for (const wait of waits) {
++      if (wait) await new Promise(r => setTimeout(r, wait));
++      try {
++        const res = await fetch(C.appsScriptUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body });
++        const text = await res.text();
++        let json;
++        try { json = JSON.parse(text); } catch (e) { last = { status: 'error', message: 'Unexpected response from the order system' }; continue; }
++        if (json && json.status === 'success') return json;
++        last = json || last;
++        if (json && json.code !== 'busy') return json; // real validation error: do not retry
++      } catch (e) {
++        console.warn('Order send attempt failed:', e);
++        last = { status: 'error', message: e.message === 'Failed to fetch' ? 'Network error' : e.message };
++      }
++    }
++    return last;
++  }
++
+   async function placeOrder() {
+     const T = t();
+     if (!isOrderHoursOpen()) { syncOrderHours(); S.err = T.closedOrderBlocked(orderHoursLabel()); renderCheckout(); return; }
+@@ -1085,9 +1108,7 @@
+       if (!isOrderHoursOpen()) {
+         syncOrderHours(); S.sending = false; S.err = T.closedOrderBlocked(orderHoursLabel()); renderCheckout(); return;
+       }
+-      const res = await fetch(C.appsScriptUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) });
+-      const text = await res.text();
+-      try { result = JSON.parse(text); } catch (e) { result = { status: 'error', message: 'Unexpected response from the order system' }; }
++      result = await sendOrder(payload);
+     } catch (e) {
+       console.error('Order send failed:', e);
+       result = { status: 'error', message: e.message };
+diff --git a/test_ordersystem.js b/test_ordersystem.js
+index 5f603cd..727cbbb 100644
+--- a/test_ordersystem.js
++++ b/test_ordersystem.js
+@@ -67,7 +67,8 @@ global.DriveApp={
+   getFoldersByName:()=>({hasNext:()=>false}),
+   createFolder:(name)=>({getUrl:()=>'https://drive.google.com/drive/folders/test',createFile:(blob)=>{global._driveFiles.push(blob);return {getUrl:()=>'https://drive.google.com/file/d/'+blob.getName()+'/view'};}})
+ };
+-global.LockService={ getScriptLock:()=>({waitLock:()=>{},releaseLock:()=>{}}) };
++global._lockFree=true; global._lockCalls=0;
++global.LockService={ getScriptLock:()=>({waitLock:()=>{global._lockCalls++;},tryLock:()=>{global._lockCalls++;return global._lockFree;},releaseLock:()=>{}}) };
+ global._kdsActionToken='test-kds-token';
+ global.PropertiesService={
+   getScriptProperties:()=>({getProperty:key=>key==='KDS_ACTION_TOKEN'?global._kdsActionToken:null})
+@@ -333,4 +334,28 @@ assert(sbadMime, '7f: non-image slips are rejected');
+ assert(!ssheet7.getDataRange().getValues().some(r=>r[sm7.orderId]==='BAD'), '7f: rejected order is not written');
+ console.log('TEST 7 done. passed='+passed+' failed='+failed);
+ 
++// ====== HOTFIX: lock contention must never break guest orders ======
++console.log('--- HOTFIX: lock and header writes ---');
++const hsheet = new SimulatedSheet('Orders', [], 1306309405);
++global._testSpreadsheet = new SimulatedSpreadsheet([hsheet]);
++ensureOrderColumns_(hsheet);
++let headerWrites = 0;
++const origGetRange = hsheet.getRange.bind(hsheet);
++hsheet.getRange = (...a) => { const rg = origGetRange(...a); const sv = rg.setValue.bind(rg); rg.setValue = v => { if (a[0] === 1) headerWrites++; return sv(v); }; return rg; };
++ensureOrderColumns_(hsheet); ensureOrderColumns_(hsheet);
++assert(headerWrites === 0, 'H1: complete header row causes no sheet writes per request');
++hsheet.getRange = origGetRange;
++global._lockCalls = 0;
++doGet({ parameter:{ action:'getOrders' } });
++assert(global._lockCalls === 0, 'H2: getOrders polling does not take the script lock');
++global._lockFree = false;
++const busy = doPostQuiet({ postData:{ contents:JSON.stringify({ roomNumber:'501', items:[{name:'Tea',quantity:1}], orderId:'BUSY-1' }) } });
++assert(busy.status==='error' && busy.code==='busy', 'H3: busy lock returns JSON (retryable) instead of throwing an HTML error');
++assert(!hsheet.getDataRange().getValues().some(r=>r.indexOf('BUSY-1')>=0), 'H3: nothing written while busy');
++global._lockFree = true;
++const ok = doPostQuiet({ postData:{ contents:JSON.stringify({ roomNumber:'501', items:[{name:'Tea',quantity:1}], orderId:'BUSY-1' }) } });
++const again = doPostQuiet({ postData:{ contents:JSON.stringify({ roomNumber:'501', items:[{name:'Tea',quantity:1}], orderId:'BUSY-1' }) } });
++assert(ok.status==='success' && again.duplicate===true, 'H4: retry after busy saves once; repeated send is a duplicate, not a second order');
++console.log('HOTFIX done. passed='+passed+' failed='+failed);
++
+ console.log('TOTAL: passed='+passed+' failed='+failed);
+-- 
+2.43.0
+
