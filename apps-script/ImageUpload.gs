@@ -22,15 +22,16 @@
 
 const IMG_FOLDER_NAME = 'MANA Menu Images';
 const MENU_SHEET_NAME = 'Menu Master';
-// ถ้าสคริปต์ไม่ได้ผูกกับชีต ให้ใส่ ID ของสเปรดชีตตรงนี้
-const SPREADSHEET_ID = '';
+// Menu Master อยู่คนละสเปรดชีตกับ Express_Dining_Orders (ชีตออเดอร์) — ต้องตรงกับ CONFIG.sheetCsvUrl
+const SPREADSHEET_ID = '1MWkR54_sV-OefojejA03-qxS4Eo0apkkGXu2jNaboHk';
+const MENU_SHEET_GID = 20241106;
 
 function json_(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 }
 function menuSheet_() {
   const ss = SPREADSHEET_ID ? SpreadsheetApp.openById(SPREADSHEET_ID) : SpreadsheetApp.getActive();
-  return ss.getSheetByName(MENU_SHEET_NAME);
+  return ss.getSheets().filter(s => s.getSheetId() === MENU_SHEET_GID)[0] || ss.getSheetByName(MENU_SHEET_NAME);
 }
 function imgFolder_() {
   const it = DriveApp.getFoldersByName(IMG_FOLDER_NAME);
@@ -78,8 +79,11 @@ function handleImageUpload_(b) {
 
 /** GET ?action=images → {status, images:{ID:url}} — อ่านสดจากชีต (ไม่ต้องรอ Publish to web) */
 function handleImages_() {
-  const v = menuSheet_().getDataRange().getValues();
+  const sh = menuSheet_();
+  if (!sh) return json_({ status: 'error', message: 'Menu Master sheet not found' });
+  const v = sh.getDataRange().getValues();
   const c = cols_(v[0]);
+  if (c.id < 0 || c.img < 0) return json_({ status: 'error', message: 'Menu Master needs ID and Image URL columns' });
   const images = {};
   for (let r = 1; r < v.length; r++) {
     const id = String(v[r][c.id]).trim(), url = String(v[r][c.img] || '').trim();
