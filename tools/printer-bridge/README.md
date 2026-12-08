@@ -19,6 +19,18 @@ Test-NetConnection -ComputerName 192.168.5.234 -Port 9100
 
 `TcpTestSucceeded` must be `True`.
 
+### ใบครัวภาษาไทยกลายเป็นสัญลักษณ์
+
+บนเครื่อง KDS ให้วาง `calibrate_kitchen_thai.py` ข้าง `config.json` ที่ Bridge ใช้งาน แล้วรัน
+
+```powershell
+py -3 .\calibrate_kitchen_thai.py
+```
+
+ตรวจ IP ครัวที่แสดง แล้วตอบ `y` เพื่อพิมพ์กระดาษทดสอบหนึ่งใบ เลือกเลข CP ของบรรทัดที่อ่านว่า “ห้องทดสอบ ข้าวผัดกุ้ง น้ำเปล่า” ครบทั้งสระและวรรณยุกต์ โปรแกรมจะบันทึกเลขตารางภาษาให้ KITCHEN ถ้าไม่มีบรรทัดที่ถูก ให้กด Enter แล้วใช้ `--page N` เพื่อเพิ่มเลขตารางภาษาไทยจากใบ Self-test ของเครื่องครัว
+
+หลังบันทึก ให้เริ่ม MANA Printer Bridge ใหม่ แล้วใช้ `/test-print` กับ `KITCHEN` เพื่อยืนยันผล ถ้าใช้ไฟล์ตั้งค่าคนละตำแหน่ง ให้ระบุ `--config` ตามด้วยพาธไฟล์นั้น
+
 ## Setup
 
 ```powershell
