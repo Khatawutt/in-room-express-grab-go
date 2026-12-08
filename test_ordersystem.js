@@ -25,7 +25,10 @@ class SimulatedSheet {
   constructor(name, data, sheetId) {
     this.name = name; this.data = data.map(row=>row.slice()); this.sheetId = sheetId;
     this.lastRow = this.data.length; this.lastCol = this.data[0] ? this.data[0].length : 0;
+    this.maxRows = Math.max(this.data.length, 1); this.insertedRows = 0;
   }
+  getMaxRows() { return Math.max(this.maxRows, this.data.length); }
+  insertRowsAfter(after, count) { this.maxRows = this.getMaxRows() + count; this.insertedRows += count; return this; }
   getName() { return this.name; }
   getSheetId() { return this.sheetId; }
   getLastRow() { return this.lastRow; }
@@ -55,7 +58,7 @@ function formatDateMs(ms,tz,fmt){
   return d.toISOString();
 }
 
-global.SpreadsheetApp={ getActiveSpreadsheet:()=>global._testSpreadsheet };
+global.SpreadsheetApp={ getActiveSpreadsheet:()=>global._testSpreadsheet, flush:()=>{} };
 global.Utilities={
   formatDate:(date,tz,fmt)=>formatDateMs(date.getTime(),tz,fmt),
   getUuid:()=>'test-uuid-'+Math.random().toString(36).slice(2),
@@ -358,4 +361,45 @@ const again = doPostQuiet({ postData:{ contents:JSON.stringify({ roomNumber:'501
 assert(ok.status==='success' && again.duplicate===true, 'H4: retry after busy saves once; repeated send is a duplicate, not a second order');
 console.log('HOTFIX done. passed='+passed+' failed='+failed);
 
+// ====== TEST 8: batched writes & cancelled-item protection ======
+console.log('--- TEST 8: batched writes ---');
+const sheet8 = new SimulatedSheet('Orders', [], 1306309405);
+global._testSpreadsheet = new SimulatedSpreadsheet([sheet8]);
+ensureOrderColumns_(sheet8);
+appendOrder_(sheet8, { roomNumber:'301', name:'Batch', items:[{name:'A',quantity:1},{name:'B',quantity:1},{name:'C',quantity:1}], price:300, orderId:'ORD-B' });
+assert(sheet8.insertedRows>0, '8a: appendOrder_ grows the sheet when it is full');
+assert(sheet8.getDataRange().getValues().length===4, '8a: three item rows written');
+const map8 = headerMap_(sheet8);
+cancelItem_(sheet8, { orderId:'ORD-B', rowIndex:3 });
+const rows8 = sheet8.getDataRange().getValues();
+[2,3,4].forEach(r => { rows8[r-1][map8.timestamp] = new Date(Date.now() - 2*60*60*1000); });
+sheet8.getRange(1,1,rows8.length,rows8[0].length).setValues(rows8);
+let setValueCalls = 0;
+const origGetRange8 = sheet8.getRange.bind(sheet8);
+sheet8.getRange = (...args) => { const r = origGetRange8(...args); const sv = r.setValue.bind(r); r.setValue = v => { setValueCalls++; return sv(v); }; return r; };
+const cancel8 = updateStatus_(sheet8, { orderId:'ORD-B', status:'Cancelled', reason:'เกินกำหนดเวลาชำระเงิน' });
+const after8 = sheet8.getDataRange().getValues();
+assert(after8[2][map8.cancelReason]==='ลูกค้าไม่เอาแล้ว', '8b: whole-order cancel keeps the item-level customer reason');
+assert(after8[1][map8.cancelReason]==='เกินกำหนดเวลาชำระเงิน' && after8[3][map8.cancelReason]==='เกินกำหนดเวลาชำระเงิน', '8b: active items get the timeout reason');
+assert(after8.slice(1).every(r => r[map8.status]==='Cancelled'), '8b: every item ends Cancelled');
+assert(cancel8.rowIndexes.join(',')==='2,4', '8b: only active rows reported');
+assert(setValueCalls===0, '8b: no per-cell setValue calls');
+sheet8.getRange = origGetRange8;
+const sheet8b = new SimulatedSheet('Orders', [], 1306309405);
+global._testSpreadsheet = new SimulatedSpreadsheet([sheet8b]);
+ensureOrderColumns_(sheet8b);
+appendOrder_(sheet8b, { roomNumber:'302', name:'P', items:[{name:'X',quantity:1},{name:'Y',quantity:2}], price:100, orderId:'ORD-P' });
+appendOrder_(sheet8b, { roomNumber:'303', name:'Q', items:[{name:'Z',quantity:1}], price:50, orderId:'ORD-Q' });
+const map8b = headerMap_(sheet8b);
+markPrinted_(sheet8b, { orderId:'ORD-P', route:'KITCHEN' });
+markPrinted_(sheet8b, { orderId:'ORD-P', route:'RECEIPT' });
+const p8 = sheet8b.getDataRange().getValues();
+assert(p8[1][map8b.printed]==='KITCHEN,RECEIPT' && p8[2][map8b.printed]==='KITCHEN,RECEIPT', '8c: routes appended on every row of the order');
+assert(!p8[3][map8b.printed], '8c: other orders untouched');
+const byRow = updateStatus_(sheet8b, { rowIndex:3, status:'Completed' });
+assert(byRow.rowIndexes.join(',')==='2,3', '8d: rowIndex lookup expands to the whole order');
+assert(sheet8b.getDataRange().getValues()[3][map8b.status]==='Pending', '8d: other order stays Pending');
+console.log('TEST 8 done. passed='+passed+' failed='+failed);
+
 console.log('TOTAL: passed='+passed+' failed='+failed);
+if (failed) process.exitCode = 1;

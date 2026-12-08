@@ -22,12 +22,12 @@ const DAILY_CLOSING_HEADERS = [
 ];
 const KDS_ITEM_CANCEL_REASON = 'ลูกค้าไม่เอาแล้ว';
 const KDS_ACTION_TOKEN_PROPERTY = 'KDS_ACTION_TOKEN';
+const ORDER_LOCK_WAIT_MS = 20000;
 
 function getSheet() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const sheet = ss.getSheets().find(s => s.getSheetId() === SHEET_GID);
   if (!sheet) throw new Error('Orders sheet gid ' + SHEET_GID + ' was not found');
-  ensureOrderColumns_(sheet);
   return sheet;
 }
 
@@ -37,7 +37,7 @@ function getDailySalesClosingSheet_(create) {
   if (!sheet && create) {
     sheet = ss.insertSheet(DAILY_CLOSING_SHEET_NAME);
   }
-  if (sheet && sheet.getLastRow() === 0) {
+  if (create && sheet && sheet.getLastRow() === 0) {
     sheet.getRange(1, 1, 1, DAILY_CLOSING_HEADERS.length).setValues([DAILY_CLOSING_HEADERS]);
   }
   return sheet;
@@ -211,7 +211,11 @@ function headerKey_(value) {
 function headerMap_(sheet) {
   const width = Math.max(sheet.getLastColumn(), 1);
   const headers = sheet.getRange(1, 1, 1, width).getDisplayValues()[0];
-  const map = {};
+  return mapHeaders_(headers);
+}
+
+function mapHeaders_(headers) {
+  const map = Object.create(null);
   headers.forEach((value, i) => {
     const key = headerKey_(value);
     if (key && map[key] == null) map[key] = i;
@@ -219,16 +223,35 @@ function headerMap_(sheet) {
   return map;
 }
 
-function ensureColumnAfter_(sheet, anchorKey, key, label) {
-  let map = headerMap_(sheet);
-  if (map[key] != null) {
-    sheet.getRange(1, map[key] + 1).setValue(label);
-    return;
+// อ่านค่าทั้งคอลัมน์ (ไม่รวมหัวตาราง) ครั้งเดียว แทนการอ่านทั้งชีต
+function columnValues_(sheet, columnIndex) {
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return [];
+  return sheet.getRange(2, columnIndex + 1, lastRow - 1, 1).getValues().map(row => row[0]);
+}
+
+function orderRowIndexes_(rows, map, orderId) {
+  const rowIndexes = [];
+  if (map.orderId == null || !orderId) return rowIndexes;
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][map.orderId] || '') === orderId) rowIndexes.push(i + 1);
   }
-  const anchor = map[anchorKey];
-  const after = anchor == null ? sheet.getLastColumn() : anchor + 1;
-  sheet.insertColumnAfter(Math.max(after, 1));
-  sheet.getRange(1, after + 1).setValue(label);
+  return rowIndexes;
+}
+
+// เขียนค่าลงคอลัมน์เดียวเป็นช่วงแถวติดกัน ลดจำนวนครั้งที่เรียก Sheets API
+// updates = [[rowIndex, value], ...]
+function writeColumn_(sheet, columnIndex, updates) {
+  if (columnIndex == null || !updates.length) return;
+  const sorted = updates.slice().sort((a, b) => a[0] - b[0]);
+  let start = 0;
+  for (let i = 1; i <= sorted.length; i++) {
+    if (i === sorted.length || sorted[i][0] !== sorted[i - 1][0] + 1) {
+      const run = sorted.slice(start, i);
+      sheet.getRange(run[0][0], columnIndex + 1, run.length, 1).setValues(run.map(entry => [entry[1]]));
+      start = i;
+    }
+  }
 }
 
 function ensureOrderColumns_(sheet) {
@@ -236,33 +259,22 @@ function ensureOrderColumns_(sheet) {
     sheet.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]);
     return;
   }
-  // Fast path: every column already exists with its label -> no sheet writes.
-  // (Previously each request rewrote ~14 header cells, which made every call slow
-  //  and kept the script lock busy, so guest orders timed out with "Failed to fetch".)
-  const width = Math.max(sheet.getLastColumn(), 1);
-  const current = sheet.getRange(1, 1, 1, width).getDisplayValues()[0].map(v => String(v).trim());
-  if (HEADERS.every(label => current.indexOf(label) >= 0)) return;
 
-  ensureColumnAfter_(sheet, 'timestamp', 'timestamp', 'Timestamp');
-  ensureColumnAfter_(sheet, 'timestamp', 'time', 'เวลา');
-  ensureColumnAfter_(sheet, 'room', 'room', 'Room');
-  ensureColumnAfter_(sheet, 'room', 'name', 'ชื่อ');
-  ensureColumnAfter_(sheet, 'menu', 'menu', 'Menu Details');
-  ensureColumnAfter_(sheet, 'menu', 'quantity', 'จำนวน');
-  ['price', 'status', 'payment', 'orderId', 'cancelReason', 'slip', 'printed', 'station'].forEach(key => {
-    const labels = {
-      price: 'Price', status: 'Status', payment: 'Payment',
-      orderId: 'Order ID', cancelReason: 'Cancel Reason', slip: 'Slip', printed: 'Printed', station: 'Station'
-    };
-    const map = headerMap_(sheet);
-    if (map[key] == null) {
-      const after = sheet.getLastColumn();
-      sheet.insertColumnAfter(Math.max(after, 1));
-      sheet.getRange(1, after + 1).setValue(labels[key]);
-    } else {
-      sheet.getRange(1, map[key] + 1).setValue(labels[key]);
+  const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getDisplayValues()[0];
+  const anchors = { time: 'timestamp', name: 'room', quantity: 'menu' };
+  for (const label of HEADERS) {
+    const key = headerKey_(label);
+    const index = headers.findIndex(value => headerKey_(value) === key);
+    if (index >= 0) {
+      if (headers[index] !== label) sheet.getRange(1, index + 1).setValue(label);
+      continue;
     }
-  });
+    const anchor = headers.findIndex(value => headerKey_(value) === anchors[key]);
+    const after = anchor < 0 ? headers.length : anchor + 1;
+    sheet.insertColumnAfter(after);
+    sheet.getRange(1, after + 1).setValue(label);
+    headers.splice(after, 0, label);
+  }
 }
 
 function formatTime_(value, timezone) {
@@ -334,8 +346,7 @@ function appendOrder_(sheet, data) {
   const items = orderItems_(data);
   const map = headerMap_(sheet);
   const orderId = String(data.orderId || Utilities.getUuid());
-  const existing = sheet.getDataRange().getValues();
-  if (map.orderId != null && existing.slice(1).some(row => String(row[map.orderId] || '') === orderId)) {
+  if (map.orderId != null && columnValues_(sheet, map.orderId).some(value => String(value || '') === orderId)) {
     return json({ status: 'success', orderId: orderId, duplicate: true });
   }
 
@@ -346,8 +357,9 @@ function appendOrder_(sheet, data) {
   if (!room) throw new Error('Room is required');
   const slipUrl = saveSlip_(data.slip, orderId);
 
-  items.forEach((item, index) => {
-    const row = new Array(sheet.getLastColumn()).fill('');
+  const width = sheet.getLastColumn();
+  const rows = items.map((item, index) => {
+    const row = new Array(width).fill('');
     row[map.timestamp] = now;
     row[map.time] = Utilities.formatDate(now, timezone, 'HH:mm');
     row[map.room] = room;
@@ -361,15 +373,21 @@ function appendOrder_(sheet, data) {
     row[map.cancelReason] = '';
     if (map.slip != null) row[map.slip] = index === 0 ? slipUrl : '';
     if (map.station != null) row[map.station] = item.station || '';
-    sheet.appendRow(row);
+    return row;
   });
+  const firstRow = sheet.getLastRow() + 1;
+  const maxRows = sheet.getMaxRows();
+  const extraRows = firstRow + rows.length - 1 - maxRows;
+  if (extraRows > 0) sheet.insertRowsAfter(maxRows, extraRows);
+  sheet.getRange(firstRow, 1, rows.length, width).setValues(rows);
   return json({ status: 'success', orderId: orderId, slip: slipUrl ? 'saved' : 'none' });
 }
 
 function getOrders_(sheet) {
-  const data = sheet.getDataRange().getValues();
-  const display = sheet.getDataRange().getDisplayValues();
-  const map = headerMap_(sheet);
+  const range = sheet.getDataRange();
+  const data = range.getValues();
+  const display = range.getDisplayValues();
+  const map = mapHeaders_(display[0] || []);
   const timezone = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone();
   const nowMs = Date.now();
   const grouped = {};
@@ -442,57 +460,40 @@ function getOrders_(sheet) {
 }
 
 function updateStatus_(sheet, data) {
-  const map = headerMap_(sheet);
+  const rows = sheet.getDataRange().getValues();
+  const map = mapHeaders_(rows[0] || []);
   const orderId = String(data.orderId || '');
   let rowIndexes = [];
   if (orderId && map.orderId != null) {
-    const rows = sheet.getDataRange().getValues();
-    for (let i = 1; i < rows.length; i++) {
-      if (String(rows[i][map.orderId] || '') === orderId) rowIndexes.push(i + 1);
-    }
+    rowIndexes = orderRowIndexes_(rows, map, orderId);
   } else {
     const rowIndex = Number(data.rowIndex);
-    if (Number.isInteger(rowIndex) && rowIndex >= 2 && rowIndex <= sheet.getLastRow()) {
-      rowIndexes = [rowIndex];
-      if (map.orderId != null) {
-        const rowOrderId = String(sheet.getRange(rowIndex, map.orderId + 1).getValue() || '');
-        if (rowOrderId) {
-          const rows = sheet.getDataRange().getValues();
-          rowIndexes = [];
-          for (let i = 1; i < rows.length; i++) {
-            if (String(rows[i][map.orderId] || '') === rowOrderId) rowIndexes.push(i + 1);
-          }
-        }
-      }
+    if (Number.isInteger(rowIndex) && rowIndex >= 2 && rowIndex <= rows.length) {
+      const rowOrderId = map.orderId == null ? '' : String(rows[rowIndex - 1][map.orderId] || '');
+      rowIndexes = rowOrderId ? orderRowIndexes_(rows, map, rowOrderId) : [rowIndex];
     }
   }
   if (!rowIndexes.length) throw new Error('Order was not found');
 
   const status = String(data.status || '').trim();
   if (!status) throw new Error('Status is required');
-  if (status.toLowerCase() === 'cancelled') {
-    const reason = String(data.reason || data.cancelReason || '').trim();
-    if (CANCEL_REASON_OPTIONS.indexOf(reason) < 0) throw new Error('Choose a valid cancellation reason');
-    const currentRows = sheet.getDataRange().getValues();
-    const activeRowIndexes = rowIndexes.filter(rowIndex =>
-      String(currentRows[rowIndex - 1][map.status] || '').trim().toLowerCase() !== 'cancelled'
-    );
-    if (!activeRowIndexes.length) throw new Error('Order has no active items');
-    const first = sheet.getRange(activeRowIndexes[0], 1, 1, sheet.getLastColumn()).getValues()[0];
-    if (!isOverduePending_(first[map.status], first[map.timestamp], Date.now())) {
-      throw new Error('Only Pending orders older than one hour can be cancelled');
-    }
-    rowIndexes.forEach(rowIndex => {
-      sheet.getRange(rowIndex, map.cancelReason + 1).setValue(reason);
-    });
-    rowIndexes.forEach(rowIndex => sheet.getRange(rowIndex, map.status + 1).setValue(status));
-    return json({ status: 'success', orderId: orderId, rowIndexes: rowIndexes });
-  }
-  const rows = sheet.getDataRange().getValues();
+  // รายการที่ถูกยกเลิกไปแล้ว (เช่น ลูกค้าไม่เอาแล้ว) ต้องคงสถานะและเหตุผลเดิมไว้
   const activeRowIndexes = rowIndexes.filter(rowIndex =>
     String(rows[rowIndex - 1][map.status] || '').trim().toLowerCase() !== 'cancelled'
   );
-  activeRowIndexes.forEach(rowIndex => sheet.getRange(rowIndex, map.status + 1).setValue(status));
+
+  if (status.toLowerCase() === 'cancelled') {
+    const reason = String(data.reason || data.cancelReason || '').trim();
+    if (CANCEL_REASON_OPTIONS.indexOf(reason) < 0) throw new Error('Choose a valid cancellation reason');
+    if (!activeRowIndexes.length) throw new Error('Order has no active items');
+    const first = rows[activeRowIndexes[0] - 1];
+    if (!isOverduePending_(first[map.status], first[map.timestamp], Date.now())) {
+      throw new Error('Only Pending orders older than one hour can be cancelled');
+    }
+    writeColumn_(sheet, map.cancelReason, activeRowIndexes.map(rowIndex => [rowIndex, reason]));
+  }
+
+  writeColumn_(sheet, map.status, activeRowIndexes.map(rowIndex => [rowIndex, status]));
   return json({ status: 'success', orderId: orderId, rowIndexes: activeRowIndexes });
 }
 
@@ -525,21 +526,20 @@ function markPrinted_(sheet, data) {
   if (map.printed == null) throw new Error('Printed column was not found');
 
   const rows = sheet.getDataRange().getValues();
-  const rowIndexes = [];
-  for (let i = 1; i < rows.length; i++) {
-    if (String(rows[i][map.orderId] || '') === orderId) rowIndexes.push(i + 1);
-  }
+  const rowIndexes = orderRowIndexes_(rows, map, orderId);
   if (!rowIndexes.length) throw new Error('Order was not found');
 
   const stamp = Utilities.formatDate(new Date(), DAILY_SALES_TIMEZONE, 'yyyy-MM-dd HH:mm:ss') + ' ' + route;
+  const updates = [];
   rowIndexes.forEach(rowIndex => {
-    const current = String(sheet.getRange(rowIndex, map.printed + 1).getValue() || '');
+    const current = String(rows[rowIndex - 1][map.printed] || '');
     const routes = current.split(',').map(value => value.trim()).filter(Boolean);
     if (routes.indexOf(route) < 0) {
       routes.push(route);
-      sheet.getRange(rowIndex, map.printed + 1).setValue(routes.join(','));
+      updates.push([rowIndex, routes.join(',')]);
     }
   });
+  writeColumn_(sheet, map.printed, updates);
   return json({ status: 'success', orderId: orderId, route: route, printedAt: stamp, rowIndexes: rowIndexes });
 }
 
@@ -549,7 +549,6 @@ function requireKdsActionToken_(data) {
   if (String(data.token || '') !== expected) throw new Error('KDS authorization failed');
 }
 
-// Reads do not take the script lock, so KDS / printer-bridge polling never blocks guest orders.
 function doGet(e) {
   try {
     if (e && e.parameter && e.parameter.action === 'images') {
@@ -569,39 +568,36 @@ function doGet(e) {
   }
 }
 
-const ORDER_LOCK_WAIT_MS = 20000;
-
 function doPost(e) {
-  const lock = LockService.getScriptLock();
-  // Waiting for the lock happens inside try: a timeout returns JSON (which the app can retry)
-  // instead of Google's HTML error page, which browsers report as "Failed to fetch".
-  let locked = false;
   try {
-    locked = lock.tryLock(ORDER_LOCK_WAIT_MS);
-    if (!locked) return json({ status: 'error', code: 'busy', message: 'Order system is busy, please try again' });
     const data = JSON.parse(e.postData.contents);
     if (data.action === 'uploadImage') return handleImageUpload_(data);
-    const sheet = getSheet();
-    if (data.action === 'updateStatus') return updateStatus_(sheet, data);
-    if (data.action === 'cancelItem') {
-      requireKdsActionToken_(data);
-      return cancelItem_(sheet, data);
+    const staffActions = ['cancelItem', 'markPrinted', 'closeDailySales'];
+    if (staffActions.includes(data.action)) requireKdsActionToken_(data);
+    else if (data.action && data.action !== 'updateStatus') return json({ status: 'error', message: 'unknown action' });
+
+    // รอคิวสูงสุด 20 วินาที ถ้าไม่ว่างตอบ JSON code 'busy' ให้หน้าเว็บลูกค้าส่งซ้ำอัตโนมัติ (orderId เดิม ไม่เกิดออร์เดอร์ซ้ำ)
+    const lock = LockService.getScriptLock();
+    if (!lock.tryLock(ORDER_LOCK_WAIT_MS)) {
+      return json({ status: 'error', code: 'busy', message: 'Order system is busy. Please try again.' });
     }
-    if (data.action === 'markPrinted') {
-      requireKdsActionToken_(data);
-      return markPrinted_(sheet, data);
+    try {
+      const sheet = getSheet();
+      ensureOrderColumns_(sheet);
+      if (data.action === 'updateStatus') return updateStatus_(sheet, data);
+      if (data.action === 'cancelItem') return cancelItem_(sheet, data);
+      if (data.action === 'markPrinted') return markPrinted_(sheet, data);
+      if (data.action === 'closeDailySales') return closeDailySales_(sheet, data);
+      return appendOrder_(sheet, data);
+    } finally {
+      try {
+        SpreadsheetApp.flush();
+      } finally {
+        lock.releaseLock();
+      }
     }
-    if (data.action === 'closeDailySales') {
-      requireKdsActionToken_(data);
-      return closeDailySales_(sheet, data);
-    }
-    if (data.action) return json({ status: 'error', message: 'unknown action' });
-    return appendOrder_(sheet, data);
   } catch (error) {
-    console.error(error);
     return json({ status: 'error', message: error.message });
-  } finally {
-    if (locked) lock.releaseLock();
   }
 }
 
