@@ -1,4 +1,4 @@
-﻿# MANA KDS 1-Click Updater (Pull latest code + update Pizza/Bar printer config + restart MANA Printer Bridge)
+﻿# MANA KDS 1-Click Updater (Pull latest code + update Kitchen/Pizza/Bar printer config + restart MANA Printer Bridge)
 $ErrorActionPreference = "Continue"
 $RepoRoot = Resolve-Path (Join-Path $PSScriptRoot "..\..")
 Set-Location $RepoRoot
@@ -16,15 +16,17 @@ if (-not (Test-Path $cfgPath)) {
     Copy-Item (Join-Path $PSScriptRoot "config.example.json") $cfgPath
 }
 
-Write-Host "`n[2/4] Updating Pizza (192.168.5.234 CP255) & Bar/Receipt (192.168.5.232 CP26)..." -ForegroundColor Yellow
+Write-Host "`n[2/4] Updating Kitchen (192.168.5.233 CP255), Pizza (192.168.5.234 CP255) & Bar/Receipt (192.168.5.232 CP26)..." -ForegroundColor Yellow
 $cfg = Get-Content -LiteralPath $cfgPath -Raw -Encoding UTF8 | ConvertFrom-Json
 if ($null -eq $cfg.PSObject.Properties['lineWidth']) { $cfg | Add-Member -NotePropertyName lineWidth -NotePropertyValue 48 } else { $cfg.lineWidth = 48 }
 if ($null -eq $cfg.PSObject.Properties['maxFailedAttempts']) { $cfg | Add-Member -NotePropertyName maxFailedAttempts -NotePropertyValue 2 } else { $cfg.maxFailedAttempts = 2 }
 if ($null -eq $cfg.PSObject.Properties['maxSlipsPerMinute']) { $cfg | Add-Member -NotePropertyName maxSlipsPerMinute -NotePropertyValue 20 } else { $cfg.maxSlipsPerMinute = 20 }
 
+$kitchenObj = [pscustomobject]@{ ip='192.168.5.233'; port=9100; codePage=255; cancelChineseMode=$true; timeoutSeconds=5 }
 $pizzaObj = [pscustomobject]@{ ip='192.168.5.234'; port=9100; codePage=255; cancelChineseMode=$true; timeoutSeconds=5 }
 $barObj   = [pscustomobject]@{ ip='192.168.5.232'; port=9100; codePage=26;  cancelChineseMode=$true; timeoutSeconds=5 }
 
+if ($null -eq $cfg.printers.PSObject.Properties['KITCHEN']) { $cfg.printers | Add-Member -NotePropertyName KITCHEN -NotePropertyValue $kitchenObj } else { $cfg.printers.KITCHEN = $kitchenObj }
 if ($null -eq $cfg.printers.PSObject.Properties['PIZZA']) { $cfg.printers | Add-Member -NotePropertyName PIZZA -NotePropertyValue $pizzaObj } else { $cfg.printers.PIZZA = $pizzaObj }
 if ($null -eq $cfg.printers.PSObject.Properties['BAR'])   { $cfg.printers | Add-Member -NotePropertyName BAR   -NotePropertyValue $barObj }   else { $cfg.printers.BAR   = $barObj }
 if ($null -eq $cfg.printers.PSObject.Properties['RECEIPT']) { $cfg.printers | Add-Member -NotePropertyName RECEIPT -NotePropertyValue $barObj } else { $cfg.printers.RECEIPT = $barObj }
@@ -33,7 +35,12 @@ if ($null -eq $cfg.printers.PSObject.Properties['RECEIPT']) { $cfg.printers | Ad
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 $jsonText = ($cfg | ConvertTo-Json -Depth 6) + "`r`n"
 [System.IO.File]::WriteAllText($cfgPath, $jsonText, $utf8NoBom)
-Write-Host "Updated $cfgPath (UTF-8 without BOM; KITCHEN & appsScriptUrl preserved)." -ForegroundColor Green
+Write-Host "Updated $cfgPath (UTF-8 without BOM; appsScriptUrl preserved)." -ForegroundColor Green
+
+foreach ($p in @(@{n='KITCHEN';ip='192.168.5.233'},@{n='PIZZA';ip='192.168.5.234'},@{n='BAR/RECEIPT';ip='192.168.5.232'})) {
+    $ok = Test-NetConnection -ComputerName $p.ip -Port 9100 -InformationLevel Quiet -WarningAction SilentlyContinue
+    if ($ok) { Write-Host "  [OK]   $($p.n) $($p.ip):9100" -ForegroundColor Green } else { Write-Host "  [FAIL] $($p.n) $($p.ip):9100 - check power/LAN cable/IP" -ForegroundColor Red }
+}
 
 Write-Host "`n[3/4] Restarting MANA Printer Bridge..." -ForegroundColor Yellow
 Get-CimInstance Win32_Process -Filter "Name='python.exe' OR Name='pythonw.exe'" -ErrorAction SilentlyContinue |

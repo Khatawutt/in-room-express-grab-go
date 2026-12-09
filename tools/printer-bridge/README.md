@@ -6,14 +6,15 @@ Runs the XPrinter NP80 on TCP port 9100 without requiring a browser to open raw 
 
 Verified store printers on `192.168.5.0/24` (workstation verified on `192.168.5.243/24`):
 
-- **BAR / RECEIPT** (Wongnai POS WP80): `192.168.5.232:9100` (`codePage: 26`, `TIS18(Thai)`)
+- **BAR / RECEIPT** (Wongnai POS WP80): `192.168.5.232:9100` (`codePage: 26`, `TIS18(Thai)`). Self-test shows gateway `192.168.1.1`; set it to `192.168.5.1` in the printer web/tool so it matches the subnet (printing on the same LAN works either way).
 - **PIZZA** (80mm thermal, FW `7.039PR1C`): `192.168.5.234:9100` (`codePage: 255`, `Thai`, with `cancelChineseMode: true` to exit GB18030 two-byte mode)
-- **KITCHEN**: configure its IP/port and `codePage` in `config.json` (defaults to `192.168.5.232:9100` if sharing or until set)
+- **KITCHEN** (80mm thermal, FW `7.039PR1C`, same model as PIZZA): `192.168.5.233:9100` (`codePage: 255`, `Thai`, `cancelChineseMode: true`)
 
 Confirm:
 
 ```powershell
 Test-NetConnection -ComputerName 192.168.5.232 -Port 9100
+Test-NetConnection -ComputerName 192.168.5.233 -Port 9100
 Test-NetConnection -ComputerName 192.168.5.234 -Port 9100
 ```
 
