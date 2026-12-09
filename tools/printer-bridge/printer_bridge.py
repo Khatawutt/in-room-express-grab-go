@@ -355,9 +355,65 @@ def split_item_name(name):
         if char != "-":
             continue
         left, right = text[:index].strip(), text[index + 1:].strip()
-        if left and right and THAI_CHAR_RE.search(left) and not THAI_CHAR_RE.search(right):
+        if not left or not right or THAI_CHAR_RE.search(right):
+            continue
+        # "ไทย-English" หรือชื่อที่ Menu Master ใส่อังกฤษทั้งสองฝั่ง เช่น "Singha-Singha Beer"
+        if THAI_CHAR_RE.search(left) or _shares_word(left, right):
             return left, right, note
     return text, "", note
+
+
+def _shares_word(left, right):
+    words = lambda value: {w for w in re.findall(r"[a-z]{3,}", value.lower())}
+    return bool(words(left) & words(right))
+
+
+def wrap_line(text, width, indent=""):
+    """ตัดบรรทัดตามความกว้างที่พิมพ์จริง (ไม่นับสระบน/ล่าง วรรณยุกต์) บรรทัดต่อไปย่อหน้าเท่ากันทุกเมนู."""
+    raw = str(text or "")
+    lead = raw[:len(raw) - len(raw.lstrip(" "))]  # ย่อหน้าบรรทัดแรก (เช่น 4 ช่องของชื่ออังกฤษ)
+    words = re.sub(r"\s+", " ", raw).strip().split(" ")
+    limit = max(8, width)
+    lines, current = [], lead
+
+    def room_left(line):
+        return limit - display_width(line)
+
+    def take(word, room):
+        # ตัดคำยาว (ภาษาไทยไม่มีเว้นวรรค) ตามช่องที่เหลือ โดยไม่แยกสระ/วรรณยุกต์ออกจากตัวอักษร
+        cut, seen = 0, 0
+        for pos, char in enumerate(word):
+            if not THAI_COMBINING_RE.match(char):
+                if seen == room:
+                    break
+                seen += 1
+            cut = pos + 1
+        return word[:cut], word[cut:]
+
+    for word in words:
+        sep = "" if current.strip() == "" else " "
+        if display_width(word) + len(sep) <= room_left(current):
+            current += sep + word
+            continue
+        if display_width(word) <= limit - display_width(indent):
+            lines.append(current)  # คำสั้นพอ — ขึ้นบรรทัดใหม่ทั้งคำ
+            current = indent + word
+            continue
+        # คำยาวเกินหนึ่งบรรทัด — เติมบรรทัดปัจจุบันให้เต็มก่อน แล้วต่อบรรทัดถัดไป
+        while word:
+            sep = "" if current.strip() == "" else " "
+            room = room_left(current) - len(sep)
+            if room <= 0:
+                lines.append(current)
+                current = indent
+                continue
+            head, word = take(word, room)
+            current += sep + head
+            if word:
+                lines.append(current)
+                current = indent
+    lines.append(current)
+    return [line.rstrip() for line in lines if line.strip()] or [lead]
 
 
 def money(value):
@@ -471,19 +527,25 @@ def escpos_job(order, route, items=None):
         if str(item.get("status", "")).strip().lower() == "cancelled":
             continue
         quantity = item.get("quantity")
-        prefix = str(quantity) + " x " if quantity not in ("", None) else ""
         if isinstance(quantity, (int, float)) or str(quantity).isdigit():
             item_count += int(quantity)
         thai, english, note = split_item_name(item.get("name", ""))
-        # ชื่อเมนูภาษาไทยตัวใหญ่ตัวหนา (สูงสองเท่า) อ่านง่ายในครัว/บาร์ ชื่ออังกฤษตัวเล็กใต้บรรทัด
+        # รูปแบบเดียวกันทุกเมนู:
+        #   บรรทัดชื่อ  : "2 x ชื่อเมนู" ตัวหนาสูงสองเท่า (ยาวเกินตัดบรรทัด ย่อหน้าตรงกับชื่อ)
+        #   บรรทัดรอง   : ชื่ออังกฤษ ย่อหน้า 4 ช่อง
+        #   หมายเหตุ    : ตัวหนา ย่อหน้า 4 ช่อง
+        prefix = (str(quantity) if quantity not in ("", None) else "1") + " x "
         commands += b"\x1b\x45\x01\x1d\x21\x01"
-        commands += escpos_text(prefix + thai) + b"\n"
+        for line in wrap_line(prefix + thai, line_width, " " * len(prefix)):
+            commands += escpos_text(line) + b"\n"
         commands += b"\x1d\x21\x00\x1b\x45\x00"
-        if english:
-            commands += escpos_text("    " + english) + b"\n"
+        if english and english.strip().lower() != thai.strip().lower():
+            for line in wrap_line("    " + english, line_width, "    "):
+                commands += escpos_text(line) + b"\n"
         if note:
             commands += b"\x1b\x45\x01"
-            commands += escpos_text("    " + label("หมายเหตุ", "Note") + ": " + note) + b"\n"
+            for line in wrap_line("    " + label("หมายเหตุ", "Note") + ": " + note, line_width, "      "):
+                commands += escpos_text(line) + b"\n"
             commands += b"\x1b\x45\x00"
     commands += escpos_text(divider) + b"\n"
 

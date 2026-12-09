@@ -1,5 +1,6 @@
 import importlib.util
 import os
+import re
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -299,6 +300,31 @@ class PrinterBridgeTests(unittest.TestCase):
         self.assertEqual(bridge.escpos_text("น้ำ ทำ"), "น้ำ ทำ".encode("cp874"))
         self.assertEqual(bridge.escpos_text("Café “Latte” – 2×"), b'Cafe "Latte" - 2x')
         self.assertEqual(bridge.display_width("น้ำ"), 2)
+
+    def test_every_menu_prints_in_the_same_layout(self):
+        cases = {
+            "ข้าวผัดกระเพรา-Basil Fried Rice": ("ข้าวผัดกระเพรา", "Basil Fried Rice"),
+            "เนื้อพิคานย่าลุยไฟ-Flame-Grilled Picanha Steak": ("เนื้อพิคานย่าลุยไฟ", "Flame-Grilled Picanha Steak"),
+            "Singha-Singha Beer": ("Singha", "Singha Beer"),
+            "Brownie raspberry-Raspberry Brownie": ("Brownie raspberry", "Raspberry Brownie"),
+            "Chocolate Mousse": ("Chocolate Mousse", ""),
+            "Coca-Cola": ("Coca-Cola", ""),
+        }
+        for raw, (main, english) in cases.items():
+            with self.subTest(name=raw):
+                self.assertEqual(bridge.split_item_name(raw + " [Less ice]"), (main, english, "Less ice"))
+        long_name = "พิซซ่าพาร์ม่าแฮมร็อกเก็ตบูราต้าชีสสดเตาถ่านสูตรพิเศษของเชฟประจำร้าน-Pizza Burrata Parma Ham Rocket Special"
+        order = dict(self.order, items=[{"name": long_name + " [Large, Thin crust]", "quantity": 12, "status": "Pending", "station": "PIZZA"}])
+        lines = [re.sub(r"\x1b[EaRt].|\x1d!.|\x1c.|\x1b@", "", line, flags=re.S) for line in bridge.escpos_job(order, "PIZZA").decode("cp874", "replace").split("\n")]
+        start = next(i for i, line in enumerate(lines) if "12 x " in line)
+        name_lines = lines[start:start + 6]
+        # ชื่อยาวตัดบรรทัด บรรทัดต่อย่อหน้าตรงกับชื่อ (5 ช่อง = "12 x ") และไม่มีบรรทัดไหนเกิน 48 ช่อง
+        self.assertTrue(any(line.startswith(" " * 5) and bridge.THAI_CHAR_RE.search(line) for line in name_lines[1:3]))
+        for line in name_lines:
+            clean = re.sub(r"\x1b[EaRt].|\x1d!.|\x1c.|[\x00-\x1f\ufffd]", "", line, flags=re.S)
+            self.assertLessEqual(bridge.display_width(clean), 48, clean)
+        self.assertTrue(any(line.startswith("    Pizza Burrata") for line in name_lines))
+        self.assertTrue(any("หมายเหตุ: Large, Thin crust" in line for line in name_lines))
 
     def test_failed_printer_attempts_are_capped_to_prevent_infinite_loop(self):
         with (
