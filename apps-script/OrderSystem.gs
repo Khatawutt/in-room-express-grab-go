@@ -326,7 +326,19 @@ function slipFolder_() {
   return folders.hasNext() ? folders.next() : DriveApp.createFolder(SLIP_FOLDER_NAME);
 }
 
+// ข้อความในคอลัมน์ Slip เมื่อบันทึกรูปลง Drive ไม่สำเร็จ — ออร์เดอร์ยังเข้าระบบ พนักงานตรวจสลิปจากมือถือลูกค้าแทน
+const SLIP_SAVE_FAILED = 'SLIP NOT SAVED - ตรวจสลิปจากลูกค้า';
+
+// Run once from the Apps Script editor (select authorizeDrive ▶ Run) to grant Drive access
+// for saving payment slips, then Deploy → Manage deployments → Edit → New version.
+function authorizeDrive() {
+  const folder = slipFolder_();
+  console.log('Drive access OK. Slip folder: ' + folder.getUrl());
+  return folder.getUrl();
+}
+
 // บันทึกรูปสลิป (base64) ลง Drive แล้วคืนลิงก์ — ถ้าไม่มีสลิปคืนค่าว่าง
+// รูปผิดประเภท/ใหญ่เกิน ยังปฏิเสธออร์เดอร์ แต่ถ้า Drive ใช้ไม่ได้ (สิทธิ์/โควตา/ล่ม) ออร์เดอร์ต้องเข้าระบบเสมอ
 function saveSlip_(slip, orderId) {
   if (!slip || !slip.data) return '';
   const mime = String(slip.mime || 'image/jpeg').toLowerCase();
@@ -337,7 +349,12 @@ function saveSlip_(slip, orderId) {
   const ext = mime === 'image/png' ? '.png' : (mime === 'image/webp' ? '.webp' : '.jpg');
   const safeId = String(orderId || 'slip-' + Date.now()).replace(/[^\w.-]/g, '_');
   const blob = Utilities.newBlob(bytes, mime, safeId + ext);
-  return slipFolder_().createFile(blob).getUrl();
+  try {
+    return slipFolder_().createFile(blob).getUrl();
+  } catch (error) {
+    console.error('Slip upload failed for ' + safeId + ': ' + error.message);
+    return SLIP_SAVE_FAILED;
+  }
 }
 
 function appendOrder_(sheet, data, options) {
@@ -359,6 +376,7 @@ function appendOrder_(sheet, data, options) {
   const phone = String(data.phone || '').trim();
   if (!room) throw new Error('Room is required');
   const slipUrl = saveSlip_(data.slip, orderId);
+  const slipState = !slipUrl ? 'none' : (slipUrl === SLIP_SAVE_FAILED ? 'failed' : 'saved');
 
   const width = sheet.getLastColumn();
   const rows = items.map((item, index) => {
@@ -384,7 +402,7 @@ function appendOrder_(sheet, data, options) {
   const extraRows = firstRow + rows.length - 1 - maxRows;
   if (extraRows > 0) sheet.insertRowsAfter(maxRows, extraRows);
   sheet.getRange(firstRow, 1, rows.length, width).setValues(rows);
-  return json({ status: 'success', orderId: orderId, slip: slipUrl ? 'saved' : 'none' });
+  return json({ status: 'success', orderId: orderId, slip: slipState });
 }
 
 function requireDeveloperCredentials_(data) {

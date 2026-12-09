@@ -774,7 +774,7 @@
       })),
       total: fixed(r.total), totalLabel: (r.pay === 'store' || r.pay === 'card' || r.pay === 'alipay') ? T.dueLabel : T.totalLabel,
       payText: r.pay === 'card' ? T.payCard : r.pay === 'store' ? T.payStore : r.pay === 'alipay' ? T.payAli : T.payQr,
-      foot: r.pay === 'card' ? T.footCard : r.pay === 'store' ? T.footStore : r.pay === 'alipay' ? T.footAli : T.footQr,
+      foot: r.pay === 'card' ? T.footCard : r.pay === 'store' ? T.footStore : r.pay === 'alipay' ? T.footAli : (r.slipFailed ? T.footQrShowSlip : T.footQr),
       stationSlips,
       totalSlips
     };
@@ -1426,7 +1426,7 @@
     store.set('localStorage', LOCAL_SALES_KEY, localSales);
 
     if (S.slip) URL.revokeObjectURL(S.slip.url);
-    S.rc = { orderId, room, name, phone, items, total: tot, time: new Date(), pay: S.pay };
+    S.rc = { orderId, room, name, phone, items, total: tot, time: new Date(), pay: S.pay, slipFailed: result.slip === 'failed' };
     saveOrderHistory(S.rc);
     S.cart = {}; S.slip = null; S.slipInfo = null; S.pendingOrderId = null; S.err = '';
     picksKey = '';

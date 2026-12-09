@@ -350,6 +350,17 @@ assert(sr7b.slip==='none' && global._driveFiles.length===1, '7e: orders without 
 let sbadMime=false; try { appendOrder_(ssheet7,{roomNumber:'207',orderId:'BAD',items:[{name:'Tea',quantity:1}],slip:{data:sslipData,mime:'text/html'}}); } catch(e){ sbadMime=/JPEG/.test(e.message); }
 assert(sbadMime, '7f: non-image slips are rejected');
 assert(!ssheet7.getDataRange().getValues().some(r=>r[sm7.orderId]==='BAD'), '7f: rejected order is not written');
+// 7g: Drive unavailable (missing permission) must not block the order
+const realDrive = global.DriveApp;
+global.DriveApp = { getFoldersByName:()=>{ throw new Error('คุณไม่ได้รับอนุญาตให้เรียกใช้ DriveApp.getFoldersByName'); }, createFolder:()=>{ throw new Error('no drive'); } };
+const sr7g = doPostQuiet({ postData:{ contents:JSON.stringify({ roomNumber:'208', name:'B', orderId:'SLIP-NODRIVE', price:189, payment:'Thai QR (PromptPay - slip attached)', items:[{name:'Tea',quantity:1}], slip:{ data:sslipData, mime:'image/jpeg' } }) } });
+assert(sr7g.status==='success' && sr7g.slip==='failed', '7g: order succeeds when Drive permission is missing');
+const sd7g = ssheet7.getDataRange().getValues().find(r=>r[sm7.orderId]==='SLIP-NODRIVE');
+assert(sd7g && String(sd7g[sm7.slip]).indexOf('SLIP NOT SAVED')===0, '7g: sheet flags the slip for staff to check manually');
+let authFailed=false; try { authorizeDrive(); } catch(e){ authFailed=true; }
+assert(authFailed, '7h: authorizeDrive surfaces the Drive error in the editor');
+global.DriveApp = realDrive;
+assert(String(authorizeDrive()).includes('drive.google.com'), '7h: authorizeDrive returns the slip folder once Drive works');
 console.log('TEST 7 done. passed='+passed+' failed='+failed);
 
 // ====== HOTFIX: lock contention must never break guest orders ======
