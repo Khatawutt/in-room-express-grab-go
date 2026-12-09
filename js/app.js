@@ -177,6 +177,12 @@
     };
   };
   const total = () => bill().total;
+  // ส่วนต่างที่ลูกค้าประหยัดจากโปรฟรีค่าบริการ = ยอดรวมแบบมี SC 10% − ยอดรวมช่วงยกเว้น (SC + VAT ของ SC)
+  const scSavingsSatang = sub => Pricing.breakdownSatang(sub, 0, Pricing.SERVICE_CHARGE_PERCENT).total - Pricing.breakdownSatang(sub, 0, 0).total;
+  const promoSavedHtml = (subtotalBaht, T) => {
+    const save = scSavingsSatang(Pricing.toSatang(subtotalBaht));
+    return save > 0 ? `<p class="promo-save">${esc(T.promoSaved(fixed(Pricing.fromSatang(save))))}</p>` : '';
+  };
   const priceNoteText = T => {
     const waiver = Pricing.serviceChargeWaiverAt(new Date());
     return waiver ? T.priceNoteWaived(waiver.until) : T.priceNote;
@@ -263,15 +269,32 @@
     }
   }
 
+  // ===== แบนเนอร์โปรโมชั่น ฟรี Service Charge (กระตุ้นยอดขายช่วงยกเว้นค่าบริการ) =====
+  function promoBannerHtml(T, waiver) {
+    return `
+      <div class="pb-top"><span class="pb-kicker">${esc(T.promoKicker)}</span><span class="pb-period">${esc(T.promoPeriod(waiver.until))}</span></div>
+      <div class="pb-main"><span class="pb-emoji" aria-hidden="true">🎉</span>
+        <h2 class="pb-title">${esc(T.promoTitle)} <span>${esc(T.promoTitleSub)}</span></h2></div>
+      <p class="pb-desc">${esc(T.promoDesc)}</p>`;
+  }
+  const promoStripHtml = (T, waiver) => waiver
+    ? `<div class="promo-strip" role="note">🎉 <strong>${esc(T.promoPill(waiver.until))}</strong></div>` : '';
+
   function renderHeader() {
     const T = t();
     document.documentElement.lang = S.lang === 'zh' ? 'zh-Hans' : S.lang;
     document.title = 'MANA · ' + T.title;
     $('#hdr-title').textContent = T.title;
-    $('#hdr-room').textContent = qrRoom ? T.room + ' ' + qrRoom + ' · ' + T.viaQr : '';
+    $('#hdr-room').textContent = qrRoom ? qrRoom + ' · ' + T.viaQr : '';
     $('#hdr-room').hidden = !qrRoom;
+    const promoBox = $('#hdr-promo'), waiver = Pricing.serviceChargeWaiverAt(new Date());
     const priceNote = $('#hdr-price-note');
-    if (priceNote) priceNote.textContent = priceNoteText(T);
+    // ช่วงโปรแถบโปรบอกเรื่องค่าบริการแล้ว หัวเมนูจึงแจ้งเฉพาะ VAT
+    if (priceNote) priceNote.textContent = waiver ? T.priceNoteVatOnly : priceNoteText(T);
+    if (promoBox) {
+      promoBox.hidden = !waiver;
+      promoBox.innerHTML = waiver ? promoBannerHtml(T, waiver) : '';
+    }
     $('#q').placeholder = T.search;
     $('#q').setAttribute('aria-label', T.search);
     renderKitchenBanner();
@@ -703,6 +726,7 @@
       <header class="sub-hdr"><button type="button" class="icon-btn" data-action="go-menu" aria-label="${esc(T.back)}">${ICON.left}</button>
         <h1 class="sub-title">${esc(T.yourOrder)}</h1><div class="langs" data-lang-switch></div></header>
       <div class="co-body">
+        ${promoStripHtml(T, Pricing.serviceChargeWaiverAt(new Date()))}
         <section><div class="kicker">${esc(T.deliverTo)}</div>
           <div class="panel">
             <div class="room-row"><label class="field grow"><span class="lbl">${esc(T.roomL)}</span>
@@ -716,6 +740,7 @@
         <section><div class="sec-head"><span class="kicker">${esc(T.orderItems)}</span><span class="sub">${esc(T.item(count()))}</span></div>
           ${lines}
           ${billRowsHtml(b, T)}
+          ${b.serviceChargePercent === 0 ? promoSavedHtml(b.subtotal, T) : ''}
           <p class="sub small price-note">${esc(priceNoteText(T))}</p></section>
         ${upsellHtml}
         <section><div class="kicker">${esc(T.payment)}</div><div class="pay-opts" role="radiogroup" aria-label="${esc(T.payment)}">${payOpts}</div></section>
@@ -889,6 +914,7 @@
             ${i.note ? `<div class="sub small it">${esc(T.noteLabel)}: ${esc(i.note)}</div>` : ''}
           </div>`).join('')}</div>
         ${d.bill ? billRowsHtml(d.bill, T, d.totalLabel) : `<div class="kv strong"><span>${esc(d.totalLabel)}</span><span class="num">${d.total} THB</span></div>`}
+        ${d.bill && d.bill.serviceChargePercent === 0 ? promoSavedHtml(d.bill.subtotal, T) : ''}
         <div class="slip-pay-box">
           <div class="kv"><span>${esc(T.payment)}</span><span><strong>${esc(d.payText)}</strong></span></div>
         </div>
