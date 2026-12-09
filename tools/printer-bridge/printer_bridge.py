@@ -5,6 +5,7 @@ import socket
 import sys
 import threading
 import time
+import unicodedata
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
@@ -23,11 +24,23 @@ EXAMPLE_CONFIG_PATH = ROOT / "config.example.json"
 STATION_ROUTES = ("KITCHEN", "PIZZA", "BAR")
 PRINT_ROUTES = ("KITCHEN", "PIZZA", "BAR", "RECEIPT")
 SKIP_STATUSES = {"cancelled", "completed"}
+# หัวใบและป้ายภาษาไทยให้เหมือนใบต้นฉบับบนหน้าเว็บ (ใบสั่งงาน Station / ใบเสร็จลูกค้า)
 STATION_HEADERS = {
-    "KITCHEN": "KITCHEN STATION",
-    "PIZZA": "PIZZA STATION",
-    "BAR": "BAR STATION",
-    "RECEIPT": "GUEST RECEIPT",
+    "KITCHEN": "ครัว (KITCHEN STATION)",
+    "PIZZA": "พิซซ่า (PIZZA STATION)",
+    "BAR": "บาร์ เครื่องดื่ม & เค้ก (BAR STATION)",
+    "RECEIPT": "ใบเสร็จลูกค้า (GUEST RECEIPT)",
+}
+STATION_NAMES_TH = {"KITCHEN": "ครัว", "PIZZA": "พิซซ่า", "BAR": "บาร์"}
+THAI_CHAR_RE = re.compile(r"[\u0e00-\u0e7f]")
+# สระบน/ล่างและวรรณยุกต์ไทย พิมพ์ซ้อนบนตัวอักษรเดิม ไม่กินความกว้างบรรทัด
+THAI_COMBINING_RE = re.compile(r"[\u0e31\u0e34-\u0e3a\u0e47-\u0e4e]")
+ZERO_WIDTH_RE = re.compile(r"[\u200b-\u200d\u2060\ufeff]")
+# อักขระที่ cp874 ไม่มี แปลงเป็นตัวใกล้เคียงแทนการพิมพ์ "?"
+CHAR_FALLBACKS = {
+    "\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"',
+    "\u2013": "-", "\u2014": "-", "\u2212": "-", "\u00d7": "x", "\u2026": "...",
+    "\u00a0": " ", "\u3000": " ", "\uff08": "(", "\uff09": ")", "\u20ac": "EUR", "\u2022": "*",
 }
 DEFAULT_CATEGORY_STATIONS = {
     "pizza": "PIZZA",
@@ -306,8 +319,45 @@ def resolve_printer(route):
 
 def escpos_text(value):
     text = CONTROL_CHARS_RE.sub(" ", str(value or ""))
+    text = ZERO_WIDTH_RE.sub("", text)
     encoding = CONFIG.get("textEncoding", "cp874")
-    return text.encode(encoding, "replace")
+    out = bytearray()
+    for char in text:
+        try:
+            encoded = char.encode(encoding)
+            # 0x80-0x9F ของ Windows-874 (“ ” – … €) ไม่มีในตารางไทยของเครื่องพิมพ์ (TIS-620) จึงแปลงแทน
+            if not (len(encoded) == 1 and 0x80 <= encoded[0] <= 0x9F):
+                out += encoded
+                continue
+        except UnicodeEncodeError:
+            pass
+        # ไม่ใช้ NFKD กับทั้งข้อความ เพราะจะแยก "ำ" ของไทยออกเป็นสองตัว — แปลงเฉพาะตัวที่ cp874 ไม่มี เช่น é -> e
+        fallback = CHAR_FALLBACKS.get(char)
+        if fallback is None:
+            fallback = "".join(c for c in unicodedata.normalize("NFKD", char) if not unicodedata.combining(c))
+        out += fallback.encode(encoding, "replace") if fallback else b"?"
+    return bytes(out)
+
+
+def display_width(text):
+    return len(THAI_COMBINING_RE.sub("", str(text or "")))
+
+
+def split_item_name(name):
+    """แยกชื่อเมนูแบบ "ชื่อไทย-English name [หมายเหตุ]" เป็น (ไทย, อังกฤษ, หมายเหตุ)."""
+    text = str(name or "").strip()
+    note = ""
+    match = re.search(r"\s*\[([^\[\]]*)\]\s*$", text)
+    if match:
+        note = match.group(1).strip()
+        text = text[:match.start()].strip()
+    for index, char in enumerate(text):
+        if char != "-":
+            continue
+        left, right = text[:index].strip(), text[index + 1:].strip()
+        if left and right and THAI_CHAR_RE.search(left) and not THAI_CHAR_RE.search(right):
+            return left, right, note
+    return text, "", note
 
 
 def money(value):
@@ -323,7 +373,7 @@ def money(value):
 
 def money_line(label, amount, width):
     value = "{:,.2f}".format(amount)
-    return label + " " * max(1, width - len(label) - len(value)) + value
+    return label + " " * max(1, width - display_width(label) - len(value)) + value
 
 
 def escpos_logo():
@@ -398,50 +448,68 @@ def escpos_job(order, route, items=None):
     commands += escpos_text(STATION_HEADERS[route]) + b"\n"
     commands += b"\x1d\x21\x00\x1b\x45\x00"
     commands += escpos_text(divider) + b"\n"
+    receipt = route == "RECEIPT"
+    # ใบสั่งงาน Station เป็นภาษาไทยล้วนเหมือนใบต้นฉบับ ใบเสร็จลูกค้าเป็นไทยคู่อังกฤษ
+    label = (lambda th, en: th + " " + en) if receipt else (lambda th, en: th)
     commands += b"\x1b\x45\x01\x1d\x21\x11"
-    commands += escpos_text("Room: " + str(order.get("room", ""))) + b"\n"
+    commands += escpos_text(label("ห้อง", "Room") + ": " + str(order.get("room", ""))) + b"\n"
     commands += b"\x1d\x21\x00\x1b\x45\x00"
-    commands += escpos_text("Order: " + str(order.get("orderId", "")) + "  Time: " + str(order.get("time", ""))) + b"\n"
+    commands += escpos_text(label("ออร์เดอร์", "Order") + ": " + str(order.get("orderId", ""))) + b"\n"
+    commands += escpos_text(label("เวลา", "Time") + ": " + str(order.get("time", ""))) + b"\n"
     if order.get("name"):
         commands += b"\x1b\x45\x01"
-        commands += escpos_text("Guest: " + str(order.get("name", ""))) + b"\n"
+        commands += escpos_text(label("ลูกค้า", "Guest") + ": " + str(order.get("name", ""))) + b"\n"
         commands += b"\x1b\x45\x00"
     if order.get("phone"):
         commands += b"\x1b\x45\x01"
-        commands += escpos_text("Phone: " + str(order.get("phone", ""))) + b"\n"
+        commands += escpos_text(label("โทร", "Phone") + ": " + str(order.get("phone", ""))) + b"\n"
         commands += b"\x1b\x45\x00"
     commands += escpos_text(divider) + b"\n"
 
+    item_count = 0
     for item in selected_items:
         if str(item.get("status", "")).strip().lower() == "cancelled":
             continue
         quantity = item.get("quantity")
         prefix = str(quantity) + " x " if quantity not in ("", None) else ""
-        # Large bold dish/order name (double height) for easy reading in kitchen/bar & guest receipt
+        if isinstance(quantity, (int, float)) or str(quantity).isdigit():
+            item_count += int(quantity)
+        thai, english, note = split_item_name(item.get("name", ""))
+        # ชื่อเมนูภาษาไทยตัวใหญ่ตัวหนา (สูงสองเท่า) อ่านง่ายในครัว/บาร์ ชื่ออังกฤษตัวเล็กใต้บรรทัด
         commands += b"\x1b\x45\x01\x1d\x21\x01"
-        commands += escpos_text(prefix + str(item.get("name", ""))) + b"\n"
+        commands += escpos_text(prefix + thai) + b"\n"
         commands += b"\x1d\x21\x00\x1b\x45\x00"
+        if english:
+            commands += escpos_text("    " + english) + b"\n"
+        if note:
+            commands += b"\x1b\x45\x01"
+            commands += escpos_text("    " + label("หมายเหตุ", "Note") + ": " + note) + b"\n"
+            commands += b"\x1b\x45\x00"
     commands += escpos_text(divider) + b"\n"
 
-    # Always show payment method on EVERY printed slip (Customer Receipt & Station Tickets)
+    # แสดงวิธีชำระเงินทุกใบ (ใบเสร็จลูกค้าและใบสั่งงาน Station)
     commands += b"\x1b\x45\x01"
-    commands += escpos_text("Payment: " + str(order.get("payment", ""))) + b"\n"
+    commands += escpos_text(label("ชำระเงิน", "Payment") + ": " + str(order.get("payment", ""))) + b"\n"
     commands += b"\x1b\x45\x00"
-    if route == "RECEIPT":
-        # ราคา ++ : แยกค่าอาหาร / Service Charge 10% / VAT 7% (ออร์เดอร์เก่าที่ไม่มีข้อมูลนี้พิมพ์แค่ยอดรวม)
+    if receipt:
+        # ราคา ++ : แยกค่าอาหาร / Service Charge / VAT 7% (ออร์เดอร์เก่าที่ไม่มีข้อมูลนี้พิมพ์แค่ยอดรวม)
         subtotal = money(order.get("subtotal"))
         if subtotal is not None:
             service_charge = money(order.get("serviceCharge")) or Decimal("0.00")
             vat = money(order.get("vat")) or Decimal("0.00")
-            commands += escpos_text(money_line("Subtotal", subtotal, line_width)) + b"\n"
-            commands += escpos_text(money_line("Service Charge 10%", service_charge, line_width)) + b"\n"
-            commands += escpos_text(money_line("VAT 7%", vat, line_width)) + b"\n"
+            sc_label = "ค่าบริการ Service Charge 10%" if service_charge > 0 else "ค่าบริการ Service Charge (ยกเว้น)"
+            commands += escpos_text(money_line("ค่าอาหาร Subtotal", subtotal, line_width)) + b"\n"
+            commands += escpos_text(money_line(sc_label, service_charge, line_width)) + b"\n"
+            commands += escpos_text(money_line("ภาษีมูลค่าเพิ่ม VAT 7%", vat, line_width)) + b"\n"
         commands += b"\x1b\x45\x01\x1d\x21\x01"
-        commands += escpos_text("TOTAL: " + str(order.get("price", "") or "0") + " THB") + b"\n"
+        commands += escpos_text("ยอดรวม TOTAL: " + str(order.get("price", "") or "0") + " THB") + b"\n"
         commands += b"\x1d\x21\x00\x1b\x45\x00"
     else:
-        commands += escpos_text("Station: " + route) + b"\n"
-        commands += escpos_text("Please deliver to room " + str(order.get("room", ""))) + b"\n"
+        station_name = STATION_NAMES_TH.get(route, route)
+        commands += escpos_text("สเตชัน " + station_name + " (" + route + ")  รวม " + str(item_count) + " รายการ") + b"\n"
+        commands += b"\x1b\x45\x01"
+        commands += escpos_text("ส่งห้อง " + str(order.get("room", ""))) + b"\n"
+        commands += b"\x1b\x45\x00"
 
     commands += b"\n\n\n"
     commands += b"\x1d\x56\x42\x00"
@@ -639,7 +707,11 @@ def test_print(route):
         "room": "TEST",
         "name": "MANA Printer Test",
         "time": now.strftime("%H:%M"),
-        "items": [{"name": sample_names[route], "quantity": 1, "status": "Pending", "station": route if route in STATION_ROUTES else "KITCHEN"}],
+        "items": [
+            {"name": sample_names[route], "quantity": 1, "status": "Pending", "station": route if route in STATION_ROUTES else "KITCHEN"},
+            # ตัวอย่างไทยครบสระบน/ล่าง วรรณยุกต์ และ "ำ" — ถ้าเครื่องตั้งตารางภาษาถูก ต้องอ่านได้ตรงตัวทุกตัวอักษร
+            {"name": "ข้าวผัดกะเพรากุ้ง ไข่ดาว น้ำส้มคั้น ผัดไทย-Thai check [เผ็ดน้อย ไม่ใส่ผัก]", "quantity": 1, "status": "Pending", "station": route if route in STATION_ROUTES else "KITCHEN"},
+        ],
         "payment": "Test only",
         "price": "0.00",
     }

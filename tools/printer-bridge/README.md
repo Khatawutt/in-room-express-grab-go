@@ -90,3 +90,10 @@ Run the local bridge tests from the repository root:
 ```powershell
 py -3 -m unittest discover -s tools\printer-bridge -p "test_*.py" -v
 ```
+
+## Thai tickets
+
+- Station tickets (KITCHEN / PIZZA / BAR) print Thai labels like the on-screen slip: Thai dish name large, English name below, `หมายเหตุ` note, `ส่งห้อง`.
+- The guest receipt prints Thai + English labels with Subtotal / Service Charge (or `ยกเว้น` while waived) / VAT 7% / TOTAL.
+- Characters the printer's Thai table lacks are converted instead of printing `?` (é → e, curly quotes → straight, – → -). Thai text is never altered.
+- `/test-print` adds a Thai check line (`ข้าวผัดกะเพรากุ้ง ไข่ดาว น้ำส้มคั้น ผัดไทย`). If it is garbled on paper, the printer's `codePage` in `config.json` is wrong for that printer.

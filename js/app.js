@@ -12,7 +12,8 @@
   const $ = sel => document.querySelector(sel);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clean = s => String(s || '').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{1F3FB}-\u{1F3FF}\uFE0F]/gu, '').trim();
-  const baht = n => '฿' + Number(n).toLocaleString('en-US');
+  // ราคาเต็มบาทแสดงไม่มีทศนิยม ยอดที่มีสตางค์ (หลังคิด VAT) แสดง 2 ตำแหน่งเสมอ
+  const baht = n => '฿' + (Number.isInteger(Number(n)) ? Number(n).toLocaleString('en-US') : Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
   const fixed = n => Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const store = {
     get(area, k, def) { try { const v = window[area].getItem(k); return v == null ? def : JSON.parse(v); } catch (e) { return def; } },
@@ -164,21 +165,27 @@
     const m = byId();
     return Object.entries(S.cart).reduce((s, [id, c]) => s + (m[id] ? Pricing.toSatang(unitPriceOf(m[id], c)) * c.qty : 0), 0);
   };
+  // ช่วงยกเว้นค่าบริการ (ตาม Pricing.SERVICE_CHARGE_WAIVERS) คิด Service Charge 0% แต่ยังคิด VAT 7%
   const bill = () => {
-    const b = Pricing.breakdownSatang(subtotalSatang());
+    const b = Pricing.breakdownSatang(subtotalSatang(), 0, Pricing.serviceChargePercentAt(new Date()));
     return {
       subtotal: Pricing.fromSatang(b.subtotal),
       serviceCharge: Pricing.fromSatang(b.serviceCharge),
+      serviceChargePercent: b.serviceChargePercent,
       vat: Pricing.fromSatang(b.vat),
       total: Pricing.fromSatang(b.total)
     };
   };
   const total = () => bill().total;
+  const priceNoteText = T => {
+    const waiver = Pricing.serviceChargeWaiverAt(new Date());
+    return waiver ? T.priceNoteWaived(waiver.until) : T.priceNote;
+  };
   // แถวแยกค่าอาหาร / Service Charge / VAT / ยอดรวม (ใช้ทั้งหน้าชำระเงินและใบเสร็จ)
   const billRowsHtml = (b, T, totalLabel) => `
     <div class="bill-rows">
       <div class="kv bill-row"><span>${esc(T.subtotalL)}</span><span class="num">${fixed(b.subtotal)}</span></div>
-      <div class="kv bill-row"><span>${esc(T.serviceChargeL)}</span><span class="num">${fixed(b.serviceCharge)}</span></div>
+      <div class="kv bill-row"><span>${esc(b.serviceChargePercent === 0 ? T.serviceChargeWaivedL : T.serviceChargeL)}</span><span class="num">${fixed(b.serviceCharge)}</span></div>
       <div class="kv bill-row"><span>${esc(T.vatL)}</span><span class="num">${fixed(b.vat)}</span></div>
     </div>
     <div class="total-row"><span>${esc(totalLabel || T.total)}</span><span class="price num">${fixed(b.total)} THB</span></div>`;
@@ -264,7 +271,7 @@
     $('#hdr-room').textContent = qrRoom ? T.room + ' ' + qrRoom + ' · ' + T.viaQr : '';
     $('#hdr-room').hidden = !qrRoom;
     const priceNote = $('#hdr-price-note');
-    if (priceNote) priceNote.textContent = T.priceNote;
+    if (priceNote) priceNote.textContent = priceNoteText(T);
     $('#q').placeholder = T.search;
     $('#q').setAttribute('aria-label', T.search);
     renderKitchenBanner();
@@ -503,7 +510,7 @@
     if (bar.hidden) return;
     $('#bar-count').textContent = t().item(n);
     $('#bar-total').textContent = baht(total());
-    $('#bar-total').title = t().priceNote;
+    $('#bar-total').title = priceNoteText(t());
     $('#bar-go').textContent = t().review;
   }
 
@@ -709,7 +716,7 @@
         <section><div class="sec-head"><span class="kicker">${esc(T.orderItems)}</span><span class="sub">${esc(T.item(count()))}</span></div>
           ${lines}
           ${billRowsHtml(b, T)}
-          <p class="sub small price-note">${esc(T.priceNote)}</p></section>
+          <p class="sub small price-note">${esc(priceNoteText(T))}</p></section>
         ${upsellHtml}
         <section><div class="kicker">${esc(T.payment)}</div><div class="pay-opts" role="radiogroup" aria-label="${esc(T.payment)}">${payOpts}</div></section>
         ${payPanel}
@@ -795,7 +802,7 @@
         station: String(i.station || Menu.stationOf(i.item)).toUpperCase(),
         amount: fixed(i.price * i.qty)
       })),
-      bill: r.subtotal == null ? null : { subtotal: r.subtotal, serviceCharge: r.serviceCharge, vat: r.vat, total: r.total },
+      bill: r.subtotal == null ? null : { subtotal: r.subtotal, serviceCharge: r.serviceCharge, serviceChargePercent: r.serviceChargePercent, vat: r.vat, total: r.total },
       total: fixed(r.total), totalLabel: (r.pay === 'store' || r.pay === 'card' || r.pay === 'alipay') ? T.dueLabel : T.totalLabel,
       payText: r.pay === 'card' ? T.payCard : r.pay === 'store' ? T.payStore : r.pay === 'alipay' ? T.payAli : T.payQr,
       foot: r.pay === 'card' ? T.footCard : r.pay === 'store' ? T.footStore : r.pay === 'alipay' ? T.footAli : (r.slipFailed ? T.footQrShowSlip : T.footQr),
@@ -980,7 +987,8 @@
       const item = menu[entry.id], quantity = Number(entry.quantity);
       return item && Number.isInteger(quantity) && quantity > 0 ? sum + Pricing.toSatang(item.price) * quantity : sum;
     }, 0);
-    return Pricing.breakdown(Pricing.fromSatang(subtotal));
+    const at = S.historicalOrder.occurredAt ? new Date(S.historicalOrder.occurredAt) : new Date();
+    return Pricing.breakdown(Pricing.fromSatang(subtotal), 0, Pricing.serviceChargePercentAt(isNaN(at.getTime()) ? new Date() : at));
   }
   const historyTotal = () => historyBill().total;
   function renderHistoricalOrder() {
@@ -1425,7 +1433,7 @@
       phone: phone,
       menu: items.map(i => `${i.name} (x${i.qty})` + (i.note ? ` [${i.note}]` : '')).join(', '),
       items: items.map(i => ({ id: i.id, name: i.name, quantity: i.qty, price: i.price, note: i.note, station: i.station })),
-      price: tot, subtotal: b.subtotal, serviceCharge: b.serviceCharge, vat: b.vat,
+      price: tot, subtotal: b.subtotal, serviceCharge: b.serviceCharge, serviceChargePercent: b.serviceChargePercent, vat: b.vat,
       orderId, payment: C.payBackend[S.pay]
     };
 
@@ -1456,7 +1464,7 @@
     store.set('localStorage', LOCAL_SALES_KEY, localSales);
 
     if (S.slip) URL.revokeObjectURL(S.slip.url);
-    S.rc = { orderId, room, name, phone, items, total: tot, subtotal: b.subtotal, serviceCharge: b.serviceCharge, vat: b.vat, time: new Date(), pay: S.pay, slipFailed: result.slip === 'failed' };
+    S.rc = { orderId, room, name, phone, items, total: tot, subtotal: b.subtotal, serviceCharge: b.serviceCharge, serviceChargePercent: b.serviceChargePercent, vat: b.vat, time: new Date(), pay: S.pay, slipFailed: result.slip === 'failed' };
     saveOrderHistory(S.rc);
     S.cart = {}; S.slip = null; S.slipInfo = null; S.pendingOrderId = null; S.err = '';
     picksKey = '';
@@ -1506,7 +1514,7 @@
     dash();
     if (d.bill) {
       kv(T.subtotalL, fixed(d.bill.subtotal));
-      kv(T.serviceChargeL, fixed(d.bill.serviceCharge));
+      kv(d.bill.serviceChargePercent === 0 ? T.serviceChargeWaivedL : T.serviceChargeL, fixed(d.bill.serviceCharge));
       kv(T.vatL, fixed(d.bill.vat));
     }
     kv(d.totalLabel, d.total + ' THB', true);

@@ -14,7 +14,7 @@
 | `js/menu.js` | โหลดเมนูจาก Published CSV ของ Menu Master ก่อน แล้วสำรองด้วย `data/menu-data.js` |
 | `js/promptpay.js` | สร้าง Thai QR พร้อมยอดเงิน (EMVCo + CRC16) |
 | `js/app.js` | State, การ render, ตะกร้า, ส่งออร์เดอร์, ใบเสร็จ, โหมดแก้รูป |
-| `js/pricing.js` | กฎคิดราคา ++ : Service Charge 10% → VAT 7% ของ (ค่าอาหาร + SC) คิดเป็นสตางค์ ไม่ใช้ float (เซิร์ฟเวอร์ใช้สูตรเดียวกันใน `OrderSystem.gs`) |
+| `js/pricing.js` | กฎคิดราคา ++ : Service Charge 10% → VAT 7% ของ (ค่าอาหาร + SC) คิดเป็นสตางค์ ไม่ใช้ float (เซิร์ฟเวอร์ใช้สูตรเดียวกันใน `OrderSystem.gs`). ช่วงยกเว้น SC ตั้งที่ `SERVICE_CHARGE_WAIVERS` (ตอนนี้ 9 ธ.ค. 2026 – 31 ม.ค. 2027 เวลาไทย) ต้องแก้ทั้ง 2 ไฟล์ให้ตรงกัน |
 | `data/menu-data.js` | เมนู Active สำรองตอนออฟไลน์ (snapshot จาก Published CSV ของ Menu Master) |
 | `images/` | รูปเมนู `M###.jpg` |
 | `apps-script/ImageUpload.gs` | โค้ดฝั่ง Google Apps Script สำหรับอัปโหลดรูปเมนู |
