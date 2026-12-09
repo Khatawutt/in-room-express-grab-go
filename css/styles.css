@@ -290,6 +290,10 @@ body.dev .sub-hdr { top: 34px; }
 .line-right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 .total-row { display: flex; justify-content: space-between; align-items: baseline; font-family: var(--a-head); font-weight: var(--a-tw); font-size: calc(17px * var(--a-hs)); }
 .total-row .price { font-size: calc(21px * var(--a-hs)); font-weight: var(--a-tw); }
+.bill-rows { display: grid; gap: 4px; margin: 8px 0 6px; font-size: 14px; }
+.bill-row .num { font-variant-numeric: tabular-nums; }
+.price-note { margin: 6px 0 0; }
+.slip-receipt .bill-rows { margin: 6px 0; }
 .pay-opts { display: flex; flex-direction: column; gap: 8px; }
 .pay-opt { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--a-off-bd); border-radius: var(--a-r); background: transparent; text-align: left; }
 .pay-opt.on { border-color: var(--a-accent); background: var(--a-sel-bg); }

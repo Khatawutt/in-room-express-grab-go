@@ -49,22 +49,23 @@ class PrinterBridgeTests(unittest.TestCase):
 
     def test_only_receipt_job_includes_logo_raster_and_stations_are_text_only(self):
         for station, header in (
-            ("KITCHEN", b"KITCHEN STATION"),
-            ("PIZZA", b"PIZZA STATION"),
-            ("BAR", b"BAR STATION"),
+            ("KITCHEN", "ครัว (KITCHEN STATION)".encode("cp874")),
+            ("PIZZA", "พิซซ่า (PIZZA STATION)".encode("cp874")),
+            ("BAR", "บาร์ เครื่องดื่ม & เค้ก (BAR STATION)".encode("cp874")),
         ):
             with self.subTest(station=station):
                 job = bridge.escpos_job(self.order, station)
                 self.assertNotIn(b"\x1d\x76\x30\x00", job)
                 self.assertIn(header, job)
                 self.assertIn(b"TEST-1", job)
-                self.assertIn(("Station: " + station).encode("cp874"), job)
+                self.assertIn(("(" + station + ")").encode("cp874"), job)
+                self.assertIn("ส่งห้อง 101".encode("cp874"), job)
 
         receipt_job = bridge.escpos_job(self.order, "RECEIPT")
         self.assertIn(b"\x1d\x76\x30\x00", receipt_job)
-        self.assertIn(b"GUEST RECEIPT", receipt_job)
+        self.assertIn("ใบเสร็จลูกค้า (GUEST RECEIPT)".encode("cp874"), receipt_job)
         self.assertIn(b"TEST-1", receipt_job)
-        self.assertIn(b"TOTAL: 650 THB", receipt_job)
+        self.assertIn("ยอดรวม TOTAL: 650 THB".encode("cp874"), receipt_job)
 
     def test_per_printer_code_page_and_cancel_chinese_mode(self):
         prev_printers = bridge.CONFIG["printers"]
@@ -259,8 +260,45 @@ class PrinterBridgeTests(unittest.TestCase):
     def test_station_tickets_include_payment_and_large_item_text(self):
         for route in ("KITCHEN", "PIZZA", "BAR", "RECEIPT"):
             job = bridge.escpos_job(self.order, route)
-            self.assertIn(b"Payment: Cash", job)
+            self.assertIn("ชำระเงิน".encode("cp874") + (b" Payment" if route == "RECEIPT" else b"") + b": Cash", job)
             self.assertIn(b"\x1b\x45\x01\x1d\x21\x01", job)
+
+    def test_receipt_shows_service_charge_and_vat_breakdown_with_decimal(self):
+        order = dict(self.order, price="304.84", subtotal="259", serviceCharge="25.9", vat="19.94")
+        receipt = bridge.escpos_job(order, "RECEIPT")
+        self.assertIn(b"Subtotal", receipt)
+        self.assertIn(b"Service Charge 10%", receipt)
+        self.assertIn("ภาษีมูลค่าเพิ่ม VAT 7%".encode("cp874"), receipt)
+        self.assertIn(b"25.90", receipt)
+        self.assertIn(b"19.94", receipt)
+        self.assertIn(b"TOTAL: 304.84 THB", receipt)
+        waived = bridge.escpos_job(dict(order, price="277.13", serviceCharge="0", vat="18.13"), "RECEIPT")
+        self.assertIn("Service Charge (ยกเว้น)".encode("cp874"), waived)
+        self.assertIn(b"18.13", waived)
+        self.assertNotIn(b"Service Charge", bridge.escpos_job(order, "KITCHEN"))
+        legacy = bridge.escpos_job(self.order, "RECEIPT")
+        self.assertNotIn(b"Service Charge", legacy)
+        self.assertEqual(str(bridge.money("1,234.565")), "1234.57")
+        self.assertIsNone(bridge.money(""))
+
+    def test_kitchen_ticket_prints_thai_like_original_slip(self):
+        order = dict(self.order, items=[
+            {"name": "ข้าวผัดกระเพรา-Basil Fried Rice [Less spicy]", "quantity": 2, "status": "Pending", "station": "KITCHEN"},
+            {"name": "แซลมอน ครีม บรูเล่-Salmon Crème Brûlée", "quantity": 1, "status": "Pending", "station": "KITCHEN"},
+        ])
+        job = bridge.escpos_job(order, "KITCHEN")
+        decoded = job.decode("cp874", "replace")
+        self.assertIn("2 x ข้าวผัดกระเพรา", decoded)
+        self.assertIn("    Basil Fried Rice", decoded)
+        self.assertIn("หมายเหตุ: Less spicy", decoded)
+        self.assertIn("Salmon Creme Brulee", decoded)
+        self.assertNotIn(b"?", job)
+        self.assertIn("ห้อง: 101", decoded)
+        self.assertIn("รวม 3 รายการ", decoded)
+        # ไทยต้องคงเดิมทุกตัว รวม "ำ" ที่ NFKD จะแยกเป็นสองตัว
+        self.assertEqual(bridge.escpos_text("น้ำ ทำ"), "น้ำ ทำ".encode("cp874"))
+        self.assertEqual(bridge.escpos_text("Café “Latte” – 2×"), b'Cafe "Latte" - 2x')
+        self.assertEqual(bridge.display_width("น้ำ"), 2)
 
     def test_failed_printer_attempts_are_capped_to_prevent_infinite_loop(self):
         with (

@@ -86,7 +86,7 @@ global.ContentService={
   createTextOutput:(s)=>{ const o = typeof s==='string' ? JSON.parse(s) : s; o.getContent=()=>JSON.stringify(o||{}); o.setMimeType=()=>o; return o; },
   MimeType:{JSON:'application/json'}
 };
-global.console={error:(...a)=>process.stderr.write(a.join(' ')+'\n'),log:(...a)=>process.stdout.write(a.join(' ')+'\n')};
+global.console={error:(...a)=>process.stderr.write(a.join(' ')+'\n'),log:(...a)=>process.stdout.write(a.join(' ')+'\n'),warn:()=>{}};
 
 // --- Load OrderSystem.gs source and eval in this context ---
 const gsSource = fs.readFileSync('apps-script/OrderSystem.gs','utf8');
@@ -109,7 +109,7 @@ const sheet1 = new SimulatedSheet('Orders', [], 12345);
 global._testSpreadsheet = new SimulatedSpreadsheet([sheet1]);
 ensureOrderColumns_(sheet1);
 assert(sheet1.getLastRow()===1, '1a: empty sheet gets header row');
-assert(sheet1.getLastColumn()===15, '1a: 15 headers');
+assert(sheet1.getLastColumn()===18, '1a: 18 headers');
 const h1 = sheet1.getDataRange().getValues()[0];
 assert(h1[0]==='Timestamp'&&h1[3]==='ชื่อ'&&h1.includes('Phone')&&h1.includes('จำนวน')&&h1.includes('Cancel Reason')&&h1.includes('Station'),'1a: headers correct');
 
@@ -350,6 +350,17 @@ assert(sr7b.slip==='none' && global._driveFiles.length===1, '7e: orders without 
 let sbadMime=false; try { appendOrder_(ssheet7,{roomNumber:'207',orderId:'BAD',items:[{name:'Tea',quantity:1}],slip:{data:sslipData,mime:'text/html'}}); } catch(e){ sbadMime=/JPEG/.test(e.message); }
 assert(sbadMime, '7f: non-image slips are rejected');
 assert(!ssheet7.getDataRange().getValues().some(r=>r[sm7.orderId]==='BAD'), '7f: rejected order is not written');
+// 7g: Drive unavailable (missing permission) must not block the order
+const realDrive = global.DriveApp;
+global.DriveApp = { getFoldersByName:()=>{ throw new Error('คุณไม่ได้รับอนุญาตให้เรียกใช้ DriveApp.getFoldersByName'); }, createFolder:()=>{ throw new Error('no drive'); } };
+const sr7g = doPostQuiet({ postData:{ contents:JSON.stringify({ roomNumber:'208', name:'B', orderId:'SLIP-NODRIVE', price:189, payment:'Thai QR (PromptPay - slip attached)', items:[{name:'Tea',quantity:1}], slip:{ data:sslipData, mime:'image/jpeg' } }) } });
+assert(sr7g.status==='success' && sr7g.slip==='failed', '7g: order succeeds when Drive permission is missing');
+const sd7g = ssheet7.getDataRange().getValues().find(r=>r[sm7.orderId]==='SLIP-NODRIVE');
+assert(sd7g && String(sd7g[sm7.slip]).indexOf('SLIP NOT SAVED')===0, '7g: sheet flags the slip for staff to check manually');
+let authFailed=false; try { authorizeDrive(); } catch(e){ authFailed=true; }
+assert(authFailed, '7h: authorizeDrive surfaces the Drive error in the editor');
+global.DriveApp = realDrive;
+assert(String(authorizeDrive()).includes('drive.google.com'), '7h: authorizeDrive returns the slip folder once Drive works');
 console.log('TEST 7 done. passed='+passed+' failed='+failed);
 
 // ====== HOTFIX: lock contention must never break guest orders ======
@@ -453,7 +464,78 @@ const badTotalHistory = doPostQuiet({ postData:{ contents:JSON.stringify({
 }) } });
 assert(badTotalHistory.status==='error'&&badTotalHistory.message==='Order total does not match the menu items','9c: mismatched historical totals are rejected');
 assert(historySheet9.getLastRow()===3,'9c: invalid historical total writes no order');
+const plusHistory = doPostQuiet({ postData:{ contents:JSON.stringify({
+  action:'historicalOrder', user:global._devUser, pass:global._devPass,
+  roomNumber:'403', phone:'0812345678', occurredAt:historicalTime.toISOString(),
+  status:'Completed', payment:'Cash', price:pricingBreakdown_(10000, serviceChargePercentAt_(historicalTime)).total/100, orderId:'ORD-HISTORY-PLUS',
+  items:[{name:'Soup',quantity:1,price:100}]
+}) } });
+assert(plusHistory.status==='success'&&plusHistory.bill.mode==='plus','9d: historical ++ total (SC rate of that day + VAT) is accepted');
 console.log('TEST 9 done. passed='+passed+' failed='+failed);
+
+// ====== TEST 10: Service Charge 10% + VAT 7% (ราคา ++) และช่วงยกเว้นค่าบริการ ======
+console.log('--- TEST 10: service charge and VAT ---');
+const b259 = pricingBreakdown_(25900);
+assert(b259.serviceCharge===2590&&b259.vat===1994&&b259.total===30484,'10a: 259 -> SC 25.90, VAT 19.94, total 304.84');
+const b100 = pricingBreakdown_(10000);
+assert(b100.serviceCharge===1000&&b100.vat===770&&b100.total===11770,'10a: 100 -> total 117.70 (x1.177)');
+const w259 = pricingBreakdown_(25900, 0);
+assert(w259.serviceCharge===0&&w259.vat===1813&&w259.total===27713,'10a: waived SC: 259 -> VAT 18.13, total 277.13 (x1.07)');
+const r100 = pricingFromTotal_(11770);
+assert(r100.subtotal===10000&&r100.serviceCharge===1000&&r100.vat===770,'10b: reverse 117.70 -> subtotal 100');
+assert(pricingFromTotal_(10700, 0).subtotal===10000,'10b: reverse during waiver 107.00 -> subtotal 100');
+assert(toSatang_('1,234.565')===123457&&toSatang_(0.1+0.2)===30&&toSatang_('')===null,'10c: money parsing has no float drift');
+// ช่วงยกเว้น: 9 ธ.ค. 2026 00:00 ถึง 31 ม.ค. 2027 23:59 เวลาไทย
+assert(serviceChargePercentAt_(new Date('2026-12-08T16:59:59Z'))===10,'10w: 8 Dec 2026 23:59 BKK still charges SC');
+assert(serviceChargePercentAt_(new Date('2026-12-08T17:00:00Z'))===0,'10w: 9 Dec 2026 00:00 BKK SC waived');
+assert(serviceChargePercentAt_(new Date('2027-01-31T16:59:59Z'))===0,'10w: 31 Jan 2027 23:59 BKK SC waived');
+assert(serviceChargePercentAt_(new Date('2027-01-31T17:00:00Z'))===10,'10w: 1 Feb 2027 00:00 BKK SC back to 10%');
+const items259 = [{name:'Pad Thai',quantity:1,price:259}];
+const inWaiver = new Date('2027-01-15T05:00:00Z'), afterWaiver = new Date('2027-02-15T05:00:00Z');
+let ob = orderBill_({ price:277.13, items:items259 }, inWaiver);
+assert(ob.mode==='plus'&&ob.serviceCharge===0&&ob.vat===1813,'10w: during waiver 277.13 is the correct ++ total');
+ob = orderBill_({ price:304.84, items:items259 }, afterWaiver);
+assert(ob.mode==='plus'&&ob.serviceCharge===2590,'10w: after waiver 304.84 is the correct ++ total');
+ob = orderBill_({ price:304.84, items:items259 }, inWaiver);
+assert(ob.mode==='plus-other-rate'&&ob.serviceCharge===2590,'10w: page left open across midnight still records what the guest paid');
+ob = orderBill_({ price:277.13 }, inWaiver);
+assert(ob.mode==='derived'&&ob.subtotal===25900&&ob.serviceCharge===0,'10w: no item prices -> reverse with the day rate');
+// ออร์เดอร์จริงผ่าน appendOrder_ ใช้อัตราของวันนี้
+const rate10 = serviceChargePercentAt_(new Date());
+const sat = (sub) => pricingBreakdown_(sub, rate10);
+const priceOf = (sub) => sat(sub).total / 100;
+const sheet10 = new SimulatedSheet('Orders', [], 1306309405);
+global._testSpreadsheet = new SimulatedSpreadsheet([sheet10]);
+ensureOrderColumns_(sheet10);
+const plusOrder = appendOrder_(sheet10, { roomNumber:'501', orderId:'ORD-PLUS', payment:'Cash', price:priceOf(25900), items:items259 });
+assert(plusOrder.status==='success'&&plusOrder.bill.mode==='plus'&&plusOrder.bill.total===priceOf(25900),'10d: ++ order accepted and priced');
+assert(plusOrder.bill.serviceChargePercent===rate10,'10d: response reports the SC rate used');
+const map10 = headerMap_(sheet10); let rows10 = sheet10.getDataRange().getValues();
+assert(rows10[1][map10.price]===priceOf(25900),'10d: Price column keeps the amount the guest pays');
+assert(rows10[1][map10.subtotal]===259&&rows10[1][map10.serviceCharge]===sat(25900).serviceCharge/100&&rows10[1][map10.vat]===sat(25900).vat/100,'10d: Subtotal / Service Charge / VAT columns written');
+const multi = appendOrder_(sheet10, { roomNumber:'502', orderId:'ORD-PLUS-2', payment:'Cash', price:priceOf(115700),
+  items:[{name:'Pizza',quantity:1,price:690},{name:'Salad',quantity:1,price:350},{name:'Tea',quantity:1,price:117}] });
+rows10 = sheet10.getDataRange().getValues();
+assert(multi.bill.mode==='plus'&&rows10[2][map10.subtotal]===1157&&rows10[3][map10.subtotal]==='','10e: breakdown on first item row only');
+const legacy = appendOrder_(sheet10, { roomNumber:'503', orderId:'ORD-LEGACY', payment:'Cash', price:259, items:items259 });
+assert(legacy.status==='success'&&legacy.bill.mode==='legacy'&&legacy.bill.serviceCharge===0&&legacy.bill.vat===0,'10f: cached old page (menu price only) still orders, no SC/VAT recorded');
+const orders10 = getOrders_(sheet10).orders;
+const o10 = orders10.find(o=>o.orderId==='ORD-PLUS');
+assert(o10&&String(o10.subtotal)==='259'&&String(o10.vat)===String(sat(25900).vat/100),'10g: getOrders returns the breakdown for KDS/printer');
+rows10 = sheet10.getDataRange().getValues();
+for (let r=1;r<rows10.length;r++) sheet10.getRange(r+1,map10.status+1).setValue('Completed');
+const summary10 = dailySalesSummary_(sheet10, todayDateKey_());
+const expSales = sat(25900).total + sat(115700).total + 25900;
+const expSc = sat(25900).serviceCharge + sat(115700).serviceCharge, expVat = sat(25900).vat + sat(115700).vat;
+assert(Math.round(summary10.totalSales*100)===expSales,'10h: daily sales total');
+assert(summary10.subtotalTotal===1675&&Math.round(summary10.serviceChargeTotal*100)===expSc&&Math.round(summary10.vatTotal*100)===expVat,'10h: daily close splits subtotal / SC / VAT');
+assert(Math.round((summary10.subtotalTotal+summary10.serviceChargeTotal+summary10.vatTotal)*100)===expSales,'10h: parts add up to sales total');
+closeDailySales_(sheet10, { date:todayDateKey_() });
+const closeSheet10 = global._testSpreadsheet.getSheetByName('Daily Sales Closing');
+const closeRow10 = closeSheet10.getDataRange().getValues();
+assert(closeRow10[0][10]==='VAT Total'&&Math.round(closeRow10[1][10]*100)===expVat,'10i: closing sheet stores SC and VAT totals');
+assert(Math.round(dailySalesSummary_(sheet10, todayDateKey_()).vatTotal*100)===expVat,'10i: closed snapshot returns VAT total');
+console.log('TEST 10 done. passed='+passed+' failed='+failed);
 
 console.log('TOTAL: passed='+passed+' failed='+failed);
 if (failed) process.exitCode = 1;

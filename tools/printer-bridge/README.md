@@ -6,14 +6,15 @@ Runs the XPrinter NP80 on TCP port 9100 without requiring a browser to open raw 
 
 Verified store printers on `192.168.5.0/24` (workstation verified on `192.168.5.243/24`):
 
-- **BAR / RECEIPT** (Wongnai POS WP80): `192.168.5.232:9100` (`codePage: 26`, `TIS18(Thai)`)
+- **BAR / RECEIPT** (Wongnai POS WP80): `192.168.5.232:9100` (`codePage: 26`, `TIS18(Thai)`). Self-test shows gateway `192.168.1.1`; set it to `192.168.5.1` in the printer web/tool so it matches the subnet (printing on the same LAN works either way).
 - **PIZZA** (80mm thermal, FW `7.039PR1C`): `192.168.5.234:9100` (`codePage: 255`, `Thai`, with `cancelChineseMode: true` to exit GB18030 two-byte mode)
-- **KITCHEN**: configure its IP/port and `codePage` in `config.json` (defaults to `192.168.5.232:9100` if sharing or until set)
+- **KITCHEN** (80mm thermal, FW `7.039PR1C`, same model as PIZZA): `192.168.5.233:9100` (`codePage: 255`, `Thai`, `cancelChineseMode: true`)
 
 Confirm:
 
 ```powershell
 Test-NetConnection -ComputerName 192.168.5.232 -Port 9100
+Test-NetConnection -ComputerName 192.168.5.233 -Port 9100
 Test-NetConnection -ComputerName 192.168.5.234 -Port 9100
 ```
 
@@ -89,3 +90,10 @@ Run the local bridge tests from the repository root:
 ```powershell
 py -3 -m unittest discover -s tools\printer-bridge -p "test_*.py" -v
 ```
+
+## Thai tickets
+
+- Station tickets (KITCHEN / PIZZA / BAR) print Thai labels like the on-screen slip: Thai dish name large, English name below, `หมายเหตุ` note, `ส่งห้อง`.
+- The guest receipt prints Thai + English labels with Subtotal / Service Charge (or `ยกเว้น` while waived) / VAT 7% / TOTAL.
+- Characters the printer's Thai table lacks are converted instead of printing `?` (é → e, curly quotes → straight, – → -). Thai text is never altered.
+- `/test-print` adds a Thai check line (`ข้าวผัดกะเพรากุ้ง ไข่ดาว น้ำส้มคั้น ผัดไทย`). If it is garbled on paper, the printer's `codePage` in `config.json` is wrong for that printer.

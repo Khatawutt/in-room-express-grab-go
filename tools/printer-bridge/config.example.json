@@ -21,9 +21,10 @@
   "stationOverrides": {},
   "printers": {
     "KITCHEN": {
-      "ip": "192.168.5.232",
+      "ip": "192.168.5.233",
       "port": 9100,
-      "codePage": 26,
+      "codePage": 255,
+      "cancelChineseMode": true,
       "timeoutSeconds": 5
     },
     "PIZZA": {

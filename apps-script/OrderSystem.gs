@@ -4,7 +4,8 @@
 const SHEET_GID = 1306309405;
 const HEADERS = [
   'Timestamp', 'เวลา', 'Room', 'ชื่อ', 'Phone', 'Menu Details', 'จำนวน',
-  'Price', 'Status', 'Payment', 'Order ID', 'Cancel Reason', 'Slip', 'Printed', 'Station'
+  'Price', 'Status', 'Payment', 'Order ID', 'Cancel Reason', 'Slip', 'Printed', 'Station',
+  'Subtotal', 'Service Charge', 'VAT'
 ];
 const VALID_STATIONS = ['KITCHEN', 'PIZZA', 'BAR'];
 const VALID_PRINT_ROUTES = ['KITCHEN', 'PIZZA', 'BAR', 'RECEIPT'];
@@ -18,11 +19,106 @@ const DAILY_SALES_TIMEZONE = 'Asia/Bangkok';
 const DAILY_CLOSING_SHEET_NAME = 'Daily Sales Closing';
 const DAILY_CLOSING_HEADERS = [
   'Date', 'Closed At', 'Completed Orders', 'Sales Total',
-  'Payment Totals JSON', 'Pending Orders', 'Cancelled Orders', 'Orders Missing Price'
+  'Payment Totals JSON', 'Pending Orders', 'Cancelled Orders', 'Orders Missing Price',
+  'Subtotal Total', 'Service Charge Total', 'VAT Total'
 ];
 const KDS_ITEM_CANCEL_REASON = 'ลูกค้าไม่เอาแล้ว';
 const KDS_ACTION_TOKEN_PROPERTY = 'KDS_ACTION_TOKEN';
 const ORDER_LOCK_WAIT_MS = 20000;
+
+// ===== กฎการคำนวณราคา (ประเทศไทย) — ราคาเมนูเป็นราคา ++ =====
+// subtotal → service_charge = subtotal × 10% → vat = (subtotal + service_charge) × 7% → total
+// คิดเป็นสตางค์ (จำนวนเต็ม) ห้ามใช้ float กับเงิน ปัดครึ่งขึ้น 2 ตำแหน่งที่ Service Charge และ VAT
+// ต้องให้ผลตรงกับ js/pricing.js ทุกตัวเลข (มีเทสเทียบใน test_pricing.js)
+const SERVICE_CHARGE_PERCENT = 10;
+const VAT_PERCENT = 7;
+// ช่วงยกเว้น Service Charge (วันตามเวลาไทย รวมวันแรกและวันสุดท้าย) — ต้องตรงกับ js/pricing.js
+const SERVICE_CHARGE_WAIVERS = [
+  { from: '2026-12-09', until: '2027-01-31' }
+];
+
+function serviceChargePercentAt_(date) {
+  const key = Utilities.formatDate(date || new Date(), DAILY_SALES_TIMEZONE, 'yyyy-MM-dd');
+  const waived = SERVICE_CHARGE_WAIVERS.some(w => key >= w.from && key <= w.until);
+  return waived ? 0 : SERVICE_CHARGE_PERCENT;
+}
+
+function toSatang_(value) {
+  if (value == null || value === '') return null;
+  const text = String(value).replace(/,/g, '').replace(/[^\d.-]/g, '');
+  const match = /^(-?)(\d*)(?:\.(\d*))?$/.exec(text);
+  if (!match || (!match[2] && !match[3])) return null;
+  const fraction = (match[3] || '').concat('000').slice(0, 3);
+  let satang = Number(match[2] || '0') * 100 + Number(fraction.slice(0, 2));
+  if (Number(fraction[2]) >= 5) satang += 1;
+  return match[1] ? -satang : satang;
+}
+
+function divRoundHalfUp_(numerator, denominator) {
+  return Math.floor((numerator * 2 + denominator) / (denominator * 2));
+}
+
+function pricingBreakdown_(subtotalSatang, serviceChargePercent) {
+  const scPercent = serviceChargePercent == null ? SERVICE_CHARGE_PERCENT : serviceChargePercent;
+  const subtotal = Math.max(0, Math.round(subtotalSatang || 0));
+  const serviceCharge = divRoundHalfUp_(subtotal * scPercent, 100);
+  const vat = divRoundHalfUp_((subtotal + serviceCharge) * VAT_PERCENT, 100);
+  return {
+    subtotal: subtotal, serviceCharge: serviceCharge, serviceChargePercent: scPercent,
+    vat: vat, total: subtotal + serviceCharge + vat
+  };
+}
+
+// ถอดกลับจากยอดรวม: subtotal = total ÷ 1.177 (ช่วงยกเว้นค่าบริการ ÷ 1.07) แล้ว VAT = ส่วนที่เหลือ
+// ให้ 3 ช่องรวมกันเท่ายอดที่ลูกค้าจ่ายพอดี
+function pricingFromTotal_(totalSatang, serviceChargePercent) {
+  const scPercent = serviceChargePercent == null ? SERVICE_CHARGE_PERCENT : serviceChargePercent;
+  const subtotal = divRoundHalfUp_(totalSatang * 10000, (100 + scPercent) * (100 + VAT_PERCENT));
+  const serviceCharge = divRoundHalfUp_(subtotal * scPercent, 100);
+  return {
+    subtotal: subtotal, serviceCharge: serviceCharge, serviceChargePercent: scPercent,
+    vat: totalSatang - subtotal - serviceCharge, total: totalSatang
+  };
+}
+
+function itemsSubtotalSatang_(items) {
+  if (!Array.isArray(items) || !items.length) return null;
+  let subtotal = 0;
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i] || {};
+    const unit = toSatang_(item.price);
+    const quantity = Number(item.quantity == null ? item.qty : item.quantity);
+    if (unit == null || unit < 0 || !Number.isInteger(quantity) || quantity < 1) return null;
+    subtotal += unit * quantity;
+  }
+  return subtotal;
+}
+
+// แยกยอดที่ลูกค้าจ่ายเป็น ค่าอาหาร / Service Charge / VAT (สตางค์) — เซิร์ฟเวอร์คำนวณเองเสมอ ไม่เชื่อตัวเลขจากหน้าเว็บ
+// mode: 'plus' = ราคา ++ ตามอัตรา SC ของวันนั้น, 'plus-other-rate' = ตรงกับอีกอัตรา (เช่นหน้าเว็บค้างข้ามเที่ยงคืนวันเริ่ม/หมดช่วงยกเว้น),
+// 'legacy' = หน้าเว็บเวอร์ชันเก่าคิดแค่ราคาเมนู (ไม่มี SC/VAT), 'derived' = ถอดจากยอดรวม
+function orderBill_(data, atDate) {
+  const paid = toSatang_(data && data.price);
+  const subtotal = itemsSubtotalSatang_(data && data.items);
+  const scheduled = serviceChargePercentAt_(atDate || new Date());
+  if (subtotal != null) {
+    const bill = pricingBreakdown_(subtotal, scheduled);
+    if (paid == null || Math.abs(paid - bill.total) <= 1) { bill.mode = 'plus'; return bill; }
+    const other = pricingBreakdown_(subtotal, scheduled === 0 ? SERVICE_CHARGE_PERCENT : 0);
+    if (Math.abs(paid - other.total) <= 1) { other.mode = 'plus-other-rate'; return other; }
+    if (Math.abs(paid - subtotal) <= 1) {
+      return { subtotal: paid, serviceCharge: 0, serviceChargePercent: 0, vat: 0, total: paid, mode: 'legacy' };
+    }
+  }
+  if (paid == null || paid < 0) return null;
+  const derived = pricingFromTotal_(paid, scheduled);
+  derived.mode = 'derived';
+  return derived;
+}
+
+function satangToBaht_(satang) {
+  return satang / 100;
+}
 
 function getSheet() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -37,8 +133,12 @@ function getDailySalesClosingSheet_(create) {
   if (!sheet && create) {
     sheet = ss.insertSheet(DAILY_CLOSING_SHEET_NAME);
   }
-  if (create && sheet && sheet.getLastRow() === 0) {
-    sheet.getRange(1, 1, 1, DAILY_CLOSING_HEADERS.length).setValues([DAILY_CLOSING_HEADERS]);
+  if (create && sheet) {
+    const width = Math.max(sheet.getLastColumn(), 1);
+    const current = sheet.getLastRow() === 0 ? [] : sheet.getRange(1, 1, 1, width).getDisplayValues()[0];
+    if (DAILY_CLOSING_HEADERS.some((label, i) => current[i] !== label)) {
+      sheet.getRange(1, 1, 1, DAILY_CLOSING_HEADERS.length).setValues([DAILY_CLOSING_HEADERS]);
+    }
   }
   return sheet;
 }
@@ -72,7 +172,10 @@ function dailyClosingRecord_(date) {
         paymentTotals: JSON.parse(String(rows[i][4] || '{}')),
         pendingOrderCount: Number(rows[i][5]) || 0,
         cancelledOrderCount: Number(rows[i][6]) || 0,
-        ordersWithoutAmount: Number(rows[i][7]) || 0
+        ordersWithoutAmount: Number(rows[i][7]) || 0,
+        subtotalTotal: rows[i][8] === '' || rows[i][8] == null ? null : Number(rows[i][8]) || 0,
+        serviceChargeTotal: Number(rows[i][9]) || 0,
+        vatTotal: Number(rows[i][10]) || 0
       };
     }
   }
@@ -101,12 +204,15 @@ function dailySalesSummary_(sheet, date) {
     const key = orderId || 'legacy-row-' + (i + 1);
     let order = grouped[key];
     if (!order) {
-      order = grouped[key] = { statuses: [], price: null, payment: '' };
+      order = grouped[key] = { statuses: [], price: null, payment: '', subtotal: null, serviceCharge: null, vat: null };
     }
     order.statuses.push(String(row[map.status] || '').trim().toLowerCase());
     if (order.price == null && map.price != null && row[map.price] !== '') {
-      order.price = moneyNumber_(row[map.price]);
+      order.price = toSatang_(row[map.price]);
     }
+    ['subtotal', 'serviceCharge', 'vat'].forEach(field => {
+      if (order[field] == null && map[field] != null && row[map[field]] !== '') order[field] = toSatang_(row[map[field]]);
+    });
     if (!order.payment && map.payment != null) order.payment = String(row[map.payment] || '').trim();
   }
 
@@ -117,6 +223,9 @@ function dailySalesSummary_(sheet, date) {
     cancelledOrderCount: 0,
     ordersWithoutAmount: 0,
     totalSales: 0,
+    subtotalTotal: 0,
+    serviceChargeTotal: 0,
+    vatTotal: 0,
     paymentTotals: {},
     closed: false,
     closedAt: ''
@@ -138,11 +247,21 @@ function dailySalesSummary_(sheet, date) {
       summary.ordersWithoutAmount++;
       return;
     }
+    // ยอดขายรวมเป็นสตางค์ — ออร์เดอร์เก่าที่ไม่มีคอลัมน์ SC/VAT นับเป็นค่าอาหารทั้งหมด
     summary.totalSales += order.price;
+    const hasBill = order.subtotal != null;
+    summary.subtotalTotal += hasBill ? order.subtotal : order.price;
+    summary.serviceChargeTotal += hasBill ? (order.serviceCharge || 0) : 0;
+    summary.vatTotal += hasBill ? (order.vat || 0) : 0;
     const payment = order.payment || 'ไม่ระบุ';
     summary.paymentTotals[payment] = (summary.paymentTotals[payment] || 0) + order.price;
   });
-  summary.totalSales = Math.round(summary.totalSales * 100) / 100;
+  ['totalSales', 'subtotalTotal', 'serviceChargeTotal', 'vatTotal'].forEach(field => {
+    summary[field] = satangToBaht_(summary[field]);
+  });
+  Object.keys(summary.paymentTotals).forEach(payment => {
+    summary.paymentTotals[payment] = satangToBaht_(summary.paymentTotals[payment]);
+  });
 
   const record = dailyClosingRecord_(date);
   if (record) {
@@ -152,6 +271,11 @@ function dailySalesSummary_(sheet, date) {
     summary.pendingOrderCount = record.pendingOrderCount;
     summary.cancelledOrderCount = record.cancelledOrderCount;
     summary.ordersWithoutAmount = record.ordersWithoutAmount;
+    if (record.subtotalTotal != null) {
+      summary.subtotalTotal = record.subtotalTotal;
+      summary.serviceChargeTotal = record.serviceChargeTotal;
+      summary.vatTotal = record.vatTotal;
+    }
     summary.closed = true;
     summary.closedAt = record.closedAt;
   }
@@ -182,7 +306,8 @@ function closeDailySales_(sheet, data) {
   closingSheet.appendRow([
     date, new Date(), summary.completedOrderCount, summary.totalSales,
     JSON.stringify(summary.paymentTotals), summary.pendingOrderCount,
-    summary.cancelledOrderCount, summary.ordersWithoutAmount
+    summary.cancelledOrderCount, summary.ordersWithoutAmount,
+    summary.subtotalTotal, summary.serviceChargeTotal, summary.vatTotal
   ]);
   summary.closed = true;
   summary.closedAt = new Date().toISOString();
@@ -204,7 +329,10 @@ function headerKey_(value) {
     orderid: 'orderId', cancelreason: 'cancelReason',
     slip: 'slip', slipurl: 'slip', 'สลิป': 'slip',
     printed: 'printed', printstatus: 'printed',
-    station: 'station', 'สเตชัน': 'station', 'สถานี': 'station'
+    station: 'station', 'สเตชัน': 'station', 'สถานี': 'station',
+    subtotal: 'subtotal', 'ค่าอาหาร': 'subtotal',
+    servicecharge: 'serviceCharge', 'ค่าบริการ': 'serviceCharge', 'เซอร์วิสชาร์จ': 'serviceCharge',
+    vat: 'vat', 'ภาษีมูลค่าเพิ่ม': 'vat'
   };
   return aliases[compact] || compact;
 }
@@ -326,7 +454,19 @@ function slipFolder_() {
   return folders.hasNext() ? folders.next() : DriveApp.createFolder(SLIP_FOLDER_NAME);
 }
 
+// ข้อความในคอลัมน์ Slip เมื่อบันทึกรูปลง Drive ไม่สำเร็จ — ออร์เดอร์ยังเข้าระบบ พนักงานตรวจสลิปจากมือถือลูกค้าแทน
+const SLIP_SAVE_FAILED = 'SLIP NOT SAVED - ตรวจสลิปจากลูกค้า';
+
+// Run once from the Apps Script editor (select authorizeDrive ▶ Run) to grant Drive access
+// for saving payment slips, then Deploy → Manage deployments → Edit → New version.
+function authorizeDrive() {
+  const folder = slipFolder_();
+  console.log('Drive access OK. Slip folder: ' + folder.getUrl());
+  return folder.getUrl();
+}
+
 // บันทึกรูปสลิป (base64) ลง Drive แล้วคืนลิงก์ — ถ้าไม่มีสลิปคืนค่าว่าง
+// รูปผิดประเภท/ใหญ่เกิน ยังปฏิเสธออร์เดอร์ แต่ถ้า Drive ใช้ไม่ได้ (สิทธิ์/โควตา/ล่ม) ออร์เดอร์ต้องเข้าระบบเสมอ
 function saveSlip_(slip, orderId) {
   if (!slip || !slip.data) return '';
   const mime = String(slip.mime || 'image/jpeg').toLowerCase();
@@ -337,7 +477,12 @@ function saveSlip_(slip, orderId) {
   const ext = mime === 'image/png' ? '.png' : (mime === 'image/webp' ? '.webp' : '.jpg');
   const safeId = String(orderId || 'slip-' + Date.now()).replace(/[^\w.-]/g, '_');
   const blob = Utilities.newBlob(bytes, mime, safeId + ext);
-  return slipFolder_().createFile(blob).getUrl();
+  try {
+    return slipFolder_().createFile(blob).getUrl();
+  } catch (error) {
+    console.error('Slip upload failed for ' + safeId + ': ' + error.message);
+    return SLIP_SAVE_FAILED;
+  }
 }
 
 function appendOrder_(sheet, data, options) {
@@ -358,7 +503,10 @@ function appendOrder_(sheet, data, options) {
   const name = String(data.name || '').trim();
   const phone = String(data.phone || '').trim();
   if (!room) throw new Error('Room is required');
+  const bill = orderBill_(data, now);
+  if (bill && bill.mode !== 'plus') console.warn('Order ' + orderId + ' pricing mode: ' + bill.mode + ' (price ' + data.price + ')');
   const slipUrl = saveSlip_(data.slip, orderId);
+  const slipState = !slipUrl ? 'none' : (slipUrl === SLIP_SAVE_FAILED ? 'failed' : 'saved');
 
   const width = sheet.getLastColumn();
   const rows = items.map((item, index) => {
@@ -377,6 +525,9 @@ function appendOrder_(sheet, data, options) {
     row[map.cancelReason] = '';
     if (map.slip != null) row[map.slip] = index === 0 ? slipUrl : '';
     if (map.station != null) row[map.station] = item.station || '';
+    if (map.subtotal != null) row[map.subtotal] = index === 0 && bill ? satangToBaht_(bill.subtotal) : '';
+    if (map.serviceCharge != null) row[map.serviceCharge] = index === 0 && bill ? satangToBaht_(bill.serviceCharge) : '';
+    if (map.vat != null) row[map.vat] = index === 0 && bill ? satangToBaht_(bill.vat) : '';
     return row;
   });
   const firstRow = sheet.getLastRow() + 1;
@@ -384,7 +535,14 @@ function appendOrder_(sheet, data, options) {
   const extraRows = firstRow + rows.length - 1 - maxRows;
   if (extraRows > 0) sheet.insertRowsAfter(maxRows, extraRows);
   sheet.getRange(firstRow, 1, rows.length, width).setValues(rows);
-  return json({ status: 'success', orderId: orderId, slip: slipUrl ? 'saved' : 'none' });
+  return json({
+    status: 'success', orderId: orderId, slip: slipState,
+    bill: bill ? {
+      subtotal: satangToBaht_(bill.subtotal), serviceCharge: satangToBaht_(bill.serviceCharge),
+      vat: satangToBaht_(bill.vat), total: satangToBaht_(bill.total),
+      serviceChargePercent: bill.serviceChargePercent, mode: bill.mode
+    } : null
+  });
 }
 
 function requireDeveloperCredentials_(data) {
@@ -419,13 +577,13 @@ function appendHistoricalOrder_(sheet, data) {
   }
   const amount = moneyNumber_(data.price);
   if (amount == null || amount < 0) throw new Error('A valid order total is required');
-  const itemTotal = data.items.reduce((sum, item) => {
-    const quantity = Number(item && (item.quantity == null ? item.qty : item.quantity));
+  data.items.forEach(item => {
     const price = moneyNumber_(item && item.price);
     if (price == null || price < 0) throw new Error('Each historical menu item needs a valid price');
-    return sum + price * quantity;
-  }, 0);
-  if (Math.abs(itemTotal - amount) > 0.01) throw new Error('Order total does not match the menu items');
+  });
+  // ยอมรับทั้งยอด ++ (รวม SC 10% + VAT 7%) และยอดราคาเมนูล้วน (ออร์เดอร์ก่อนเริ่มเก็บ SC/VAT)
+  const bill = orderBill_(data, occurredAt);
+  if (!bill || bill.mode === 'derived') throw new Error('Order total does not match the menu items');
 
   const timezone = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone();
   const orderDate = dateKey_(occurredAt, timezone);
@@ -469,6 +627,9 @@ function getOrders_(sheet) {
         cancelReason: map.cancelReason == null ? '' : shown[map.cancelReason],
         slip: map.slip == null ? '' : String(row[map.slip] || ''),
         printed: map.printed == null ? '' : String(row[map.printed] || ''),
+        subtotal: map.subtotal == null ? '' : shown[map.subtotal],
+        serviceCharge: map.serviceCharge == null ? '' : shown[map.serviceCharge],
+        vat: map.vat == null ? '' : shown[map.vat],
         rowIndex: i + 1,
         rowIndexes: [],
         items: []
@@ -492,6 +653,9 @@ function getOrders_(sheet) {
     if (!order.price && shown[map.price]) order.price = shown[map.price];
     if (!order.payment && map.payment != null) order.payment = shown[map.payment] || '';
     if (!order.slip && map.slip != null) order.slip = String(row[map.slip] || '');
+    if (!order.subtotal && map.subtotal != null) order.subtotal = shown[map.subtotal] || '';
+    if (!order.serviceCharge && map.serviceCharge != null) order.serviceCharge = shown[map.serviceCharge] || '';
+    if (!order.vat && map.vat != null) order.vat = shown[map.vat] || '';
   }
 
   const orders = Object.keys(grouped).map(key => {
