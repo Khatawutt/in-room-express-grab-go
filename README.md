@@ -14,11 +14,13 @@
 | `js/menu.js` | โหลดเมนูจาก Published CSV ของ Menu Master ก่อน แล้วสำรองด้วย `data/menu-data.js` |
 | `js/promptpay.js` | สร้าง Thai QR พร้อมยอดเงิน (EMVCo + CRC16) |
 | `js/app.js` | State, การ render, ตะกร้า, ส่งออร์เดอร์, ใบเสร็จ, โหมดแก้รูป |
+| `js/pricing.js` | กฎคิดราคา ++ : Service Charge 10% → VAT 7% ของ (ค่าอาหาร + SC) คิดเป็นสตางค์ ไม่ใช้ float (เซิร์ฟเวอร์ใช้สูตรเดียวกันใน `OrderSystem.gs`) |
 | `data/menu-data.js` | เมนู Active สำรองตอนออฟไลน์ (snapshot จาก Published CSV ของ Menu Master) |
 | `images/` | รูปเมนู `M###.jpg` |
 | `apps-script/ImageUpload.gs` | โค้ดฝั่ง Google Apps Script สำหรับอัปโหลดรูปเมนู |
 | `apps-script/OrderSystem.gs` | ตัวรับออร์เดอร์และ API สำหรับ KDS; ย้ายหัวคอลัมน์ชีตและเก็บรายการ/จำนวน/ช่องทางชำระเงิน |
 | `test_ordersystem.js` | ทดสอบจำลอง OrderSystem API ใน Node.js (column migration, สั่งออร์เดอร์, ดึงออร์เดอร์ KDS, ยกเลิก pending เกิน 1 ชั่วโมง) |
+| `test_pricing.js` | ทดสอบสูตร SC/VAT และเทียบหน้าลูกค้ากับเซิร์ฟเวอร์ทุกยอด 0–20,000 บาท (`node test_pricing.js`) |
 | `tools/foodstory-scrape/` | เครื่องมือดึงเมนู FoodStory และ tests |
 | `tools/Flipbook/` | ข้อมูลเมนูสำหรับโปรเจกต์ Flipbook |
 | `tools/printer-bridge/` | Python bridge สำหรับพิมพ์ ESC/POS ไปยังเครื่องพิมพ์เครือข่าย TCP/9100 |

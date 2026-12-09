@@ -1,5 +1,5 @@
 // MANA In-Room Dining — lightweight PWA Service Worker (100% free offline shell)
-const CACHE_NAME = 'mana-dining-v2';
+const CACHE_NAME = 'mana-dining-v3';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -9,6 +9,7 @@ const CORE_ASSETS = [
   './js/promptpay.js',
   './js/slip-verify.js',
   './js/menu.js',
+  './js/pricing.js',
   './js/app.js',
   './data/menu-data.js',
   './data/ratchayothin-photo-fallbacks.js',

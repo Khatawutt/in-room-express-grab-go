@@ -262,6 +262,20 @@ class PrinterBridgeTests(unittest.TestCase):
             self.assertIn(b"Payment: Cash", job)
             self.assertIn(b"\x1b\x45\x01\x1d\x21\x01", job)
 
+    def test_receipt_shows_service_charge_and_vat_breakdown_with_decimal(self):
+        order = dict(self.order, price="304.84", subtotal="259", serviceCharge="25.9", vat="19.94")
+        receipt = bridge.escpos_job(order, "RECEIPT")
+        self.assertIn(b"Subtotal", receipt)
+        self.assertIn(b"Service Charge 10%", receipt)
+        self.assertIn(b"25.90", receipt)
+        self.assertIn(b"19.94", receipt)
+        self.assertIn(b"TOTAL: 304.84 THB", receipt)
+        self.assertNotIn(b"Service Charge", bridge.escpos_job(order, "KITCHEN"))
+        legacy = bridge.escpos_job(self.order, "RECEIPT")
+        self.assertNotIn(b"Service Charge", legacy)
+        self.assertEqual(str(bridge.money("1,234.565")), "1234.57")
+        self.assertIsNone(bridge.money(""))
+
     def test_failed_printer_attempts_are_capped_to_prevent_infinite_loop(self):
         with (
             patch.dict(os.environ, {"MANA_KDS_ACTION_TOKEN": "test-token"}),

@@ -8,6 +8,7 @@ import time
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -309,6 +310,22 @@ def escpos_text(value):
     return text.encode(encoding, "replace")
 
 
+def money(value):
+    # เงินใช้ Decimal เสมอ (ห้าม float) — ค่าว่าง/อ่านไม่ได้คืน None
+    text = re.sub(r"[^\d.-]", "", str(value if value is not None else ""))
+    if not text:
+        return None
+    try:
+        return Decimal(text).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    except InvalidOperation:
+        return None
+
+
+def money_line(label, amount, width):
+    value = "{:,.2f}".format(amount)
+    return label + " " * max(1, width - len(label) - len(value)) + value
+
+
 def escpos_logo():
     logo_path = Path(CONFIG.get("logoPath", "assets/mana_logo.jpg"))
     if not logo_path.is_absolute():
@@ -411,6 +428,14 @@ def escpos_job(order, route, items=None):
     commands += escpos_text("Payment: " + str(order.get("payment", ""))) + b"\n"
     commands += b"\x1b\x45\x00"
     if route == "RECEIPT":
+        # ราคา ++ : แยกค่าอาหาร / Service Charge 10% / VAT 7% (ออร์เดอร์เก่าที่ไม่มีข้อมูลนี้พิมพ์แค่ยอดรวม)
+        subtotal = money(order.get("subtotal"))
+        if subtotal is not None:
+            service_charge = money(order.get("serviceCharge")) or Decimal("0.00")
+            vat = money(order.get("vat")) or Decimal("0.00")
+            commands += escpos_text(money_line("Subtotal", subtotal, line_width)) + b"\n"
+            commands += escpos_text(money_line("Service Charge 10%", service_charge, line_width)) + b"\n"
+            commands += escpos_text(money_line("VAT 7%", vat, line_width)) + b"\n"
         commands += b"\x1b\x45\x01\x1d\x21\x01"
         commands += escpos_text("TOTAL: " + str(order.get("price", "") or "0") + " THB") + b"\n"
         commands += b"\x1d\x21\x00\x1b\x45\x00"
