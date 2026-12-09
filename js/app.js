@@ -285,7 +285,8 @@
     document.documentElement.lang = S.lang === 'zh' ? 'zh-Hans' : S.lang;
     document.title = 'MANA · ' + T.title;
     $('#hdr-title').textContent = T.title;
-    $('#hdr-room').textContent = qrRoom ? qrRoom + ' · ' + T.viaQr : '';
+    // หัวเมนูแสดงเพียงว่าเข้ามาจาก QR ในห้องพัก (หมายเลขห้องยังกรอกให้อัตโนมัติในหน้ายืนยันออร์เดอร์)
+    $('#hdr-room').textContent = qrRoom ? T.viaQr : '';
     $('#hdr-room').hidden = !qrRoom;
     const promoBox = $('#hdr-promo'), waiver = Pricing.serviceChargeWaiverAt(new Date());
     const priceNote = $('#hdr-price-note');
