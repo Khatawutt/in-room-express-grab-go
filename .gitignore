@@ -5,6 +5,7 @@ __pycache__/
 .venv/
 tools/foodstory-scrape/data/foodstory_menu_export_*.*
 tools/printer-bridge/config.json
+*.kitchen-tmp
 tools/printer-bridge/kds-token.dpapi
 tools/printer-bridge/printer-bridge.*.log
 tools/printer-bridge/print-ledger.json
