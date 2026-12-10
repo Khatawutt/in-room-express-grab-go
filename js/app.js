@@ -42,8 +42,9 @@
   const qrRoom = (params.get('room') || '').trim();
   const initialLang = (() => {
     const p = params.get('lang'), saved = store.get('localStorage', LANG_KEY, null);
-    if (I18N[p]) return p;
-    if (I18N[saved]) return saved;
+    const hasLang = v => !!v && Object.prototype.hasOwnProperty.call(I18N, v);
+    if (hasLang(p)) return p;
+    if (hasLang(saved)) return saved;
     const n = (navigator.language || 'en').toLowerCase();
     return n.startsWith('th') ? 'th' : n.startsWith('zh') ? 'zh' : 'en';
   })();
