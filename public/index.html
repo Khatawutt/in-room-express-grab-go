@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>พรีออเดอร์ Christmas Gift Set 2026 · คุกกี้ & ฟรุตเค้กคริสต์มาส</title>
+<meta name="description" content="เลือก Christmas Gift Set 1 ราคา 250 บาท, Set 2 ราคา 550 บาท หรือ Set 3 ราคา 750 บาท สั่งและนัดวันรับได้ในหน้าเดียว">
+<meta property="og:title" content="พรีออเดอร์ Christmas Gift Set 2026">
+<meta property="og:description" content="Christmas Gift Set 1 ราคา 250 บาท · Set 2 ราคา 550 บาท · Set 3 ราคา 750 บาท">
+<meta property="og:image" content="/img/christmas-set1-2026.png">
+<meta name="theme-color" content="#1f4d36">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600&family=Sarabun:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="hero">
+  <div class="snow" aria-hidden="true"></div>
+  <div class="wrap">
+    <img class="brand-logo" src="/img/mana-group-logo.png" alt="MANA GROUP" width="147" height="129">
+    <p class="eyebrow">Christmas Pre-Order 2026</p>
+    <h1>พรีออเดอร์ขนมคริสต์มาส</h1>
+    <p class="lead">คุกกี้และฟรุตเค้กอบใหม่ แพ็กกล่องพร้อมโบว์ เหมาะเป็นของขวัญ<br>เลือกเซ็ต · ชำระเงิน · นัดวันรับ ได้ในหน้าเดียว</p>
+    <a class="btn btn-light" href="#order">สั่งเลย ↓</a>
+  </div>
+</header>
+
+<main class="wrap">
+  <section id="closed" class="notice hidden">ขณะนี้ปิดรับพรีออเดอร์แล้ว ขอบคุณที่สนใจค่ะ</section>
+
+  <!-- ORDER FORM -->
+  <form id="order" class="hidden" novalidate>
+    <h2 class="sec-title"><span>1</span> เลือกเซ็ตที่ต้องการ</h2>
+    <div id="products" class="products"></div>
+
+    <h2 class="sec-title"><span>2</span> ข้อมูลผู้สั่ง</h2>
+    <div class="card form-grid">
+      <label>ชื่อผู้รับ <b>*</b>
+        <input name="name" autocomplete="name" required maxlength="100" placeholder="ชื่อ-นามสกุล">
+      </label>
+      <label>เบอร์โทร <b>*</b>
+        <input name="phone" type="tel" inputmode="tel" autocomplete="tel" required maxlength="15" placeholder="08x-xxx-xxxx">
+      </label>
+      <label>LINE ID <small>(ถ้ามี)</small>
+        <input name="line" maxlength="60" placeholder="ไว้ติดต่อเรื่องออเดอร์">
+      </label>
+      <label class="hp" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
+    </div>
+
+    <h2 class="sec-title"><span>3</span> วิธีรับสินค้า & นัดวันรับ</h2>
+    <div class="card">
+      <div class="field-label">วิธีรับสินค้า <b>*</b></div>
+      <div class="fulfill">
+        <button type="button" class="fopt on" aria-pressed="true">
+          <span class="ficon">🏬</span><span class="ftitle">รับที่สาขา</span><span class="fsub">Mana Garden / Mana Ratchayothin</span>
+        </button>
+        <button type="button" class="fopt" disabled aria-disabled="true" title="ยังไม่เปิดใช้งาน">
+          <span class="ficon">📦</span><span class="ftitle">จัดส่งไปรษณีย์</span><span class="fsub">ค่าส่งคิดตามระยะทางจริง</span><span class="soon">ยังไม่เปิดใช้งาน</span>
+        </button>
+        <button type="button" class="fopt" disabled aria-disabled="true" title="ยังไม่เปิดใช้งาน">
+          <span class="ficon">🛵</span><span class="ftitle">Driver App</span><span class="fsub">ค่าส่งคิดตามระยะทางจริง</span><span class="soon">ยังไม่เปิดใช้งาน</span>
+        </button>
+      </div>
+      <p class="tiny muted">ตอนนี้เปิดเฉพาะการรับที่สาขา · บริการจัดส่งจะเปิดเร็วๆ นี้</p>
+
+      <div class="field-label">เลือกสาขาที่จะรับ <b>*</b></div>
+      <div id="branches" class="branches"></div>
+      <div class="field-label">เลือกวันรับ <b>*</b></div>
+      <div id="dates" class="chips"></div>
+      <div class="field-label">ช่วงเวลา <b>*</b></div>
+      <div id="slots" class="chips"></div>
+      <p class="tiny muted" id="slotNote"></p>
+      <label class="mt">หมายเหตุ <small>(ถ้ามี)</small>
+        <textarea name="note" rows="2" maxlength="500"></textarea>
+      </label>
+    </div>
+
+    <div class="summary card">
+      <div id="summaryLines" class="muted">ยังไม่ได้เลือกสินค้า</div>
+      <div class="total-row"><span>ยอดรวม</span><strong id="total">0 บาท</strong></div>
+      <p id="formError" class="error" role="alert"></p>
+      <button type="submit" class="btn btn-primary btn-block" id="submitBtn">ยืนยันพรีออเดอร์</button>
+      <p class="tiny muted">กดยืนยันแล้วจะได้เลขที่ออเดอร์ และขั้นตอนชำระเงิน/แนบสลิปทันที</p>
+    </div>
+  </form>
+
+  <!-- ORDER STATUS / PAYMENT -->
+  <section id="done" class="hidden">
+    <div class="card success">
+      <div class="big-check">✓</div>
+      <h2>รับพรีออเดอร์แล้ว</h2>
+      <p>เลขที่ออเดอร์ <strong id="oId" class="mono"></strong></p>
+      <p class="muted tiny">บันทึกลิงก์นี้ไว้เพื่อกลับมาดูสถานะหรือแนบสลิปภายหลัง</p>
+      <div class="linkbox"><input id="oLink" readonly><button type="button" class="btn btn-small" id="copyLink">คัดลอก</button></div>
+    </div>
+
+    <div class="card">
+      <h3>รายละเอียดออเดอร์</h3>
+      <div id="oDetail"></div>
+      <div class="status-pill" id="oStatus"></div>
+    </div>
+
+    <div class="card" id="payCard">
+      <h3>ชำระเงิน</h3>
+      <div id="payBody"></div>
+    </div>
+
+    <div class="card" id="slipCard">
+      <h3>แนบสลิปโอนเงิน</h3>
+      <p class="muted" id="slipState">หลังโอนแล้ว แนบรูปสลิปที่นี่ ร้านจะตรวจสอบและยืนยันให้</p>
+      <img id="slipPreview" class="slip-preview hidden" alt="ตัวอย่างสลิป">
+      <label class="file-btn">
+        <input type="file" id="slipFile" accept="image/*">
+        <span>เลือกรูปสลิป</span>
+      </label>
+      <button type="button" class="btn btn-primary btn-block hidden" id="slipUpload">ส่งสลิป</button>
+      <p id="slipError" class="error" role="alert"></p>
+    </div>
+
+    <p class="center"><a href="/" id="newOrder">+ สั่งออเดอร์ใหม่</a></p>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <p id="contactLine" class="hidden"></p>
+    <p class="tiny">สินค้าทำสดตามออเดอร์ · ราคารวมกล่องและโบว์ตามภาพ</p>
+  </div>
+</footer>
+<script src="/app.js"></script>
+</body>
+</html>
