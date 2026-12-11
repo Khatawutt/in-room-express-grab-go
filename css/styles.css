@@ -920,3 +920,6 @@ button, .card, .pick, .chip, .pay-opt, .slip-drop {
 .pb-desc { margin: 0; font-size: 13px; color: var(--a-muted); line-height: 1.4; }
 .promo-strip { padding: 10px 14px; border-radius: var(--a-ir); border: 1px solid var(--a-accent); background: linear-gradient(135deg, rgba(212,175,55,.22), rgba(212,175,55,.06)); font-size: 14px; text-align: center; }
 .promo-save { margin: 8px 0 0; padding: 8px 12px; border-radius: var(--a-ir); border: 1px dashed var(--a-accent); background: rgba(212,175,55,.10); font-weight: 700; font-size: 13.5px; text-align: center; }
+
+/* บิลทุกใบ (ใบเสร็จลูกค้า + ใบ Station) ใช้ฟอนต์ Sarabun เหมือนบิลที่พิมพ์ออกเครื่องพิมพ์ */
+.slip-receipt, .slip-receipt * { font-family: "Sarabun", "Noto Sans Thai", "Leelawadee UI", sans-serif !important; }
