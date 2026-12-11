@@ -8,6 +8,7 @@
 #   8081  Mana-Pos
 #   8082  restaurant-kds
 #   8083  Chismas-cookie
+#   8084  mana-booking
 #
 # Press Ctrl+C to stop all servers.
 
@@ -29,6 +30,7 @@ $systems = @(
   @{ Name = "Mana-Pos";               Port = 8081; Root = Join-Path $root "Mana-Pos" }
   @{ Name = "restaurant-kds";         Port = 8082; Root = Join-Path $root "restaurant-kds" }
   @{ Name = "Chismas-cookie";         Port = 8083; Root = Join-Path $root "Chismas-cookie" "public" }
+  @{ Name = "mana-booking";           Port = 8084; Root = Join-Path $root "mana-booking" }
 )
 
 $listeners = @()

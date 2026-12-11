@@ -32,6 +32,12 @@ This monorepo combines 4 systems into one git repository using `git subtree` (sq
 **Key files:** `package.json`, `package-lock.json`, `vercel.json`, `api/`, `lib/`, `public/`, `.gitignore`  
 **Note:** Requires Node 22.x (`engines: "22.x"`), uses `@vercel/blob` + `qrcode`.
 
+## 5) mana-booking (subtree)
+**Path:** `mana-booking/`  
+**Source:** `https://github.com/khatawutt/mana-booking.git`  
+**Purpose:** Mana Booking — ระบบจองห้อง/จองโต๊ะ  
+**Key files:** `index.html`, `tax-invoice.html`, `README.md`, `assets/`, `backend/`, `css/`, `data/`, `js/`, `ratch/`, `tools/`, `.nojekyll`
+
 ---
 
 ## Subtree Maintenance
