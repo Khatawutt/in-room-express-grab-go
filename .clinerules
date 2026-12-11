@@ -1,0 +1,53 @@
+# .clinerules — Repository Structure (4 Systems)
+
+This monorepo combines 4 systems into one git repository using `git subtree` (squash).
+
+## 1) in-room-express-grab-go (main / root)
+**Path:** repo root  
+**Purpose:** In-room Express Grab-Go — guest ordering / POS frontend  
+**Key files:**
+- `index.html`, `manifest.json`, `sw.js` — frontend entry / PWA
+- `js/app.js`, `js/config.js` — application logic + config
+- `css/` — stylesheets
+- `apps-script/`, `data/`, `docs/`, `images/`, `tools/`
+- `serve.ps1` — local preview server (`powershell -File serve.ps1 [-Port 8080]`)
+- `vercel.json`, `deploy-*.ps1/.bat` — deployment configs
+
+## 2) Mana-Pos (subtree)
+**Path:** `Mana-Pos/`  
+**Source:** `https://github.com/Khatawutt/Mana-Pos.git`  
+**Purpose:** Mana POS system  
+**Key files:** `craft.json`, `feed.json`, `usage.json`, `build-activity.log`, `app/`, `capture/`, `checks/`, `inbox/`, `.claude/`, `.gitignore`
+
+## 3) restaurant-kds (subtree)
+**Path:** `restaurant-kds/`  
+**Source:** `https://github.com/Khatawutt/restaurant-kds.git`  
+**Purpose:** Kitchen Display System (KDS)  
+**Key files:** `index.html`, `Code.gs`, `README.md`, `test_kds_print.js`, `apps-script/`, `assets/`, `.gitignore`
+
+## 4) Chismas-cookie (subtree)
+**Path:** `Chismas-cookie/`  
+**Source:** `https://github.com/Khatawutt/Chismas-cookie.git`  
+**Purpose:** Christmas pre-order / cookie ordering service  
+**Key files:** `package.json`, `package-lock.json`, `vercel.json`, `api/`, `lib/`, `public/`, `.gitignore`  
+**Note:** Requires Node 22.x (`engines: "22.x"`), uses `@vercel/blob` + `qrcode`.
+
+---
+
+## Subtree Maintenance
+Pull updates from upstream:
+```powershell
+git subtree pull --prefix=Mana-Pos https://github.com/Khatawutt/Mana-Pos.git main --squash
+git subtree pull --prefix=restaurant-kds https://github.com/Khatawutt/restaurant-kds.git main --squash
+git subtree pull --prefix=Chismas-cookie https://github.com/Khatawutt/Chismas-cookie.git main --squash
+```
+
+Push local changes back to upstream:
+```powershell
+git subtree push --prefix=Mana-Pos https://github.com/Khatawutt/Mana-Pos.git main
+git subtree push --prefix=restaurant-kds https://github.com/Khatawutt/restaurant-kds.git main
+git subtree push --prefix=Chismas-cookie https://github.com/Khatawutt/Chismas-cookie.git main
+```
+
+## Testing (start-all.ps1)
+Run `.\start-all.ps1` to launch all 4 systems on separate localhost ports for simultaneous testing.
