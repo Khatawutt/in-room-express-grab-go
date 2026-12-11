@@ -1,0 +1,136 @@
+{
+  "id": "ev_e4fe21291864bf2aa292d575b79601119a4be2b9c006cc8fd3ce009a84f65f03",
+  "subject": {
+    "kind": "website",
+    "name": "https://owner.foodstory.co/th/forgotpassword"
+  },
+  "operation": "core_evidence_browse",
+  "params": {
+    "show": {
+      "field_names": true,
+      "fields": [
+        "step_id",
+        "status",
+        "error",
+        "url"
+      ],
+      "kind": "rows",
+      "limit": 20,
+      "list": "steps"
+    },
+    "source": {
+      "evidence_id": "ev_c9e38c50a0f0f665d9f10497e1e4da1ab7ad4a3a4bd154b33d458786ade0d342",
+      "kind": "saved"
+    }
+  },
+  "result": {
+    "coverage": {
+      "at_end": true,
+      "examined": 13,
+      "next_offset": null,
+      "status": "page",
+      "total": 13
+    },
+    "from_evidence": "ev_c9e38c50a0f0f665d9f10497e1e4da1ab7ad4a3a4bd154b33d458786ade0d342",
+    "from_tool": "web_walkthrough_record",
+    "shown": {
+      "field_names": [
+        "action",
+        "artifacts",
+        "index",
+        "status",
+        "step_id",
+        "url"
+      ],
+      "items": [
+        {
+          "status": "ok",
+          "step_id": "open-dashboard",
+          "url": "http://127.0.0.1:25849/th/summary"
+        },
+        {
+          "status": "ok",
+          "step_id": "open-counter",
+          "url": "http://127.0.0.1:25849/th/summary"
+        },
+        {
+          "status": "ok",
+          "step_id": "open-table",
+          "url": "http://127.0.0.1:25849/th/summary"
+        },
+        {
+          "status": "ok",
+          "step_id": "choose-food",
+          "url": "http://127.0.0.1:25849/th/summary"
+        },
+        {
+          "status": "ok",
+          "step_id": "choose-modifier",
+          "url": "http://127.0.0.1:25849/th/summary"
+        },
+        {
+          "status": "ok",
+          "step_id": "add-kitchen-note",
+          "url": "http://127.0.0.1:25849/th/summary"
+        },
+        {
+          "status": "ok",
+          "step_id": "add-to-order",
+          "url": "http://127.0.0.1:25849/th/summary"
+        },
+        {
+          "status": "ok",
+          "step_id": "send-to-kitchen",
+          "url": "http://127.0.0.1:25849/th/summary"
+        },
+        {
+          "status": "ok",
+          "step_id": "checkout",
+          "url": "http://127.0.0.1:25849/th/summary"
+        },
+        {
+          "status": "ok",
+          "step_id": "enter-cash",
+          "url": "http://127.0.0.1:25849/th/summary"
+        },
+        {
+          "status": "ok",
+          "step_id": "complete-payment",
+          "url": "http://127.0.0.1:25849/th/summary"
+        },
+        {
+          "status": "ok",
+          "step_id": "receipt-preview",
+          "url": "http://127.0.0.1:25849/th/summary"
+        },
+        {
+          "status": "ok",
+          "step_id": "return-to-dashboard",
+          "url": "http://127.0.0.1:25849/th/summary"
+        }
+      ],
+      "list": "steps",
+      "offset": 0,
+      "total": 13
+    }
+  },
+  "summary": "Part of web_walkthrough_record evidence (page).",
+  "confidence": "observed",
+  "authority": "our-run",
+  "environment": {
+    "clean_room": false,
+    "engine": "builtin",
+    "engine_version": "0.6.1",
+    "host": "windows-x86_64"
+  },
+  "limitations": [],
+  "coverage": {
+    "status": "complete",
+    "examined": 13,
+    "total": 13
+  },
+  "locations": [],
+  "links": [
+    "ev_c9e38c50a0f0f665d9f10497e1e4da1ab7ad4a3a4bd154b33d458786ade0d342"
+  ]
+}

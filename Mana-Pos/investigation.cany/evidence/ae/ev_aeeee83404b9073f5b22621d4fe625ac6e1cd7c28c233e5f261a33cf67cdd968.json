@@ -1,0 +1,516 @@
+{
+  "id": "ev_aeeee83404b9073f5b22621d4fe625ac6e1cd7c28c233e5f261a33cf67cdd968",
+  "subject": {
+    "kind": "website",
+    "name": "https://owner.foodstory.co/"
+  },
+  "operation": "web_page_show",
+  "params": {
+    "endpoint": "http://127.0.0.1:40823",
+    "sensitive_value_declarations": 0
+  },
+  "result": {
+    "accessibility": {
+      "nodes": [
+        {
+          "name": "Wongnai POS :: Owner",
+          "role": "RootWebArea"
+        },
+        {
+          "name": null,
+          "role": "none"
+        },
+        {
+          "name": null,
+          "role": "none"
+        },
+        {
+          "name": null,
+          "role": "none"
+        },
+        {
+          "name": null,
+          "role": "none"
+        },
+        {
+          "name": "",
+          "role": "generic"
+        },
+        {
+          "name": "",
+          "role": "form"
+        },
+        {
+          "name": null,
+          "role": "none"
+        },
+        {
+          "name": "",
+          "role": "generic"
+        },
+        {
+          "name": "",
+          "role": "generic"
+        },
+        {
+          "name": null,
+          "role": "none"
+        },
+        {
+          "name": null,
+          "role": "none"
+        },
+        {
+          "name": "",
+          "role": "generic"
+        },
+        {
+          "name": null,
+          "role": "none"
+        },
+        {
+          "name": null,
+          "role": "none"
+        },
+        {
+          "name": "",
+          "role": "image"
+        },
+        {
+          "name": null,
+          "role": "none"
+        },
+        {
+          "name": "",
+          "role": "generic"
+        },
+        {
+          "name": null,
+          "role": "none"
+        },
+        {
+          "name": "",
+          "role": "generic"
+        },
+        {
+          "name": "",
+          "role": "generic"
+        },
+        {
+          "name": null,
+          "role": "none"
+        },
+        {
+          "name": null,
+          "role": "none"
+        },
+        {
+          "name": null,
+          "role": "none"
+        },
+        {
+          "name": "",
+          "role": "generic"
+        },
+        {
+          "name": "",
+          "role": "generic"
+        },
+        {
+          "name": null,
+          "role": "none"
+        },
+        {
+          "name": "หรือ",
+          "role": "StaticText"
+        },
+        {
+          "name": "เข้าสู่ระบบด้วย wma logo",
+          "role": "button"
+        },
+        {
+          "name": "",
+          "role": "generic"
+        },
+        {
+          "name": "",
+          "role": "generic"
+        },
+        {
+          "name": "อีเมล",
+          "role": "textbox"
+        },
+        {
+          "name": "รหัสผ่าน",
+          "role": "textbox"
+        },
+        {
+          "name": "",
+          "role": "generic"
+        },
+        {
+          "name": "ลืมรหัสผ่าน?",
+          "role": "link"
+        },
+        {
+          "name": "วิดเจ็ตที่มีอุปสรรคด้านความปลอดภัยของ Cloudflare",
+          "role": "Iframe"
+        },
+        {
+          "name": "เข้าสู่ระบบ",
+          "role": "button"
+        },
+        {
+          "name": "หรือ",
+          "role": "InlineTextBox"
+        },
+        {
+          "name": "เข้าสู่ระบบด้วย",
+          "role": "StaticText"
+        },
+        {
+          "name": "wma logo",
+          "role": "image"
+        },
+        {
+          "name": "\n",
+          "role": "LineBreak"
+        },
+        {
+          "name": "© 2024 Wongnai Media Co., Ltd. | All Rights Reserved",
+          "role": "StaticText"
+        },
+        {
+          "name": null,
+          "role": "none"
+        },
+        {
+          "name": "",
+          "role": "generic"
+        },
+        {
+          "name": null,
+          "role": "none"
+        },
+        {
+          "name": "",
+          "role": "generic"
+        },
+        {
+          "name": null,
+          "role": "none"
+        },
+        {
+          "name": "",
+          "role": "StaticText"
+        },
+        {
+          "name": "",
+          "role": "InlineTextBox"
+        },
+        {
+          "name": "ลืมรหัสผ่าน?",
+          "role": "StaticText"
+        },
+        {
+          "name": "เข้าสู่ระบบ",
+          "role": "StaticText"
+        },
+        {
+          "name": "เข้าสู่ระบบด้วย",
+          "role": "InlineTextBox"
+        },
+        {
+          "name": "\n",
+          "role": "InlineTextBox"
+        },
+        {
+          "name": "© 2024 Wongnai Media Co., Ltd. | All Rights Reserved",
+          "role": "InlineTextBox"
+        },
+        {
+          "name": "",
+          "role": "InlineTextBox"
+        },
+        {
+          "name": "ลืมรหัสผ่าน?",
+          "role": "InlineTextBox"
+        },
+        {
+          "name": "เข้าสู่ระบบ",
+          "role": "InlineTextBox"
+        }
+      ]
+    },
+    "console": {
+      "count": 2,
+      "entries": [
+        {
+          "level": "verbose",
+          "source": "recommendation",
+          "text": "[DOM] Input elements should have autocomplete attributes (suggested: \"current-password\"): (More info: https://goo.gl/9p2vKq) %o"
+        },
+        {
+          "level": "warning",
+          "source": "other",
+          "text": "<meta name=\"apple-mobile-web-app-capable\" content=\"yes\"> is deprecated. Please include <meta name=\"mobile-web-app-capable\" content=\"yes\">"
+        }
+      ],
+      "has_text": true
+    },
+    "dom": {
+      "attribute_names": [
+        "action",
+        "alt",
+        "aria-hidden",
+        "aria-label",
+        "aria-labelledby",
+        "async",
+        "charset",
+        "class",
+        "content",
+        "crossorigin",
+        "data-before-interactive-callback",
+        "data-bv-field",
+        "data-bv-for",
+        "data-bv-result",
+        "data-bv-validator",
+        "data-callback",
+        "data-cf-beacon",
+        "data-dismiss",
+        "data-error-callback",
+        "data-expired-callback",
+        "data-language",
+        "data-sitekey",
+        "data-unsupported-callback",
+        "defer",
+        "href",
+        "id",
+        "integrity",
+        "media",
+        "method",
+        "name",
+        "novalidate",
+        "placeholder",
+        "rel",
+        "role",
+        "sizes",
+        "src",
+        "style",
+        "tabindex",
+        "type",
+        "value",
+        "width"
+      ],
+      "elements_by_name": {
+        "a": 2,
+        "body": 1,
+        "br": 1,
+        "button": 5,
+        "div": 32,
+        "form": 1,
+        "h4": 2,
+        "head": 1,
+        "html": 1,
+        "i": 1,
+        "img": 3,
+        "input": 5,
+        "link": 11,
+        "meta": 5,
+        "script": 13,
+        "small": 3,
+        "span": 4,
+        "style": 1,
+        "title": 1
+      },
+      "text_nodes": 20,
+      "total_nodes": 122,
+      "truncated": false
+    },
+    "dropped_events": 0,
+    "frame_origins": [
+      "https://owner.foodstory.co"
+    ],
+    "network": {
+      "request_count": 0,
+      "requests": []
+    },
+    "origin": "https://owner.foodstory.co/",
+    "resources": [
+      {
+        "mime_type": "text/css",
+        "type": "Stylesheet",
+        "url": "https://owner.foodstory.co/plugins/bootstrap/css/bootstrap.min.css"
+      },
+      {
+        "mime_type": "image/svg+xml",
+        "type": "Image",
+        "url": "https://owner.foodstory.co/images/logo_login/wma_logo.svg"
+      },
+      {
+        "mime_type": "application/javascript",
+        "type": "Script",
+        "url": "https://owner.foodstory.co/js/package-status-banner.js?1796706402"
+      },
+      {
+        "mime_type": "text/css",
+        "type": "Stylesheet",
+        "url": "https://owner.foodstory.co/plugins/bootstrap-validator/css/bootstrapValidator.min.css"
+      },
+      {
+        "mime_type": "application/javascript",
+        "type": "Script",
+        "url": "https://owner.foodstory.co/js/validation/owner/login.js?updated=1796706402"
+      },
+      {
+        "mime_type": "text/css",
+        "type": "Stylesheet",
+        "url": "https://owner.foodstory.co/css/Owner/login.css?1796706402"
+      },
+      {
+        "mime_type": "application/javascript",
+        "type": "Script",
+        "url": "https://challenges.cloudflare.com/turnstile/v0/api.js"
+      },
+      {
+        "mime_type": "application/octet-stream",
+        "type": "Font",
+        "url": "https://owner.foodstory.co/plugins/font-awesome/fonts/fontawesome-webfont.woff2?v=4.5.0"
+      },
+      {
+        "mime_type": "text/javascript",
+        "type": "Script",
+        "url": "https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092"
+      },
+      {
+        "mime_type": "text/css",
+        "type": "Stylesheet",
+        "url": "https://owner.foodstory.co/css/wnds2-hex-code.css"
+      },
+      {
+        "mime_type": "application/javascript",
+        "type": "Script",
+        "url": "https://owner.foodstory.co/plugins/bootstrap/js/bootstrap.min.js"
+      },
+      {
+        "mime_type": "text/javascript",
+        "type": "Script",
+        "url": "https://ajax.googleapis.com/ajax/libs/jquery/3.5.0/jquery.min.js"
+      },
+      {
+        "mime_type": "application/javascript",
+        "type": "Script",
+        "url": "https://owner.foodstory.co/js/token-handoff.js?1796706402"
+      },
+      {
+        "mime_type": "text/css",
+        "type": "Stylesheet",
+        "url": "https://owner.foodstory.co/plugins/font-awesome/css/font-awesome.css"
+      },
+      {
+        "mime_type": "application/javascript",
+        "type": "Script",
+        "url": "https://owner.foodstory.co/plugins/bootstrap-validator/js/bootstrapValidator.min.js?v=posc30466"
+      },
+      {
+        "mime_type": "application/javascript",
+        "type": "Script",
+        "url": "https://www.googletagmanager.com/gtag/js?id=G-TXD84XT9H1"
+      },
+      {
+        "mime_type": "image/gif",
+        "type": "Image",
+        "url": "https://owner.foodstory.co/images/loading-blue.gif"
+      }
+    ],
+    "scripts": [
+      {
+        "length": 27,
+        "source_map_url": null,
+        "url": "https://owner.foodstory.co/"
+      },
+      {
+        "length": 89493,
+        "source_map_url": null,
+        "url": "https://ajax.googleapis.com/ajax/libs/jquery/3.5.0/jquery.min.js"
+      },
+      {
+        "length": 39680,
+        "source_map_url": null,
+        "url": "https://owner.foodstory.co/plugins/bootstrap/js/bootstrap.min.js"
+      },
+      {
+        "length": 111038,
+        "source_map_url": null,
+        "url": "https://owner.foodstory.co/plugins/bootstrap-validator/js/bootstrapValidator.min.js?v=posc30466"
+      },
+      {
+        "length": 2896,
+        "source_map_url": null,
+        "url": "https://owner.foodstory.co/js/token-handoff.js?1796706402"
+      },
+      {
+        "length": 7317,
+        "source_map_url": null,
+        "url": "https://owner.foodstory.co/js/validation/owner/login.js?updated=1796706402"
+      },
+      {
+        "length": 21921,
+        "source_map_url": null,
+        "url": "https://owner.foodstory.co/js/package-status-banner.js?1796706402"
+      },
+      {
+        "length": 31853,
+        "source_map_url": null,
+        "url": "https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092"
+      },
+      {
+        "length": 86968,
+        "source_map_url": null,
+        "url": "https://challenges.cloudflare.com/turnstile/v0/api.js"
+      },
+      {
+        "length": 520770,
+        "source_map_url": null,
+        "url": "https://www.googletagmanager.com/gtag/js?id=G-TXD84XT9H1"
+      }
+    ],
+    "scripts_truncated": false,
+    "secret_redactions": 0,
+    "storage_keys": null,
+    "watch_ms": 1000,
+    "websockets": {
+      "connections": [],
+      "frames": []
+    }
+  },
+  "summary": "Inspected https://owner.foodstory.co/: 10 script(s), 0 request outline(s), 1 frame origin(s).",
+  "confidence": "observed",
+  "authority": "earlier-record",
+  "environment": {
+    "clean_room": false,
+    "engine": "cdp",
+    "engine_version": "1.3",
+    "host": "windows-x86_64"
+  },
+  "limitations": [
+    {
+      "code": "passive_snapshot",
+      "message": "A passive observation of one moment in a live page; it shows what happened during the window, not everything the page can do."
+    },
+    {
+      "code": "values_not_kept",
+      "message": "Cookies, authorization headers and storage values are never kept; JSON bodies are reduced to outlines and declared secrets are redacted."
+    }
+  ],
+  "coverage": {
+    "status": "partial"
+  },
+  "locations": [
+    {
+      "kind": "url",
+      "value": "https://owner.foodstory.co/"
+    }
+  ],
+  "links": []
+}

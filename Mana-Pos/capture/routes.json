@@ -1,0 +1,12 @@
+[
+  {
+    "path": "/th/forgotpassword",
+    "slug": "th-forgotpassword",
+    "url": "https://owner.foodstory.co/th/forgotpassword"
+  },
+  {
+    "path": "/th/login",
+    "slug": "th-login",
+    "url": "https://owner.foodstory.co/th/login"
+  }
+]

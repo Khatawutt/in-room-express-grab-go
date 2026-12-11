@@ -1,0 +1,72 @@
+{
+  "id": "ev_a119f22e33a76024ff5b6d411e22432954fb1d9f6cda4ed0834c5cfeedc32de3",
+  "subject": {
+    "kind": "website",
+    "name": "https://owner.foodstory.co/"
+  },
+  "operation": "web_listeners_list",
+  "params": {
+    "endpoint": "http://127.0.0.1:40823",
+    "selector": "form"
+  },
+  "result": {
+    "listeners": [
+      {
+        "column": 41013,
+        "line": 1,
+        "once": false,
+        "passive": false,
+        "script_url": "https://ajax.googleapis.com/ajax/libs/jquery/3.5.0/jquery.min.js",
+        "type": "submit",
+        "use_capture": false
+      },
+      {
+        "column": 41013,
+        "line": 1,
+        "once": false,
+        "passive": false,
+        "script_url": "https://ajax.googleapis.com/ajax/libs/jquery/3.5.0/jquery.min.js",
+        "type": "click",
+        "use_capture": false
+      },
+      {
+        "column": 41013,
+        "line": 1,
+        "once": false,
+        "passive": false,
+        "script_url": "https://ajax.googleapis.com/ajax/libs/jquery/3.5.0/jquery.min.js",
+        "type": "success",
+        "use_capture": false
+      }
+    ],
+    "origin": "https://owner.foodstory.co/",
+    "selector": "form"
+  },
+  "summary": "Element \"form\" on https://owner.foodstory.co/ has 3 event listener(s).",
+  "confidence": "observed",
+  "authority": "earlier-record",
+  "environment": {
+    "clean_room": false,
+    "engine": "cdp",
+    "engine_version": "1.3",
+    "host": "windows-x86_64"
+  },
+  "limitations": [
+    {
+      "code": "handler_not_read",
+      "message": "Only the listener's type, flags and script location are kept; the handler source is not read."
+    }
+  ],
+  "coverage": {
+    "status": "complete",
+    "examined": 3,
+    "total": 3
+  },
+  "locations": [
+    {
+      "kind": "url",
+      "value": "https://owner.foodstory.co/"
+    }
+  ],
+  "links": []
+}

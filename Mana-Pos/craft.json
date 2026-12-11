@@ -1,0 +1,126 @@
+{
+  "version": 5,
+  "name": "owner.foodstory.co",
+  "request": "สร้างระบบจัดการร้านอาหาร (Restaurant POS) แบบครบวงจร ในธีมสีเข้ม (Dark Mode) ที่ทันสมัย ใช้งานง่าย รองรับการทำงานทั้งส่วนของ ระบบหน้าบ้าน (POS หน้าเคาน์เตอร์) และ ระบบหลังบ้าน (Back-Office) เชื่อมโยงข้อมูลถึงกันแบบ Real-time โดยจำลองโครงสร้างและฟังก์ชันทั้งหมดให้เหมือนกับระบบ Wongnai POS (FoodStory) ดังนี้:\nส่วนที่ 1: ระบบหน้าบ้านสำหรับพนักงาน (Front-Office POS Counter)\nมีปุ่มสลับโหมดเข้าสู่หน้าจอขายหน้าร้าน (POS) ที่ออกแบบให้รองรับหน้าจอสัมผัส (Touch-friendly) ประกอบด้วย:\n• หน้าจัดการผังโต๊ะ (Table Management): แสดงแผนผังโต๊ะแยกตามโซน (เช่น โซนในร้าน, โซนด้านนอก) พร้อมสถานะสีชัดเจน (โต๊ะว่าง, มีลูกค้า, รอเช็กบิล, จองแล้ว) รองรับการเปิดโต๊ะ, ย้ายโต๊ะ, รวมโต๊ะ และสั่งแบบซื้อกลับบ้าน (Takeaway) หรือเดลิเวอรี่ (Delivery)\n• หน้าจอสั่งอาหาร (Order Screen): แบ่งฝั่งซ้าย-ขวา (ฝั่งซ้ายแสดงเมนูอาหารแยกตามหมวดหมู่ พร้อมช่องค้นหา / ฝั่งขวาแสดงรายการที่สั่งในบิลปัจจุบัน) รองรับการเลือกตัวเลือกเสริม (Modifiers เช่น ระดับความเผ็ด, ท็อปปิ้ง), ใส่หมายเหตุถึงครัว, ปรับจำนวน, และปุ่ม \"ส่งรายการเข้าครัว\" (Send to Kitchen)\n• หน้าจอคิดเงินและชำระเงิน (Checkout & Payment): คำนวณยอดอัตโนมัติ (ค่าอาหาร, ส่วนลด, Service Charge, VAT 7%), รองรับการแยกบิล (Split Bill), การกรอกโค้ดส่วนลด/Voucher, สะสมแต้มสมาชิกผ่านเบอร์โทร และเลือกรับชำระเงินได้หลายช่องทาง (เงินสดพร้อมคำนวณเงินทอน, QR Code พร้อมเพย์, บัตรเครดิต) พร้อมแสดงตัวอย่างใบเสร็จ (Receipt Preview) หลังชำระเงินเสร็จ\nส่วนที่ 2: ระบบหลังบ้านจัดการร้าน (Back-Office Dashboard)\n• แถบด้านบน (Top Bar): แสดงชื่อหน้าปัจจุบัน, ปุ่มลัดสลับไปหน้าขายหน้าร้าน (POS), ตัวกรองเลือกสาขาแบบเลือกได้หลายสาขาพร้อมกัน (Multi-select), และตัวเลือกช่วงวันที่ (Date Range Picker) พร้อมปุ่ม \"ตกลง\"\n• แถบเมนูด้านซ้าย (Sidebar Menu): แสดงโปรไฟล์ผู้ใช้งาน (ผู้จัดการ), ปุ่มเปลี่ยนภาษา (ไทย/อังกฤษ) และรายการเมนูหลักแบบกดย่อ-ขยายได้ ได้แก่:\n\t• สมาชิกและการสะสมแต้ม (CRM)\n\t• รายงานสรุป (Overview)\n\t• ภาษี (Tax)\n\t• การขาย (Sales)\n\t• รายละเอียดสินค้า (Menu & Items)\n\t• สินค้าคงคลัง (Inventory)\n\t• ลูกค้า (Customers)\n\t• รอบการขาย (Shifts)\n\t• โปรโมชั่น (Promotions)\n\t• Voucher\n\t• พนักงาน (Staff)\n\t• โต๊ะ และการจองโต๊ะ (Tables & Reservations)\nส่วนที่ 3: รายละเอียดหน้า \"ภาพรวมร้านค้า\" (Dashboard Overview)\n• การ์ดยอดขายสุทธิ (Net Sales): แสดงตัวเลขยอดขายสุทธิขนาดใหญ่ (อัปเดตตามบิลที่ปิดจากหน้าบ้านจริง), แถบสัดส่วนช่องทางการชำระเงิน (เงินสด vs อื่นๆ), และตารางแจกแจงรายละเอียด (ยอดขายรวม, ส่วนลดราคา, ลดท้ายบิล, ค่าบริการ Service Charge, ค่าจัดส่ง, ภาษี VAT 7%, ยอดปัดเศษ และยอดรวมสุทธิ)\n• การ์ดบิลที่ปิดไปแล้ว (Closed Bills): แสดงกราฟโดนัทสรุปจำนวนบิลและยอดเงินรวม แยกตามประเภทการสั่ง (ทานที่ร้าน, ซื้อกลับบ้าน, การจัดส่ง) พร้อมปุ่มกด \"ดูเพิ่มเติม\"\n• การ์ดบิลที่ยกเลิก (Voided Bills): แสดงกล่องสรุปยอดเงินและจำนวนบิล แยกเป็น \"คืนเงิน\" และ \"ทำลาย\"\n• ส่วนแสดงกราฟวิเคราะห์ (Charts): กราฟยอดขายรายวัน, กราฟแท่งยอดขายแยกตามช่วงเวลา (สลับดูตามเวลาเปิดบิล/ปิดบิลได้) และกราฟแท่งยอดขายแยกตามช่วงวัน\nส่วนที่ 4: การทำงานและข้อมูลจำลอง (Functionality & Mock Data)\n• สร้างหน้าจอและระบบจัดการพื้นฐานสำหรับทุกเมนูใน Sidebar ให้คลิกเปลี่ยนหน้าได้จริง มีตารางข้อมูล, ระบบค้นหา, ฟิลเตอร์, ปุ่มเพิ่ม/แก้ไข/ลบข้อมูล (เช่น เพิ่มเมนูอาหารใหม่แล้วไปโผล่ที่หน้าจอสั่งอาหารทันที) และใส่ข้อมูลจำลอง (Mock Data) ไว้ให้ครบทุกส่วนเพื่อให้ทดสอบการทำงานตั้งแต่การเปิดโต๊ะ สั่งอาหาร คิดเงิน ไปจนถึงยอดขายขึ้นที่หน้า Dashboard ได้ทันที",
+  "target": {
+    "kind": "website",
+    "url": "https://owner.foodstory.co/th/summary"
+  },
+  "stack": "Builder's choice",
+  "status": "ready",
+  "note": "Ready: about 91% like the original, 15 of 15 claims hold.",
+  "created_ms": 1796706253498,
+  "updated_ms": 1796707658622,
+  "checks": [
+    {
+      "round": 1,
+      "check": "web-visual",
+      "passed": true,
+      "similarity": 91.4359790324362,
+      "note": "start page: 89% (1440 px: 96% alike (layout 98%, detail 95%; page height 900 vs 900 px); 768 px: 93% alike (layout 96%, detail 90%; page height 900 vs 900 px); 390 px: 78% alike (layout 85%, detail 71%; page height 900 vs 900 px); text 35% alike; missing words: 2024, all, co, ltd, media, reserved, rights, wongnai, วย; structure 53% alike; missing parts: 2 images, a form field; spacing the original uses that the build doesn't: 10px, 8px, 50px) | /th/forgotpassword: 96% (1440 px: 99% alike (layout 99%, detail 98%; page height 900 vs 900 px); 768 px: 97% alike (layout 98%, detail 97%; page height 900 vs 900 px); 390 px: 92% alike (layout 94%, detail 90%; page height 900 vs 900 px); text 25% alike; missing words: 2024, all, co, ltd, media, reserved, rights, wongnai; structure 40% alike; missing parts: a image, a form field; spacing the original uses that the build doesn't: 8px, 40px, 20px, 50px) | /th/login: 89% (1440 px: 96% alike (layout 98%, detail 95%; page height 900 vs 900 px); 768 px: 93% alike (layout 96%, detail 90%; page height 900 vs 900 px); 390 px: 78% alike (layout 85%, detail 71%; page height 900 vs 900 px); text 35% alike; missing words: 2024, all, co, ltd, media, reserved, rights, wongnai, วย; structure 53% alike; missing parts: 2 images, a form field; spacing the original uses that the build doesn't: 10px, 8px, 50px)",
+      "artifacts": [
+        "checks\\round-0\\screenshot-1440.png",
+        "checks\\round-0\\screenshot-768.png",
+        "checks\\round-0\\screenshot-390.png",
+        "checks\\round-0\\routes/th-forgotpassword\\screenshot-1440.png",
+        "checks\\round-0\\routes/th-forgotpassword\\screenshot-768.png",
+        "checks\\round-0\\routes/th-forgotpassword\\screenshot-390.png",
+        "checks\\round-0\\routes/th-login\\screenshot-1440.png",
+        "checks\\round-0\\routes/th-login\\screenshot-768.png",
+        "checks\\round-0\\routes/th-login\\screenshot-390.png"
+      ],
+      "at_ms": 1796707636495,
+      "pages": [
+        {
+          "name": "start page",
+          "dir": "",
+          "similarity": 89.20076169656538
+        },
+        {
+          "name": "/th/forgotpassword",
+          "dir": "routes/th-forgotpassword",
+          "similarity": 95.90641370417781
+        },
+        {
+          "name": "/th/login",
+          "dir": "routes/th-login",
+          "similarity": 89.20076169656538
+        }
+      ],
+      "claims": [
+        {
+          "title": "The start page doesn't scroll sideways at 1440 px",
+          "passed": true
+        },
+        {
+          "title": "The start page doesn't scroll sideways at 768 px",
+          "passed": true
+        },
+        {
+          "title": "The start page doesn't scroll sideways at 390 px",
+          "passed": true
+        },
+        {
+          "title": "The start page logs no errors the original doesn't",
+          "passed": true
+        },
+        {
+          "title": "The start page loads every file it asks for",
+          "passed": true
+        },
+        {
+          "title": "/th/forgotpassword doesn't scroll sideways at 1440 px",
+          "passed": true
+        },
+        {
+          "title": "/th/forgotpassword doesn't scroll sideways at 768 px",
+          "passed": true
+        },
+        {
+          "title": "/th/forgotpassword doesn't scroll sideways at 390 px",
+          "passed": true
+        },
+        {
+          "title": "/th/forgotpassword logs no errors the original doesn't",
+          "passed": true
+        },
+        {
+          "title": "/th/forgotpassword loads every file it asks for",
+          "passed": true
+        },
+        {
+          "title": "/th/login doesn't scroll sideways at 1440 px",
+          "passed": true
+        },
+        {
+          "title": "/th/login doesn't scroll sideways at 768 px",
+          "passed": true
+        },
+        {
+          "title": "/th/login doesn't scroll sideways at 390 px",
+          "passed": true
+        },
+        {
+          "title": "/th/login logs no errors the original doesn't",
+          "passed": true
+        },
+        {
+          "title": "/th/login loads every file it asks for",
+          "passed": true
+        }
+      ]
+    }
+  ],
+  "agent_session": "54eed67c-d77b-47a1-a39d-60bbb48a321a",
+  "agent_session_by": "copilot",
+  "agent_session_deep": true,
+  "capture_deep": true,
+  "allowed_actions": [
+    "tool:web_site_open",
+    "tool:web_walkthrough_record",
+    "tool:build_command_run"
+  ],
+  "last_reply": "Info: Disabled tools: apply_patch, browse-execute, browse-status, browse-tabs, craft-anything-setup_apply, craft-anything-setup_doctor, craft-anything-setup_plan, craft-anything-setup_uninstall, dynamic_workflows_manage, glob, lexical_code_search, list_agents, list_powershell, powershell, read_agent, read_powershell, rg, run_dynamic_workflow, semantic_code_search, session_store_sql, skill, sql, stop_agent, stop_powershell, task, view, web_fetch, write_agentInfo: Unknown tool name in the tool allowlist: \"craft-anything-enable_toolset\"Info: Unknown tool name in the tool allowlist: \"craft-anything-list_toolsets\"สร้างระบบ POS จำลองธีมมืด พร้อมหน้าผังโต๊ะ สั่งอาหาร ส่งครัว ชำระเงิน ใบเสร็จ และแดชบอร์ดที่อัปเดตหลังปิดบิล รวมถึงเมนูจัดการหลังบ้านและหน้าเข้าสู่ระบบ/ลืมรหัสผ่าน; เพิ่มเมนูใหม่แล้วใช้ในหน้าขายได้ทันที ข้อมูลจำลองบันทึกไว้ในเบราว์เซอร์ และการเข้าสู่ระบบกับการชำระเงินยังไม่เชื่อมบริการจริง ผล build ผ่าน และภาพรวมหน้าที่ตรวจเทียบได้ 91%; หน้าสรุปจริงหลังล็อกอินตรวจไม่ได้จากเบราว์เซอร์ส่วนตัว จึงออกแบบจากรายละเอียดที่ให้มา ส่วนโลโก้และข้อความแบรนด์ใช้ตัวแทนทั่วไป หมายเหตุ: คำสั่งติดตั้งครั้งแรกทำงานผิดโฟลเดอร์และอัปเดต lockfile นอกแอป ซึ่งฉันไม่ได้แก้ไขต่อเพราะข้อกำหนดให้เปลี่ยนเฉพาะในแอป ขั้นต่อไปที่แนะนำคือเชื่อมระบบชำระเงินจริงและบัญชีผู้ใช้เมื่อมีข้อมูลผู้ให้บริการ.",
+  "asset_budget_usd": 5.0,
+  "generate_assets": false
+}

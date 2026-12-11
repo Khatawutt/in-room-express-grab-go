@@ -1,0 +1,598 @@
+{
+  "a11y": {
+    "images_without_alt": 0,
+    "landmarks": {
+      "contentinfo": 1,
+      "main": 1
+    },
+    "lang": "th",
+    "unnamed_controls": 0,
+    "unnamed_examples": []
+  },
+  "assets": {
+    "background_images": [],
+    "fonts": [],
+    "images": [],
+    "inline_scripts": 0,
+    "requests": [
+      {
+        "bytes": 19753,
+        "type": "link",
+        "url": "http://127.0.0.1:56537/styles.css"
+      },
+      {
+        "bytes": 50731,
+        "type": "script",
+        "url": "http://127.0.0.1:56537/app.js"
+      }
+    ],
+    "scripts": [
+      "http://127.0.0.1:56537/app.js"
+    ],
+    "stylesheets": [
+      "http://127.0.0.1:56537/styles.css"
+    ]
+  },
+  "breakpoints": [
+    {
+      "count": 1,
+      "px": 420,
+      "query": "max-width 420px"
+    },
+    {
+      "count": 1,
+      "px": 767,
+      "query": "max-width 767px"
+    },
+    {
+      "count": 1,
+      "px": 991,
+      "query": "max-width 991px"
+    },
+    {
+      "count": 1,
+      "px": 1199,
+      "query": "max-width 1199px"
+    }
+  ],
+  "design": {
+    "backgrounds": [
+      {
+        "count": 2,
+        "value": "#1d2021"
+      },
+      {
+        "count": 2,
+        "value": "#f45e28"
+      },
+      {
+        "count": 2,
+        "value": "#ffffff"
+      },
+      {
+        "count": 1,
+        "value": "#f4f6f7"
+      },
+      {
+        "count": 1,
+        "value": "#6b6b6b"
+      },
+      {
+        "count": 1,
+        "value": "#efefef"
+      }
+    ],
+    "css_variables": {
+      "--bg": "#1d2021",
+      "--blue": "#2da8ed",
+      "--card": "#2e3335",
+      "--card-raised": "#353a3c",
+      "--font": "\"Helvetica Neue\", Helvetica, Arial, sans-serif",
+      "--green": "#0ab356",
+      "--line": "#42484a",
+      "--muted": "#a0a6a9",
+      "--orange": "#f45e28",
+      "--orange-soft": "#401b11",
+      "--radius": "8px",
+      "--red": "#ff4831",
+      "--space": "15px",
+      "--subtle": "#787f83",
+      "--surface": "#282d2e",
+      "--text": "#f4f6f7",
+      "--yellow": "#f2aa00"
+    },
+    "font_faces": [],
+    "font_sizes": [
+      {
+        "count": 3,
+        "value": "14px"
+      },
+      {
+        "count": 2,
+        "value": "15px"
+      },
+      {
+        "count": 1,
+        "value": "18px"
+      },
+      {
+        "count": 1,
+        "value": "22px"
+      },
+      {
+        "count": 1,
+        "value": "17px"
+      },
+      {
+        "count": 1,
+        "value": "13px"
+      }
+    ],
+    "font_weights": [
+      {
+        "count": 7,
+        "value": "400"
+      },
+      {
+        "count": 2,
+        "value": "700"
+      }
+    ],
+    "fonts": [
+      {
+        "count": 9,
+        "value": "\"Helvetica Neue\", Helvetica, Arial, sans-serif"
+      }
+    ],
+    "max_widths": [],
+    "radii": [
+      {
+        "count": 2,
+        "value": "6px"
+      },
+      {
+        "count": 2,
+        "value": "5px"
+      },
+      {
+        "count": 1,
+        "value": "10px"
+      }
+    ],
+    "shadows": [
+      {
+        "count": 2,
+        "value": "rgba(0, 0, 0, 0.067) 0px 1px 1px 0px inset"
+      }
+    ],
+    "spacing": [
+      {
+        "count": 6,
+        "value": "-1px"
+      },
+      {
+        "count": 4,
+        "value": "12px"
+      },
+      {
+        "count": 4,
+        "value": "14px"
+      },
+      {
+        "count": 4,
+        "value": "1px"
+      },
+      {
+        "count": 4,
+        "value": "6px"
+      },
+      {
+        "count": 3,
+        "value": "20px"
+      },
+      {
+        "count": 2,
+        "value": "15px"
+      },
+      {
+        "count": 2,
+        "value": "9px"
+      },
+      {
+        "count": 1,
+        "value": "80px"
+      },
+      {
+        "count": 1,
+        "value": "2px"
+      },
+      {
+        "count": 1,
+        "value": "40px"
+      },
+      {
+        "count": 1,
+        "value": "28px"
+      },
+      {
+        "count": 1,
+        "value": "30px"
+      },
+      {
+        "count": 1,
+        "value": "18px"
+      },
+      {
+        "count": 1,
+        "value": "200px"
+      }
+    ],
+    "text_colors": [
+      {
+        "count": 4,
+        "value": "#333333"
+      },
+      {
+        "count": 2,
+        "value": "#ffffff"
+      },
+      {
+        "count": 1,
+        "value": "#656c6f"
+      },
+      {
+        "count": 1,
+        "value": "#777777"
+      },
+      {
+        "count": 1,
+        "value": "#686262"
+      }
+    ]
+  },
+  "forms": [
+    {
+      "action": "",
+      "fields": [
+        {
+          "label": "",
+          "name": "redirectUri",
+          "placeholder": "",
+          "required": false,
+          "tag": "input",
+          "type": "hidden"
+        },
+        {
+          "label": "ส่งแบบฟอร์มเข้าสู่ระบบ",
+          "name": "",
+          "placeholder": "",
+          "required": false,
+          "tag": "button",
+          "type": "submit"
+        },
+        {
+          "label": "อีเมล",
+          "name": "email",
+          "placeholder": "อีเมล",
+          "required": true,
+          "tag": "input",
+          "type": "email"
+        },
+        {
+          "label": "รหัสผ่าน",
+          "name": "password",
+          "placeholder": "รหัสผ่าน",
+          "required": true,
+          "tag": "input",
+          "type": "password"
+        },
+        {
+          "label": "",
+          "name": "",
+          "placeholder": "",
+          "required": false,
+          "tag": "button",
+          "type": "submit"
+        }
+      ],
+      "method": "get"
+    }
+  ],
+  "headings": [],
+  "health": {
+    "errors": [],
+    "failed_requests": []
+  },
+  "lang": "th",
+  "layouts": [
+    {
+      "blocks": [
+        {
+          "background": "#f4f6f7",
+          "h": 900,
+          "pad": [
+            0,
+            15,
+            0,
+            15
+          ],
+          "per_row": 1,
+          "tag": "main",
+          "w": 1440,
+          "y": 0
+        },
+        {
+          "h": 63,
+          "pad": [
+            30,
+            0,
+            18,
+            0
+          ],
+          "per_row": 1,
+          "tag": "footer",
+          "w": 175,
+          "y": 837
+        }
+      ],
+      "page_h": 900,
+      "page_w": 1440,
+      "type": {
+        "body": 0,
+        "h1": 0,
+        "h2": 0,
+        "h3": 0
+      },
+      "width": 1440
+    },
+    {
+      "blocks": [
+        {
+          "background": "#f4f6f7",
+          "h": 900,
+          "pad": [
+            0,
+            15,
+            0,
+            15
+          ],
+          "per_row": 1,
+          "tag": "main",
+          "w": 768,
+          "y": 0
+        },
+        {
+          "h": 63,
+          "pad": [
+            30,
+            0,
+            18,
+            0
+          ],
+          "per_row": 1,
+          "tag": "footer",
+          "w": 175,
+          "y": 837
+        }
+      ],
+      "page_h": 900,
+      "page_w": 768,
+      "type": {
+        "body": 0,
+        "h1": 0,
+        "h2": 0,
+        "h3": 0
+      },
+      "width": 768
+    },
+    {
+      "blocks": [
+        {
+          "background": "#f4f6f7",
+          "h": 900,
+          "pad": [
+            0,
+            15,
+            0,
+            15
+          ],
+          "per_row": 1,
+          "tag": "main",
+          "w": 390,
+          "y": 0
+        },
+        {
+          "h": 63,
+          "pad": [
+            30,
+            0,
+            18,
+            0
+          ],
+          "per_row": 1,
+          "tag": "footer",
+          "w": 175,
+          "y": 837
+        }
+      ],
+      "page_h": 900,
+      "page_w": 390,
+      "type": {
+        "body": 0,
+        "h1": 0,
+        "h2": 0,
+        "h3": 0
+      },
+      "width": 390
+    }
+  ],
+  "links": [
+    {
+      "href": "http://127.0.0.1:56537/th/forgotpassword",
+      "text": "ลืมรหัสผ่าน?"
+    }
+  ],
+  "meta": {
+    "description": "",
+    "icons": [
+      "data:,"
+    ],
+    "og_image": "",
+    "og_title": "",
+    "theme_color": "#1d2021"
+  },
+  "outline": [
+    {
+      "background": "#f4f6f7",
+      "box": {
+        "h": 900,
+        "w": 1440,
+        "x": 0,
+        "y": 0
+      },
+      "class": "auth-page auth-login",
+      "color": "#333333",
+      "depth": 3,
+      "display": "flex",
+      "flex": "column",
+      "font": "14px 400",
+      "tag": "main"
+    },
+    {
+      "box": {
+        "h": 313,
+        "w": 400,
+        "x": 520,
+        "y": 205
+      },
+      "class": "auth-form",
+      "color": "#333333",
+      "depth": 4,
+      "display": "block",
+      "font": "14px 400",
+      "id": "login-form",
+      "tag": "form"
+    },
+    {
+      "background": "#6b6b6b",
+      "box": {
+        "h": 1,
+        "w": 1,
+        "x": 519,
+        "y": 204
+      },
+      "class": "sr-only",
+      "color": "#333333",
+      "depth": 5,
+      "font": "14px 400",
+      "tag": "button"
+    },
+    {
+      "background": "#ffffff",
+      "box": {
+        "h": 53,
+        "w": 400,
+        "x": 520,
+        "y": 205
+      },
+      "class": "auth-input",
+      "color": "#333333",
+      "depth": 5,
+      "font": "14px 400",
+      "id": "email",
+      "name": "email",
+      "placeholder": "อีเมล",
+      "tag": "input",
+      "type": "email"
+    },
+    {
+      "background": "#ffffff",
+      "box": {
+        "h": 53,
+        "w": 400,
+        "x": 520,
+        "y": 278
+      },
+      "class": "auth-input",
+      "color": "#333333",
+      "depth": 5,
+      "font": "14px 400",
+      "id": "password",
+      "name": "password",
+      "placeholder": "รหัสผ่าน",
+      "tag": "input",
+      "type": "password"
+    },
+    {
+      "box": {
+        "h": 17,
+        "w": 400,
+        "x": 520,
+        "y": 351
+      },
+      "class": "auth-forgot-link",
+      "color": "#656c6f",
+      "depth": 5,
+      "font": "14px 400",
+      "href": "http://127.0.0.1:56537/th/forgotpassword",
+      "tag": "a",
+      "text": "ลืมรหัสผ่าน?"
+    },
+    {
+      "background": "#f45e28",
+      "box": {
+        "h": 53,
+        "w": 400,
+        "x": 520,
+        "y": 465
+      },
+      "class": "auth-submit",
+      "color": "#ffffff",
+      "depth": 5,
+      "font": "17px 400",
+      "tag": "button",
+      "text": "เข้าสู่ระบบ"
+    },
+    {
+      "background": "#efefef",
+      "box": {
+        "h": 53,
+        "w": 400,
+        "x": 520,
+        "y": 584
+      },
+      "class": "auth-secondary",
+      "color": "#333333",
+      "depth": 5,
+      "font": "15px 400",
+      "tag": "button",
+      "text": "เข้าสู่ระบบด้วยบัญชีร้านค้า"
+    },
+    {
+      "box": {
+        "h": 63,
+        "w": 175,
+        "x": 632,
+        "y": 837
+      },
+      "class": "auth-footer",
+      "color": "#686262",
+      "depth": 4,
+      "display": "block",
+      "font": "13px 400",
+      "tag": "footer"
+    }
+  ],
+  "page": {
+    "h": 900,
+    "w": 1440
+  },
+  "text": "R Restaurant POS อีเมล รหัสผ่าน ลืมรหัสผ่าน? เข้าสู่ระบบ หรือ เข้าสู่ระบบด้วยบัญชีร้านค้า © 2026 Restaurant workspace",
+  "title": "Restaurant POS",
+  "unreadable_stylesheets": 0,
+  "url": "http://127.0.0.1:56537/th/login",
+  "viewport": {
+    "h": 900,
+    "w": 1440
+  }
+}

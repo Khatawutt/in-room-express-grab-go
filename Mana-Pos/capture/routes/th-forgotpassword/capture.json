@@ -1,0 +1,562 @@
+{
+  "a11y": {
+    "images_without_alt": 1,
+    "landmarks": {},
+    "lang": "",
+    "unnamed_controls": 0,
+    "unnamed_examples": []
+  },
+  "assets": {
+    "background_images": [],
+    "fonts": [],
+    "images": [
+      {
+        "alt": "",
+        "h": 48,
+        "src": "https://owner.foodstory.co/images/logo/wongnai_pos_logo.svg",
+        "w": 123
+      },
+      {
+        "alt": "",
+        "h": 40,
+        "src": "https://owner.foodstory.co/images/loading-blue.gif",
+        "w": 40
+      }
+    ],
+    "inline_scripts": 3,
+    "requests": [
+      {
+        "bytes": 0,
+        "type": "link",
+        "url": "https://owner.foodstory.co/plugins/bootstrap/css/bootstrap.min.css"
+      },
+      {
+        "bytes": 0,
+        "type": "link",
+        "url": "https://owner.foodstory.co/plugins/bootstrap-validator/css/bootstrapValidator.min.css"
+      },
+      {
+        "bytes": 0,
+        "type": "link",
+        "url": "https://owner.foodstory.co/css/wnds2-hex-code.css"
+      },
+      {
+        "bytes": 1984,
+        "type": "link",
+        "url": "https://owner.foodstory.co/css/Owner/login.css"
+      },
+      {
+        "bytes": 0,
+        "type": "script",
+        "url": "https://owner.foodstory.co/plugins/bootstrap/js/bootstrap.min.js"
+      },
+      {
+        "bytes": 0,
+        "type": "script",
+        "url": "https://ajax.googleapis.com/ajax/libs/jquery/3.5.0/jquery.min.js"
+      },
+      {
+        "bytes": 0,
+        "type": "script",
+        "url": "https://owner.foodstory.co/plugins/bootstrap-validator/js/bootstrapValidator.min.js"
+      },
+      {
+        "bytes": 0,
+        "type": "img",
+        "url": "https://owner.foodstory.co/images/logo/wongnai_pos_logo.svg"
+      },
+      {
+        "bytes": 0,
+        "type": "img",
+        "url": "https://owner.foodstory.co/images/loading-blue.gif"
+      },
+      {
+        "bytes": 1460,
+        "type": "script",
+        "url": "https://owner.foodstory.co/js/validation/owner/forgot.js"
+      },
+      {
+        "bytes": 0,
+        "type": "script",
+        "url": "https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092"
+      },
+      {
+        "bytes": 0,
+        "type": "script",
+        "url": "https://www.google-analytics.com/analytics.js"
+      },
+      {
+        "bytes": 0,
+        "type": "xmlhttprequest",
+        "url": "https://www.google-analytics.com/j/collect"
+      },
+      {
+        "bytes": 300,
+        "type": "xmlhttprequest",
+        "url": "https://owner.foodstory.co/cdn-cgi/rum"
+      },
+      {
+        "bytes": 0,
+        "type": "script",
+        "url": "https://www.googletagmanager.com/gtag/js"
+      },
+      {
+        "bytes": 0,
+        "type": "fetch",
+        "url": "https://analytics.google.com/g/collect"
+      },
+      {
+        "bytes": 0,
+        "type": "beacon",
+        "url": "https://stats.g.doubleclick.net/g/collect"
+      },
+      {
+        "bytes": 0,
+        "type": "fetch",
+        "url": "https://www.google.com/measurement/conversion"
+      },
+      {
+        "bytes": 0,
+        "type": "fetch",
+        "url": "https://analytics.google.com/g/collect"
+      },
+      {
+        "bytes": 342,
+        "type": "img",
+        "url": "https://www.google.co.th/ads/ga-audiences"
+      }
+    ],
+    "scripts": [
+      "https://www.googletagmanager.com/gtag/js?id=G-899NTX3J9M&cx=c&_slc=1",
+      "https://www.google-analytics.com/analytics.js",
+      "https://ajax.googleapis.com/ajax/libs/jquery/3.5.0/jquery.min.js",
+      "https://owner.foodstory.co/plugins/bootstrap/js/bootstrap.min.js",
+      "https://owner.foodstory.co/plugins/bootstrap-validator/js/bootstrapValidator.min.js?v=posc30466",
+      "https://owner.foodstory.co/js/validation/owner/forgot.js",
+      "https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092"
+    ],
+    "stylesheets": [
+      "https://owner.foodstory.co/plugins/bootstrap/css/bootstrap.min.css",
+      "https://owner.foodstory.co/plugins/bootstrap-validator/css/bootstrapValidator.min.css",
+      "https://owner.foodstory.co/css/Owner/login.css?1796706274",
+      "https://owner.foodstory.co/css/wnds2-hex-code.css"
+    ]
+  },
+  "breakpoints": [
+    {
+      "count": 11,
+      "px": 767,
+      "query": "max-width 767px"
+    },
+    {
+      "count": 34,
+      "px": 768,
+      "query": "min-width 768px"
+    },
+    {
+      "count": 5,
+      "px": 991,
+      "query": "max-width 991px"
+    },
+    {
+      "count": 8,
+      "px": 992,
+      "query": "min-width 992px"
+    },
+    {
+      "count": 5,
+      "px": 1199,
+      "query": "max-width 1199px"
+    },
+    {
+      "count": 7,
+      "px": 1200,
+      "query": "min-width 1200px"
+    }
+  ],
+  "design": {
+    "backgrounds": [
+      {
+        "count": 2,
+        "value": "#f4f6f7"
+      },
+      {
+        "count": 1,
+        "value": "#ffffff"
+      },
+      {
+        "count": 1,
+        "value": "#f45e28"
+      }
+    ],
+    "css_variables": {
+      "--wnds2-blue-100": "#D8F0FD",
+      "--wnds2-blue-200": "#BEE6FA",
+      "--wnds2-blue-300": "#8CD1F6",
+      "--wnds2-blue-400": "#5CBCF1",
+      "--wnds2-blue-500": "#2DA8ED",
+      "--wnds2-blue-600": "#0093E8",
+      "--wnds2-blue-600-accent": "#0093E8",
+      "--wnds2-blue-700": "#0070A8",
+      "--wnds2-blue-800": "#005B89",
+      "--wnds2-blue-900": "#002A40",
+      "--wnds2-custom-127680": "#127680",
+      "--wnds2-custom-48ccd9": "#48CCD9",
+      "--wnds2-dashboard-banner": "url('/images/dashboard-card-header-background.svg')",
+      "--wnds2-gray-100": "#DEE2E4",
+      "--wnds2-gray-150": "#C9CED0",
+      "--wnds2-gray-25-backgroundcontrast": "#F4F6F7",
+      "--wnds2-gray-250": "#B4BABD",
+      "--wnds2-gray-300-placeholder": "#A0A6A9",
+      "--wnds2-gray-50": "#EDF0F2",
+      "--wnds2-gray-500": "#787F83",
+      "--wnds2-gray-550": "#656C6F",
+      "--wnds2-gray-650": "#53595C",
+      "--wnds2-gray-700-primarytext": "#3D4245",
+      "--wnds2-gray-75": "#E9ECEE",
+      "--wnds2-gray-800": "#2E3335",
+      "--wnds2-gray-850": "#282D2E",
+      "--wnds2-gray-900": "#1D2021",
+      "--wnds2-green-100": "#C9F5DD",
+      "--wnds2-green-200": "#A4EBC4",
+      "--wnds2-green-300": "#69D89B",
+      "--wnds2-green-400": "#35C676",
+      "--wnds2-green-500": "#0AB356",
+      "--wnds2-green-600": "#00A838",
+      "--wnds2-green-700": "#008E33",
+      "--wnds2-green-800": "#00742C",
+      "--wnds2-green-900": "#00401C",
+      "--wnds2-orange-10": "#FFF4F0",
+      "--wnds2-orange-100": "#FEE4DB",
+      "--wnds2-orange-200": "#FDD5C6",
+      "--wnds2-orange-300": "#FBB69E",
+      "--wnds2-orange-400": "#F89876",
+      "--wnds2-orange-500": "#F67B4F",
+      "--wnds2-orange-600": "#F45E28",
+      "--wnds2-orange-600-rgb": "244, 94, 40",
+      "--wnds2-orange-700": "#C74718",
+      "--wnds2-orange-800": "#9A330D",
+      "--wnds2-orange-900": "#401200",
+      "--wnds2-red-100": "#FFDCD8",
+      "--wnds2-red-200": "#FFC7C0",
+      "--wnds2-red-300": "#FF9D90",
+      "--wnds2-red-400": "#FF7260",
+      "--wnds2-red-500": "#FF4831",
+      "--wnds2-red-600": "#FF1D00",
+      "--wnds2-red-700": "#CF1400",
+      "--wnds2-red-800": "#9F0D00",
+      "--wnds2-red-900": "#400400",
+      "--wnds2-white": "#FFFFFF",
+      "--wnds2-yellow-100": "#FEF1D4",
+      "--wnds2-yellow-200": "#FCE8BC",
+      "--wnds2-yellow-300": "#FAD88B",
+      "--wnds2-yellow-400": "#F7C85C",
+      "--wnds2-yellow-500": "#F5B92D",
+      "--wnds2-yellow-600": "#F2AA00",
+      "--wnds2-yellow-700": "#CC8A00",
+      "--wnds2-yellow-800": "#A76B00",
+      "--wnds2-yellow-900": "#5C3600"
+    },
+    "font_faces": [
+      {
+        "family": "Glyphicons Halflings",
+        "status": "unloaded",
+        "style": "normal",
+        "weight": "normal"
+      }
+    ],
+    "font_sizes": [
+      {
+        "count": 1,
+        "value": "14px"
+      },
+      {
+        "count": 1,
+        "value": "13px"
+      }
+    ],
+    "font_weights": [
+      {
+        "count": 2,
+        "value": "400"
+      }
+    ],
+    "fonts": [
+      {
+        "count": 1,
+        "value": "\"Helvetica Neue\", Helvetica, Arial, sans-serif"
+      },
+      {
+        "count": 1,
+        "value": "Arial"
+      }
+    ],
+    "max_widths": [],
+    "radii": [
+      {
+        "count": 1,
+        "value": "10px"
+      },
+      {
+        "count": 1,
+        "value": "4px"
+      },
+      {
+        "count": 1,
+        "value": "5px"
+      }
+    ],
+    "shadows": [
+      {
+        "count": 1,
+        "value": "rgba(0, 0, 0, 0.075) 0px 1px 1px 0px inset"
+      }
+    ],
+    "spacing": [
+      {
+        "count": 5,
+        "value": "15px"
+      },
+      {
+        "count": 4,
+        "value": "8px"
+      },
+      {
+        "count": 3,
+        "value": "40px"
+      },
+      {
+        "count": 3,
+        "value": "10px"
+      },
+      {
+        "count": 2,
+        "value": "6px"
+      },
+      {
+        "count": 1,
+        "value": "20px"
+      },
+      {
+        "count": 1,
+        "value": "50px"
+      },
+      {
+        "count": 1,
+        "value": "30px"
+      },
+      {
+        "count": 1,
+        "value": "42.5px"
+      },
+      {
+        "count": 1,
+        "value": "12px"
+      },
+      {
+        "count": 1,
+        "value": "204px"
+      }
+    ],
+    "text_colors": [
+      {
+        "count": 1,
+        "value": "#337ab7"
+      },
+      {
+        "count": 1,
+        "value": "#686262"
+      }
+    ]
+  },
+  "forms": [
+    {
+      "action": "/api/doForgot",
+      "fields": [
+        {
+          "label": "",
+          "name": "",
+          "placeholder": "",
+          "required": false,
+          "tag": "button",
+          "type": "submit"
+        },
+        {
+          "label": "",
+          "name": "email",
+          "placeholder": "อีเมล",
+          "required": false,
+          "tag": "input",
+          "type": "text"
+        },
+        {
+          "label": "",
+          "name": "",
+          "placeholder": "",
+          "required": false,
+          "tag": "input",
+          "type": "submit"
+        }
+      ],
+      "method": "post"
+    }
+  ],
+  "headings": [],
+  "health": {
+    "errors": [],
+    "failed_requests": []
+  },
+  "lang": "",
+  "layouts": [
+    {
+      "blocks": [],
+      "page_h": 900,
+      "page_w": 1440,
+      "type": {
+        "body": 0,
+        "h1": 0,
+        "h2": 0,
+        "h3": 0
+      },
+      "width": 1440
+    },
+    {
+      "blocks": [],
+      "page_h": 900,
+      "page_w": 768,
+      "type": {
+        "body": 0,
+        "h1": 0,
+        "h2": 0,
+        "h3": 0
+      },
+      "width": 768
+    },
+    {
+      "blocks": [],
+      "page_h": 900,
+      "page_w": 390,
+      "type": {
+        "body": 0,
+        "h1": 0,
+        "h2": 0,
+        "h3": 0
+      },
+      "width": 390
+    }
+  ],
+  "links": [
+    {
+      "href": "https://owner.foodstory.co/th/login",
+      "text": "เข้าสู่ระบบ"
+    }
+  ],
+  "meta": {
+    "description": "",
+    "icons": [
+      "https://owner.foodstory.co/images/logo/wongnai_pos_logo.svg",
+      "https://owner.foodstory.co/images/logo/wongnai_pos_logo.svg",
+      "https://owner.foodstory.co/images/icon/home_sceen/web_report@57.png",
+      "https://owner.foodstory.co/images/icon/home_sceen/web_report@72.png",
+      "https://owner.foodstory.co/images/icon/home_sceen/web_report@114.png",
+      "https://owner.foodstory.co/images/icon/home_sceen/web_report@144.png"
+    ],
+    "og_image": "",
+    "og_title": "",
+    "theme_color": ""
+  },
+  "outline": [
+    {
+      "alt": "",
+      "box": {
+        "h": 105,
+        "w": 90,
+        "x": 675,
+        "y": 0
+      },
+      "color": "#333333",
+      "depth": 3,
+      "font": "14px 400",
+      "id": "logo-image",
+      "src": "https://owner.foodstory.co/images/logo/wongnai_pos_logo.svg",
+      "tag": "img"
+    },
+    {
+      "box": {
+        "h": 34,
+        "w": 400,
+        "x": 520,
+        "y": 105
+      },
+      "class": "form-horizontal col-centered bv-form",
+      "color": "#333333",
+      "depth": 3,
+      "display": "block",
+      "font": "14px 400",
+      "id": "forgotForm",
+      "tag": "form"
+    },
+    {
+      "background": "#ffffff",
+      "box": {
+        "h": 34,
+        "w": 400,
+        "x": 520,
+        "y": 105
+      },
+      "class": "form-control",
+      "color": "#555555",
+      "depth": 6,
+      "font": "14px 400",
+      "id": "email",
+      "name": "email",
+      "placeholder": "อีเมล",
+      "tag": "input",
+      "type": "text"
+    },
+    {
+      "background": "#f45e28",
+      "box": {
+        "h": 36,
+        "w": 400,
+        "x": 520,
+        "y": 154
+      },
+      "class": "col-xs-12",
+      "color": "#ffffff",
+      "depth": 4,
+      "font": "14px 400",
+      "id": "btn_submit",
+      "name": "",
+      "placeholder": "",
+      "tag": "input",
+      "type": "submit"
+    },
+    {
+      "box": {
+        "h": 16,
+        "w": 58,
+        "x": 862,
+        "y": 202
+      },
+      "color": "#337ab7",
+      "depth": 5,
+      "font": "14px 400",
+      "href": "https://owner.foodstory.co/th/login",
+      "tag": "a",
+      "text": "เข้าสู่ระบบ"
+    }
+  ],
+  "page": {
+    "h": 900,
+    "w": 1440
+  },
+  "text": "เข้าสู่ระบบ © 2024 Wongnai Media Co., Ltd. | All Rights Reserved",
+  "title": "Wongnai POS :: Owner",
+  "unreadable_stylesheets": 0,
+  "url": "https://owner.foodstory.co/th/forgotpassword",
+  "viewport": {
+    "h": 900,
+    "w": 1440
+  }
+}

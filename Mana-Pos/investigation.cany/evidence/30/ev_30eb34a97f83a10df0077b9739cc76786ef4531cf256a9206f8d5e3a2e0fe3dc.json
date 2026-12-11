@@ -1,0 +1,326 @@
+{
+  "id": "ev_30eb34a97f83a10df0077b9739cc76786ef4531cf256a9206f8d5e3a2e0fe3dc",
+  "subject": {
+    "kind": "website",
+    "name": "https://owner.foodstory.co/"
+  },
+  "operation": "web_site_capture",
+  "params": {
+    "include_html": true,
+    "max_height": 12000,
+    "noise_pass": true,
+    "visitor_view": false,
+    "widths": [
+      1440,
+      768,
+      390
+    ]
+  },
+  "result": {
+    "counts": {
+      "forms": 1,
+      "headings": 0,
+      "images": 3,
+      "links": 2,
+      "outline": 8
+    },
+    "design": {
+      "backgrounds": [
+        {
+          "count": 3,
+          "value": "#ffffff"
+        },
+        {
+          "count": 1,
+          "value": "#f4f6f7"
+        },
+        {
+          "count": 1,
+          "value": "#f45e28"
+        },
+        {
+          "count": 1,
+          "value": "#efefef"
+        }
+      ],
+      "css_variables": {
+        "--wnds2-blue-100": "#D8F0FD",
+        "--wnds2-blue-200": "#BEE6FA",
+        "--wnds2-blue-300": "#8CD1F6",
+        "--wnds2-blue-400": "#5CBCF1",
+        "--wnds2-blue-500": "#2DA8ED",
+        "--wnds2-blue-600": "#0093E8",
+        "--wnds2-blue-600-accent": "#0093E8",
+        "--wnds2-blue-700": "#0070A8",
+        "--wnds2-blue-800": "#005B89",
+        "--wnds2-blue-900": "#002A40",
+        "--wnds2-custom-127680": "#127680",
+        "--wnds2-custom-48ccd9": "#48CCD9",
+        "--wnds2-dashboard-banner": "url('/images/dashboard-card-header-background.svg')",
+        "--wnds2-gray-100": "#DEE2E4",
+        "--wnds2-gray-150": "#C9CED0",
+        "--wnds2-gray-25-backgroundcontrast": "#F4F6F7",
+        "--wnds2-gray-250": "#B4BABD",
+        "--wnds2-gray-300-placeholder": "#A0A6A9",
+        "--wnds2-gray-50": "#EDF0F2",
+        "--wnds2-gray-500": "#787F83",
+        "--wnds2-gray-550": "#656C6F",
+        "--wnds2-gray-650": "#53595C",
+        "--wnds2-gray-700-primarytext": "#3D4245",
+        "--wnds2-gray-75": "#E9ECEE",
+        "--wnds2-gray-800": "#2E3335",
+        "--wnds2-gray-850": "#282D2E",
+        "--wnds2-gray-900": "#1D2021",
+        "--wnds2-green-100": "#C9F5DD",
+        "--wnds2-green-200": "#A4EBC4",
+        "--wnds2-green-300": "#69D89B",
+        "--wnds2-green-400": "#35C676",
+        "--wnds2-green-500": "#0AB356",
+        "--wnds2-green-600": "#00A838",
+        "--wnds2-green-700": "#008E33",
+        "--wnds2-green-800": "#00742C",
+        "--wnds2-green-900": "#00401C",
+        "--wnds2-orange-10": "#FFF4F0",
+        "--wnds2-orange-100": "#FEE4DB",
+        "--wnds2-orange-200": "#FDD5C6",
+        "--wnds2-orange-300": "#FBB69E",
+        "--wnds2-orange-400": "#F89876",
+        "--wnds2-orange-500": "#F67B4F",
+        "--wnds2-orange-600": "#F45E28",
+        "--wnds2-orange-600-rgb": "244, 94, 40",
+        "--wnds2-orange-700": "#C74718",
+        "--wnds2-orange-800": "#9A330D",
+        "--wnds2-orange-900": "#401200",
+        "--wnds2-red-100": "#FFDCD8",
+        "--wnds2-red-200": "#FFC7C0",
+        "--wnds2-red-300": "#FF9D90",
+        "--wnds2-red-400": "#FF7260",
+        "--wnds2-red-500": "#FF4831",
+        "--wnds2-red-600": "#FF1D00",
+        "--wnds2-red-700": "#CF1400",
+        "--wnds2-red-800": "#9F0D00",
+        "--wnds2-red-900": "#400400",
+        "--wnds2-white": "#FFFFFF",
+        "--wnds2-yellow-100": "#FEF1D4",
+        "--wnds2-yellow-200": "#FCE8BC",
+        "--wnds2-yellow-300": "#FAD88B",
+        "--wnds2-yellow-400": "#F7C85C",
+        "--wnds2-yellow-500": "#F5B92D",
+        "--wnds2-yellow-600": "#F2AA00",
+        "--wnds2-yellow-700": "#CC8A00",
+        "--wnds2-yellow-800": "#A76B00",
+        "--wnds2-yellow-900": "#5C3600"
+      },
+      "font_faces": [
+        {
+          "family": "Glyphicons Halflings",
+          "status": "unloaded",
+          "style": "normal",
+          "weight": "normal"
+        },
+        {
+          "family": "FontAwesome",
+          "status": "loaded",
+          "style": "normal",
+          "weight": "normal"
+        }
+      ],
+      "font_sizes": [
+        {
+          "count": 2,
+          "value": "14px"
+        },
+        {
+          "count": 1,
+          "value": "15px"
+        },
+        {
+          "count": 1,
+          "value": "13px"
+        }
+      ],
+      "font_weights": [
+        {
+          "count": 4,
+          "value": "400"
+        }
+      ],
+      "fonts": [
+        {
+          "count": 3,
+          "value": "\"Helvetica Neue\", Helvetica, Arial, sans-serif"
+        },
+        {
+          "count": 1,
+          "value": "Arial"
+        }
+      ],
+      "max_widths": [
+        {
+          "count": 1,
+          "value": "500px"
+        }
+      ],
+      "radii": [
+        {
+          "count": 3,
+          "value": "8px"
+        },
+        {
+          "count": 1,
+          "value": "10px"
+        },
+        {
+          "count": 1,
+          "value": "5px"
+        }
+      ],
+      "shadows": [
+        {
+          "count": 2,
+          "value": "rgba(0, 0, 0, 0.075) 0px 1px 1px 0px inset"
+        },
+        {
+          "count": 1,
+          "value": "rgba(0, 0, 0, 0.08) 0px 2px 6px 0px"
+        }
+      ],
+      "spacing": [
+        {
+          "count": 14,
+          "value": "10px"
+        },
+        {
+          "count": 12,
+          "value": "15px"
+        },
+        {
+          "count": 6,
+          "value": "6px"
+        },
+        {
+          "count": 6,
+          "value": "12px"
+        },
+        {
+          "count": 4,
+          "value": "8px"
+        },
+        {
+          "count": 3,
+          "value": "40px"
+        },
+        {
+          "count": 2,
+          "value": "50px"
+        },
+        {
+          "count": 2,
+          "value": "30px"
+        },
+        {
+          "count": 2,
+          "value": "5px"
+        },
+        {
+          "count": 1,
+          "value": "20px"
+        },
+        {
+          "count": 1,
+          "value": "204px"
+        }
+      ],
+      "text_colors": [
+        {
+          "count": 1,
+          "value": "#656c6f"
+        },
+        {
+          "count": 1,
+          "value": "#777777"
+        },
+        {
+          "count": 1,
+          "value": "#333333"
+        },
+        {
+          "count": 1,
+          "value": "#686262"
+        }
+      ]
+    },
+    "files": [
+      "README.md",
+      "capture.json"
+    ],
+    "html_bytes": 11792,
+    "output_directory": "D:\\Dev\\Craft Anything\\capture",
+    "screenshots": [
+      {
+        "css_width": 1440,
+        "cut": false,
+        "file": "screenshot-1440.png",
+        "height": 900,
+        "noise_tiles": 0,
+        "sha256": "589de4c30f4350e4c23bf16d529620ebd792b14299bb7aa2a8bee61fb01c5b6e",
+        "width": 1440
+      },
+      {
+        "css_width": 768,
+        "cut": false,
+        "file": "screenshot-768.png",
+        "height": 900,
+        "noise_tiles": 0,
+        "sha256": "df1a4ba42f9897ccedf68f2c221067287998aeb1f1aa35eb535edf68b5307bfe",
+        "width": 768
+      },
+      {
+        "css_width": 390,
+        "cut": false,
+        "file": "screenshot-390.png",
+        "height": 900,
+        "noise_tiles": 0,
+        "sha256": "a507ea9f0efbe2b886137d2550bc5173f1537bd72b3363c863a2f1ca260da713",
+        "width": 390
+      }
+    ],
+    "title": "Wongnai POS :: Owner",
+    "url": "https://owner.foodstory.co/"
+  },
+  "summary": "Captured https://owner.foodstory.co/: 3 screenshot(s), 8 outline items, 0 headings, 3 images, 2 links, 1 forms → D:\\Dev\\Craft Anything\\capture.",
+  "confidence": "observed",
+  "authority": "our-run",
+  "environment": {
+    "clean_room": false,
+    "engine": "cdp",
+    "engine_version": "1.3",
+    "host": "windows-x86_64"
+  },
+  "limitations": [
+    {
+      "code": "one_state",
+      "message": "One state of the page: menus, dialogs and content behind interactions are not opened."
+    },
+    {
+      "code": "cross_origin_css",
+      "message": "CSS custom properties and breakpoints from cross-origin stylesheets can't be read."
+    }
+  ],
+  "coverage": {
+    "status": "complete",
+    "examined": 3,
+    "total": 3
+  },
+  "locations": [
+    {
+      "kind": "url",
+      "value": "https://owner.foodstory.co/"
+    },
+    {
+      "kind": "path",
+      "value": "D:\\Dev\\Craft Anything\\capture"
+    }
+  ],
+  "links": []
+}
