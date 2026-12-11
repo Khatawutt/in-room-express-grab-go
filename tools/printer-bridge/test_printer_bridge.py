@@ -23,6 +23,8 @@ class PrinterBridgeTests(unittest.TestCase):
         bridge.last_error.clear()
         bridge.failed_attempts.clear()
         bridge.recent_print_timestamps.clear()
+        self.prev_text_mode = bridge.CONFIG.get("textMode")
+        bridge.CONFIG["textMode"] = "text"  # เทสต์รูปแบบข้อความเดิม (โหมดภาพมีเทสต์แยก)
         self.future_iso = (datetime.now(timezone.utc) + timedelta(minutes=5)).isoformat()
         self.order = {
             "orderId": "TEST-1",
@@ -42,6 +44,10 @@ class PrinterBridgeTests(unittest.TestCase):
         }
 
     def tearDown(self):
+        if self.prev_text_mode is None:
+            bridge.CONFIG.pop("textMode", None)
+        else:
+            bridge.CONFIG["textMode"] = self.prev_text_mode
         bridge.ledger = self.prev_ledger
         bridge.last_error.clear()
         bridge.failed_attempts.clear()
@@ -325,6 +331,32 @@ class PrinterBridgeTests(unittest.TestCase):
             self.assertLessEqual(bridge.display_width(clean), 48, clean)
         self.assertTrue(any(line.startswith("    Pizza Burrata") for line in name_lines))
         self.assertTrue(any("หมายเหตุ: Large, Thin crust" in line for line in name_lines))
+
+    def test_image_mode_prints_thai_as_raster_without_code_page_text(self):
+        bridge.CONFIG["textMode"] = "image"
+        self.assertEqual(bridge.text_mode(), "image")
+        order = dict(self.order, items=[
+            {"name": "สปาเก็ตตี้พริกแห้งเบคอน-Bacon & Dried Chilli Spaghetti", "quantity": 1, "status": "Pending", "station": "KITCHEN"},
+            {"name": "เนื้อพิคานย่าลุยไฟ-Flame-Grilled Picanha Steak [Medium]", "quantity": 1, "status": "Pending", "station": "KITCHEN"},
+        ], payment="Credit Card / ชำระที่ร้าน (pay at restaurant)")
+        job = bridge.escpos_job(order, "KITCHEN")
+        self.assertGreater(job.count(b"\x1d\x76\x30\x00"), 10)
+        # ไม่มีไบต์ภาษาไทย (TIS-620 0xA1-0xFB) หลุดไปเป็นตัวอักษร — ไม่ขึ้นกับ code page ของเครื่องพิมพ์อีก
+        self.assertNotIn("ครัว".encode("cp874"), job)
+        self.assertNotIn(b"Bacon", job)
+        self.assertTrue(job.startswith(b"\x1b\x40"))
+        self.assertTrue(job.endswith(b"\x1d\x56\x42\x00"))
+
+    def test_image_mode_lines_fit_paper_width(self):
+        bridge.CONFIG["textMode"] = "image"
+        ticket = bridge.Ticket("image", 48, 576)
+        ticket += b"\x1b\x45\x01\x1d\x21\x01"
+        ticket.line("12 x พิซซ่าพาร์ม่าแฮมร็อกเก็ตบูราต้าชีสสดเตาถ่านสูตรพิเศษของเชฟประจำร้าน", "     ")
+        data = bytes(ticket.data)
+        rasters = data.split(b"\x1d\x76\x30\x00")[1:]
+        self.assertGreaterEqual(len(rasters), 2)  # ชื่อยาวตัดเป็นหลายบรรทัด
+        for raster in rasters:
+            self.assertEqual(raster[0] + raster[1] * 256, 72)  # 576 จุด = 72 ไบต์ต่อแถว
 
     def test_failed_printer_attempts_are_capped_to_prevent_infinite_loop(self):
         with (

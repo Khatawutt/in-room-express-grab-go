@@ -13,7 +13,7 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from PIL import Image, ImageOps
+from PIL import Image, ImageDraw, ImageFont, ImageOps, features
 
 
 ROOT = Path(__file__).resolve().parent
@@ -21,6 +21,7 @@ CONFIG_ARGS = [arg for arg in sys.argv[1:] if arg.lower().endswith(".json")]
 CONFIG_PATH = Path(CONFIG_ARGS[0]) if CONFIG_ARGS else ROOT / "config.json"
 EXAMPLE_CONFIG_PATH = ROOT / "config.example.json"
 
+BRIDGE_VERSION = "2026-12-11-thai-image"
 STATION_ROUTES = ("KITCHEN", "PIZZA", "BAR")
 PRINT_ROUTES = ("KITCHEN", "PIZZA", "BAR", "RECEIPT")
 SKIP_STATUSES = {"cancelled", "completed"}
@@ -368,46 +369,47 @@ def _shares_word(left, right):
     return bool(words(left) & words(right))
 
 
-def wrap_line(text, width, indent=""):
+def wrap_line(text, width, indent="", measure=None):
     """ตัดบรรทัดตามความกว้างที่พิมพ์จริง (ไม่นับสระบน/ล่าง วรรณยุกต์) บรรทัดต่อไปย่อหน้าเท่ากันทุกเมนู."""
     raw = str(text or "")
     lead = raw[:len(raw) - len(raw.lstrip(" "))]  # ย่อหน้าบรรทัดแรก (เช่น 4 ช่องของชื่ออังกฤษ)
     words = re.sub(r"\s+", " ", raw).strip().split(" ")
+    measure = measure or display_width
     limit = max(8, width)
     lines, current = [], lead
 
     def room_left(line):
-        return limit - display_width(line)
+        return limit - measure(line)
 
     def take(word, room):
         # ตัดคำยาว (ภาษาไทยไม่มีเว้นวรรค) ตามช่องที่เหลือ โดยไม่แยกสระ/วรรณยุกต์ออกจากตัวอักษร
-        cut, seen = 0, 0
+        cut = 0
         for pos, char in enumerate(word):
-            if not THAI_COMBINING_RE.match(char):
-                if seen == room:
-                    break
-                seen += 1
+            if not THAI_COMBINING_RE.match(char) and measure(word[:pos + 1]) > room:
+                break
             cut = pos + 1
         return word[:cut], word[cut:]
 
     for word in words:
         sep = "" if current.strip() == "" else " "
-        if display_width(word) + len(sep) <= room_left(current):
+        if measure(word) + measure(sep) <= room_left(current):
             current += sep + word
             continue
-        if display_width(word) <= limit - display_width(indent):
+        if measure(word) <= limit - measure(indent):
             lines.append(current)  # คำสั้นพอ — ขึ้นบรรทัดใหม่ทั้งคำ
             current = indent + word
             continue
         # คำยาวเกินหนึ่งบรรทัด — เติมบรรทัดปัจจุบันให้เต็มก่อน แล้วต่อบรรทัดถัดไป
         while word:
             sep = "" if current.strip() == "" else " "
-            room = room_left(current) - len(sep)
+            room = room_left(current) - measure(sep)
             if room <= 0:
                 lines.append(current)
                 current = indent
                 continue
             head, word = take(word, room)
+            if not head:
+                head, word = word[:1], word[1:]
             current += sep + head
             if word:
                 lines.append(current)
@@ -430,6 +432,146 @@ def money(value):
 def money_line(label, amount, width):
     value = "{:,.2f}".format(amount)
     return label + " " * max(1, width - display_width(label) - len(value)) + value
+
+
+THAI_UPPER_VOWELS = set("ัิีึื็")
+THAI_TONE_MARKS = set("่้๊๋์ํ")
+THAI_TALL_CONSONANTS = set("ปฝฟฬ")
+_FONT_CACHE = {}
+
+
+def thai_font_paths():
+    folder = Path(CONFIG.get("fontDir", "assets/fonts"))
+    if not folder.is_absolute():
+        folder = ROOT / folder
+    return folder / "Sarabun-Regular.ttf", folder / "Sarabun-Bold.ttf"
+
+
+def text_mode():
+    """"image" = พิมพ์ทุกบรรทัดเป็นภาพด้วยฟอนต์ไทย (ไม่พึ่งตารางภาษาในเครื่องพิมพ์), "text" = แบบเดิม."""
+    mode = str(CONFIG.get("textMode", "image")).strip().lower()
+    if mode == "image" and all(path.exists() for path in thai_font_paths()):
+        return "image"
+    return "text"
+
+
+def thai_font(size, bold):
+    key = (int(size), bool(bold))
+    if key not in _FONT_CACHE:
+        path = thai_font_paths()[1 if bold else 0]
+        # raqm จัดวางสระ/วรรณยุกต์ซ้อนได้สมบูรณ์ ถ้าเครื่องไม่มีจะใช้ BASIC + จัดเองใน draw_thai_text
+        engine = ImageFont.Layout.RAQM if features.check("raqm") else ImageFont.Layout.BASIC
+        _FONT_CACHE[key] = ImageFont.truetype(str(path), key[0], layout_engine=engine)
+    return _FONT_CACHE[key]
+
+
+def measure_text(text, font):
+    if font.layout_engine == ImageFont.Layout.RAQM:
+        return font.getlength(text)
+    return sum(font.getlength(char) for char in text if not THAI_COMBINING_RE.match(char))
+
+
+def draw_thai_text(draw, x, baseline, text, font):
+    """วาดข้อความไทยให้วรรณยุกต์ไม่ทับสระบน (เช่น ที่ น้ำ ตี๊) แม้เครื่องไม่มี raqm."""
+    if font.layout_engine == ImageFont.Layout.RAQM:
+        draw.text((x, baseline), text, font=font, fill=0, anchor="ls")
+        return
+    size = font.size
+    base = ""
+    prev = ""
+    for index, char in enumerate(text):
+        if THAI_COMBINING_RE.match(char):
+            dx = -0.12 * size if base in THAI_TALL_CONSONANTS else 0
+            dy = 0
+            following = text[index + 1] if index + 1 < len(text) else ""
+            if char in THAI_TONE_MARKS and (prev in THAI_UPPER_VOWELS or following == "ำ"):
+                dy = -0.3 * size  # ยกวรรณยุกต์ขึ้นเหนือสระบน / นิคหิตของ "ำ"
+            draw.text((x + dx, baseline + dy), char, font=font, fill=0, anchor="ls")
+        else:
+            draw.text((x, baseline), char, font=font, fill=0, anchor="ls")
+            x += font.getlength(char)
+            base = char
+        prev = char
+
+
+def raster_bytes(image):
+    bitmap = image.point(lambda value: 0 if value < 128 else 255).convert("1")
+    width_bytes = (bitmap.width + 7) // 8
+    padded = Image.new("1", (width_bytes * 8, bitmap.height), 1)
+    padded.paste(bitmap, (0, 0))
+    data = ImageOps.invert(padded.convert("L")).convert("1").tobytes()
+    return b"\x1d\x76\x30\x00" + bytes((width_bytes & 0xFF, width_bytes >> 8, padded.height & 0xFF, padded.height >> 8)) + data
+
+
+class Ticket:
+    """สะสมคำสั่ง ESC/POS ทีละบรรทัด — โหมดภาพจะวาดบรรทัดด้วยฟอนต์ไทยแทนการส่งตัวอักษร."""
+
+    STYLE_RE = re.compile(rb"\x1b\x45([\x00\x01])|\x1d\x21(.)|\x1b\x61([\x00-\x02])", re.S)
+    SIZES = {0x00: 26, 0x01: 36, 0x10: 36, 0x11: 50}
+
+    def __init__(self, mode, line_width, paper_dots):
+        self.mode = mode
+        self.line_width = line_width
+        self.paper_dots = paper_dots
+        self.data = bytearray()
+        self.bold = False
+        self.size = 0
+        self.align = 0
+
+    def __iadd__(self, chunk):
+        for match in self.STYLE_RE.finditer(bytes(chunk)):
+            if match.group(1) is not None:
+                self.bold = match.group(1) == b"\x01"
+            elif match.group(2) is not None:
+                self.size = match.group(2)[0]
+            else:
+                self.align = match.group(3)[0]
+        self.data += chunk
+        return self
+
+    def _font(self):
+        return thai_font(self.SIZES.get(self.size, 26), self.bold)
+
+    def _image_line(self, text, right=""):
+        font = self._font()
+        size = font.size
+        height = int(size * 1.72)
+        image = Image.new("L", (self.paper_dots, height), 255)
+        draw = ImageDraw.Draw(image)
+        baseline = int(size * 1.3)
+        if text and set(text) == {"-"}:
+            for x in range(0, self.paper_dots, 12):
+                draw.line((x, height // 2, x + 6, height // 2), fill=0, width=2)
+            return raster_bytes(image.crop((0, height // 2 - 6, self.paper_dots, height // 2 + 6)))
+        width = measure_text(text, font)
+        x = {1: (self.paper_dots - width) / 2, 2: self.paper_dots - width}.get(self.align, 0)
+        draw_thai_text(draw, max(0, x), baseline, text, font)
+        if right:
+            draw_thai_text(draw, self.paper_dots - measure_text(right, font), baseline, right, font)
+        return raster_bytes(image)
+
+    def line(self, text, indent=""):
+        """พิมพ์ข้อความหนึ่งรายการ ยาวเกินตัดบรรทัด บรรทัดต่อย่อหน้าตาม indent."""
+        text = str(text or "")
+        if self.mode != "image":
+            for part in wrap_line(text, self.line_width, indent) if indent else [text]:
+                self.data += escpos_text(part) + b"\n"
+            return self
+        if set(text.strip()) == {"-"}:
+            self.data += self._image_line("-")
+            return self
+        font = self._font()
+        clean = ZERO_WIDTH_RE.sub("", CONTROL_CHARS_RE.sub(" ", text))
+        for part in wrap_line(clean, self.paper_dots, indent, measure=lambda value: measure_text(value, font)):
+            self.data += self._image_line(part)
+        return self
+
+    def money(self, label_text, amount):
+        if self.mode != "image":
+            self.data += escpos_text(money_line(label_text, amount, self.line_width)) + b"\n"
+        else:
+            self.data += self._image_line(label_text, "{:,.2f}".format(amount))
+        return self
 
 
 def escpos_logo():
@@ -486,7 +628,9 @@ def escpos_job(order, route, items=None):
     divider = "-" * line_width
     selected_items = items if items is not None else active_order_items(order)
 
-    commands = bytearray()
+    mode = text_mode()
+    paper_dots = int(printer.get("paperWidthDots", CONFIG.get("paperWidthDots", 576)))
+    commands = Ticket(mode, line_width, paper_dots)
     commands += b"\x1b\x40"
     if cancel_chinese:
         # FS . cancels two-byte Chinese mode (e.g. GB18030) so 1-byte Thai CP874 prints cleanly.
@@ -497,30 +641,30 @@ def escpos_job(order, route, items=None):
         commands += escpos_logo()
         commands += b"\n"
     commands += b"\x1b\x45\x01\x1d\x21\x01"
-    commands += escpos_text("MANA RATCHAYOTHIN") + b"\n"
+    commands.line("MANA RATCHAYOTHIN", "  ")
     commands += b"\x1d\x21\x00\x1b\x45\x00"
     commands += b"\x1b\x61\x00"
     commands += b"\x1b\x45\x01\x1d\x21\x01"
-    commands += escpos_text(STATION_HEADERS[route]) + b"\n"
+    commands.line(STATION_HEADERS[route], "  ")
     commands += b"\x1d\x21\x00\x1b\x45\x00"
-    commands += escpos_text(divider) + b"\n"
+    commands.line(divider, "  ")
     receipt = route == "RECEIPT"
     # ใบสั่งงาน Station เป็นภาษาไทยล้วนเหมือนใบต้นฉบับ ใบเสร็จลูกค้าเป็นไทยคู่อังกฤษ
     label = (lambda th, en: th + " " + en) if receipt else (lambda th, en: th)
     commands += b"\x1b\x45\x01\x1d\x21\x11"
-    commands += escpos_text(label("ห้อง", "Room") + ": " + str(order.get("room", ""))) + b"\n"
+    commands.line(label("ห้อง", "Room") + ": " + str(order.get("room", "")), "  ")
     commands += b"\x1d\x21\x00\x1b\x45\x00"
-    commands += escpos_text(label("ออร์เดอร์", "Order") + ": " + str(order.get("orderId", ""))) + b"\n"
-    commands += escpos_text(label("เวลา", "Time") + ": " + str(order.get("time", ""))) + b"\n"
+    commands.line(label("ออร์เดอร์", "Order") + ": " + str(order.get("orderId", "")), "  ")
+    commands.line(label("เวลา", "Time") + ": " + str(order.get("time", "")), "  ")
     if order.get("name"):
         commands += b"\x1b\x45\x01"
-        commands += escpos_text(label("ลูกค้า", "Guest") + ": " + str(order.get("name", ""))) + b"\n"
+        commands.line(label("ลูกค้า", "Guest") + ": " + str(order.get("name", "")), "  ")
         commands += b"\x1b\x45\x00"
     if order.get("phone"):
         commands += b"\x1b\x45\x01"
-        commands += escpos_text(label("โทร", "Phone") + ": " + str(order.get("phone", ""))) + b"\n"
+        commands.line(label("โทร", "Phone") + ": " + str(order.get("phone", "")), "  ")
         commands += b"\x1b\x45\x00"
-    commands += escpos_text(divider) + b"\n"
+    commands.line(divider, "  ")
 
     item_count = 0
     for item in selected_items:
@@ -536,22 +680,19 @@ def escpos_job(order, route, items=None):
         #   หมายเหตุ    : ตัวหนา ย่อหน้า 4 ช่อง
         prefix = (str(quantity) if quantity not in ("", None) else "1") + " x "
         commands += b"\x1b\x45\x01\x1d\x21\x01"
-        for line in wrap_line(prefix + thai, line_width, " " * len(prefix)):
-            commands += escpos_text(line) + b"\n"
+        commands.line(prefix + thai, " " * len(prefix))
         commands += b"\x1d\x21\x00\x1b\x45\x00"
         if english and english.strip().lower() != thai.strip().lower():
-            for line in wrap_line("    " + english, line_width, "    "):
-                commands += escpos_text(line) + b"\n"
+            commands.line("    " + english, "    ")
         if note:
             commands += b"\x1b\x45\x01"
-            for line in wrap_line("    " + label("หมายเหตุ", "Note") + ": " + note, line_width, "      "):
-                commands += escpos_text(line) + b"\n"
+            commands.line("    " + label("หมายเหตุ", "Note") + ": " + note, "      ")
             commands += b"\x1b\x45\x00"
-    commands += escpos_text(divider) + b"\n"
+    commands.line(divider, "  ")
 
     # แสดงวิธีชำระเงินทุกใบ (ใบเสร็จลูกค้าและใบสั่งงาน Station)
     commands += b"\x1b\x45\x01"
-    commands += escpos_text(label("ชำระเงิน", "Payment") + ": " + str(order.get("payment", ""))) + b"\n"
+    commands.line(label("ชำระเงิน", "Payment") + ": " + str(order.get("payment", "")), "  ")
     commands += b"\x1b\x45\x00"
     if receipt:
         # ราคา ++ : แยกค่าอาหาร / Service Charge / VAT 7% (ออร์เดอร์เก่าที่ไม่มีข้อมูลนี้พิมพ์แค่ยอดรวม)
@@ -560,22 +701,22 @@ def escpos_job(order, route, items=None):
             service_charge = money(order.get("serviceCharge")) or Decimal("0.00")
             vat = money(order.get("vat")) or Decimal("0.00")
             sc_label = "ค่าบริการ Service Charge 10%" if service_charge > 0 else "ค่าบริการ Service Charge (ยกเว้น)"
-            commands += escpos_text(money_line("ค่าอาหาร Subtotal", subtotal, line_width)) + b"\n"
-            commands += escpos_text(money_line(sc_label, service_charge, line_width)) + b"\n"
-            commands += escpos_text(money_line("ภาษีมูลค่าเพิ่ม VAT 7%", vat, line_width)) + b"\n"
+            commands.money("ค่าอาหาร Subtotal", subtotal)
+            commands.money(sc_label, service_charge)
+            commands.money("ภาษีมูลค่าเพิ่ม VAT 7%", vat)
         commands += b"\x1b\x45\x01\x1d\x21\x01"
-        commands += escpos_text("ยอดรวม TOTAL: " + str(order.get("price", "") or "0") + " THB") + b"\n"
+        commands.line("ยอดรวม TOTAL: " + str(order.get("price", "") or "0") + " THB", "  ")
         commands += b"\x1d\x21\x00\x1b\x45\x00"
     else:
         station_name = STATION_NAMES_TH.get(route, route)
-        commands += escpos_text("สเตชัน " + station_name + " (" + route + ")  รวม " + str(item_count) + " รายการ") + b"\n"
+        commands.line("สเตชัน " + station_name + " (" + route + ")  รวม " + str(item_count) + " รายการ", "  ")
         commands += b"\x1b\x45\x01"
-        commands += escpos_text("ส่งห้อง " + str(order.get("room", ""))) + b"\n"
+        commands.line("ส่งห้อง " + str(order.get("room", "")), "  ")
         commands += b"\x1b\x45\x00"
 
     commands += b"\n\n\n"
     commands += b"\x1d\x56\x42\x00"
-    return bytes(commands)
+    return bytes(commands.data)
 
 
 def print_route(order, route, items=None):
@@ -804,6 +945,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/health":
             return self.send_json(200, {
                 "status": "ok",
+                "version": BRIDGE_VERSION,
+                "textMode": text_mode(),
                 "lastError": last_error,
                 "printCutoff": print_cutoff(),
                 "unmarkedTickets": ["|".join(entry) for entry in ledger.unmarked()],
