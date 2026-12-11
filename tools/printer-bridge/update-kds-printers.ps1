@@ -9,6 +9,15 @@ Write-Host "==============================================" -ForegroundColor Cya
 
 Write-Host "`n[1/4] Pulling latest code from GitHub (origin/main)..." -ForegroundColor Yellow
 git pull origin main
+if ($LASTEXITCODE -ne 0) {
+    # pull ไม่ผ่าน (มีไฟล์แก้ในเครื่อง/ประวัติไม่ตรง) — ดึงเฉพาะโฟลเดอร์ printer-bridge จาก origin/main ทับ (config.json ไม่ถูกแตะ)
+    Write-Host "git pull failed - forcing printer-bridge files from origin/main..." -ForegroundColor Red
+    git fetch origin main
+    git checkout origin/main -- tools/printer-bridge
+    if ($LASTEXITCODE -ne 0) { Write-Host "[FAIL] Could not update code. Check internet / git, then run again." -ForegroundColor Red }
+}
+$ver = Select-String -Path (Join-Path $PSScriptRoot "printer_bridge.py") -Pattern 'BRIDGE_VERSION = "([^"]+)"' | Select-Object -First 1
+if ($ver) { Write-Host ("Printer bridge code version: " + $ver.Matches[0].Groups[1].Value) -ForegroundColor Green }
 
 $cfgPath = Join-Path $PSScriptRoot "config.json"
 if (-not (Test-Path $cfgPath)) {

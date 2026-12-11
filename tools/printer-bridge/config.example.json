@@ -10,6 +10,8 @@
   "codePage": 26,
   "textEncoding": "cp874",
   "cancelChineseMode": true,
+  "textMode": "image",
+  "paperWidthDots": 576,
   "lineWidth": 48,
   "maxFailedAttempts": 2,
   "maxSlipsPerMinute": 20,
