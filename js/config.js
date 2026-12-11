@@ -22,6 +22,10 @@ window.CONFIG = {
 
   // Live Production Google Apps Script (OrderSystem.gs v26 + ImageUpload.gs)
   appsScriptUrl: 'https://script.google.com/macros/s/AKfycbwXXEVJVTPfU4jF4Uh4ZMD-Je3wmGibKjgNpbv8CZ-JVAKJMdzHj350H1JzS8FbWzB_/exec',
+  // Keep Apps Script active until the shared Supabase project is configured.
+  orderBackend: 'apps-script',
+  supabaseUrl: '',
+  supabaseAnonKey: '',
 
   // Live MANA Master Database → Menu_POS_Export (Ratchayothin). Only Status "พร้อมขาย" is shown.
   // Falls back to data/menuData.json → data/menu-data.js if unavailable.

@@ -1403,14 +1403,24 @@
   }
 
   // Send with automatic retries. Safe because the server ignores a repeated orderId
-  // (no duplicate orders); covers a busy Apps Script lock and brief mobile network drops.
+  // (no duplicate orders); covers a busy backend and brief mobile network drops.
   async function sendOrder(payload) {
-    const body = JSON.stringify(payload), waits = [0, 2000, 4000];
+    const shared = C.orderBackend === 'supabase';
+    const endpoint = shared
+      ? `${String(C.supabaseUrl || '').replace(/\/+$/, '')}/functions/v1/create-inroom-order`
+      : C.appsScriptUrl;
+    if (!endpoint || (shared && !C.supabaseAnonKey)) {
+      return { status: 'error', message: 'The shared order system is not configured' };
+    }
+    const body = JSON.stringify(payload), waits = shared ? [0, 400, 1200] : [0, 2000, 4000];
     let last = { status: 'error', message: 'Network error' };
     for (const wait of waits) {
       if (wait) await new Promise(r => setTimeout(r, wait));
       try {
-        const res = await fetch(C.appsScriptUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body });
+        const headers = shared
+          ? { 'Content-Type': 'application/json', apikey: C.supabaseAnonKey, Authorization: `Bearer ${C.supabaseAnonKey}` }
+          : { 'Content-Type': 'text/plain;charset=utf-8' };
+        const res = await fetch(endpoint, { method: 'POST', headers, body });
         const text = await res.text();
         let json;
         try { json = JSON.parse(text); } catch (e) { last = { status: 'error', message: 'Unexpected response from the order system' }; continue; }
