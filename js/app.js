@@ -1890,6 +1890,17 @@
   }
   render();
 
+  // Re-render when background menu refresh delivers fresh data (Stale-While-Revalidate)
+  window.addEventListener('mana-menu-updated', e => {
+    if (e.detail?.items) {
+      S.menu = e.detail.items; S.menuState = 'ok';
+      const m = byId();
+      Object.keys(S.cart).forEach(id => { if (!m[id]) delete S.cart[id]; });
+      saveCart();
+      render();
+    }
+  });
+
   Menu.loadMenu().then(({ items, source }) => {
     S.menu = items; S.menuState = 'ok';
     if (source === 'fallback') console.info('Menu loaded from offline fallback (data/menu-data.js)');

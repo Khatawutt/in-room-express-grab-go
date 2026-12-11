@@ -174,7 +174,95 @@
     };
   }
 
+  const MENU_CACHE_KEY = 'mana_menu_cache';
+  const MENU_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 ชั่วโมง
+
+  function readMenuCache() {
+    try {
+      const raw = localStorage.getItem(MENU_CACHE_KEY);
+      if (!raw) return null;
+      const c = JSON.parse(raw);
+      if (!c || !Array.isArray(c.items) || !c.items.length || !c.ts) return null;
+      if (Date.now() - c.ts > MENU_CACHE_TTL_MS) return null; // หมดอายุ
+      const items = prepare(c.items.map(it => ({ ...it, seq: it.seq == null ? 0 : it.seq })));
+      if (!items.length) return null;
+      return { items, source: 'cache' };
+    } catch (e) {
+      console.warn('menu cache read failed:', e.message);
+      return null;
+    }
+  }
+
+  function writeMenuCache(items) {
+    try {
+      localStorage.setItem(MENU_CACHE_KEY, JSON.stringify({ ts: Date.now(), items }));
+    } catch (e) {
+      console.warn('menu cache write failed:', e.message);
+    }
+  }
+
   async function loadMenu() {
+    // ===== Cache-First / Stale-While-Revalidate =====
+    // 1) แสดงจาก localStorage ทันที ถ้ามีและไม่หมดอายุ (ไม่ต้องรอเครือข่าย)
+    const cached = readMenuCache();
+    if (cached) {
+      // อัปเดตจาก Google Sheets เบื้องหลัง แล้วเขียน localStorage ใหม่สำหรับครั้งถัดไป
+      (async () => {
+        try {
+          const fresh = await fetchSheetMenu();
+          if (fresh && fresh.items && fresh.items.length) {
+            writeMenuCache(fresh.items);
+            // ส่งเหตุการณ์ให้แอป render ซ้ำเมื่อมีข้อมูลใหม่
+            window.dispatchEvent(new CustomEvent('mana-menu-updated', { detail: { items: fresh.items } }));
+          }
+        } catch (e) {
+          console.warn('background menu refresh failed:', e.message);
+        }
+      })();
+      return cached;
+    }
+
+    // 2) ไม่มี cache — พยายามดึงจาก Google Sheet ก่อน
+    try {
+      const fresh = await fetchSheetMenu();
+      if (fresh && fresh.items && fresh.items.length) {
+        writeMenuCache(fresh.items);
+        return { items: fresh.items, source: 'sheet' };
+      }
+    } catch (e) {
+      console.warn('Ratchayothin menu sheet failed:', e.message);
+    }
+
+    // 3) ชั้นสำรองกลาง: snapshot JSON
+    try {
+      const r = await fetch('data/menuData.json?_=' + Date.now(), {
+        cache: 'no-store',
+        credentials: 'omit'
+      });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const j = await r.json();
+      if (j && Array.isArray(j.items) && j.items.length) {
+        const items = prepare(j.items.map(normalizeJsonItem).filter(i => i.id));
+        if (items.length) {
+          writeMenuCache(items);
+          return { items, source: 'json' };
+        }
+      }
+      throw new Error('no items in json snapshot');
+    } catch (e) {
+      console.warn('Ratchayothin json snapshot failed, using embedded snapshot:', e.message);
+    }
+
+    // 4) Fallback embedded
+    if (Array.isArray(window.MENU_FALLBACK) && window.MENU_FALLBACK.length) {
+      const items = prepare(window.MENU_FALLBACK);
+      writeMenuCache(items);
+      return { items, source: 'fallback' };
+    }
+    throw new Error('menu unavailable');
+  }
+
+  async function fetchSheetMenu() {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS);
     try {
@@ -185,32 +273,11 @@
         credentials: 'omit'
       });
       if (!r.ok) throw new Error('HTTP ' + r.status);
-      return { items: itemsFromCsv(await r.text()), source: 'sheet' };
-    } catch (e) {
-      console.warn('Ratchayothin menu sheet failed, trying snapshot:', e.message);
+      const items = itemsFromCsv(await r.text());
+      return { items, source: 'sheet' };
     } finally {
       clearTimeout(timeout);
     }
-    // ชั้นสำรองกลาง: snapshot JSON ที่สร้างจาก Sheet (อัปเดตได้โดยไม่ต้องรีเดโพลย์โค้ด)
-    try {
-      const r = await fetch('data/menuData.json?_=' + Date.now(), {
-        cache: 'no-store',
-        credentials: 'omit'
-      });
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      const j = await r.json();
-      if (j && Array.isArray(j.items) && j.items.length) {
-        const items = prepare(j.items.map(normalizeJsonItem).filter(i => i.id));
-        if (items.length) return { items, source: 'json' };
-      }
-      throw new Error('no items in json snapshot');
-    } catch (e) {
-      console.warn('Ratchayothin json snapshot failed, using embedded snapshot:', e.message);
-    }
-    if (Array.isArray(window.MENU_FALLBACK) && window.MENU_FALLBACK.length) {
-      return { items: prepare(window.MENU_FALLBACK), source: 'fallback' };
-    }
-    throw new Error('menu unavailable');
   }
 
   async function fetchCloudPhotos() {

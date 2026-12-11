@@ -1,5 +1,5 @@
-// MANA In-Room Dining — lightweight PWA Service Worker (100% free offline shell)
-const CACHE_NAME = 'mana-dining-v6';
+// MANA In-Room Dining — lightweight PWA Service Worker (Cache-First for CSS, JS, images)
+const CACHE_NAME = 'mana-dining-v7';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -16,6 +16,19 @@ const CORE_ASSETS = [
   './images/icon.svg',
   './manifest.json'
 ];
+
+// Static asset patterns that use Cache-First: CSS, JS, images
+const STATIC_PATTERNS = [/^\/css\//, /^\/js\//, /^\/images\//];
+
+function isStaticAsset(url) {
+  return STATIC_PATTERNS.some(p => p.test(url.pathname));
+}
+
+function isUncacheable(url) {
+  return url.hostname.includes('script.google.com') ||
+         url.hostname.includes('docs.google.com') ||
+         url.hostname === 'localhost';
+}
 
 self.addEventListener('install', event => {
   event.waitUntil(
@@ -37,7 +50,22 @@ self.addEventListener('fetch', event => {
   const url = new URL(req.url);
 
   // Never cache Apps Script API or live Google Sheet CSV
-  if (url.hostname.includes('script.google.com') || url.hostname.includes('docs.google.com') || url.hostname === 'localhost') {
+  if (isUncacheable(url)) return;
+
+  // Cache-First for CSS, JS, images
+  if (isStaticAsset(url)) {
+    event.respondWith(
+      caches.match(req).then(cached => {
+        if (cached) return cached;
+        return fetch(req).then(res => {
+          if (res && res.status === 200) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then(c => c.put(req, copy));
+          }
+          return res;
+        });
+      })
+    );
     return;
   }
 
