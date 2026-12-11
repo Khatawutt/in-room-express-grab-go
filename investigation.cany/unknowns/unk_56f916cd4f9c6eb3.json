@@ -1,0 +1,18 @@
+{
+  "id": "unk_56f916cd4f9c6eb3",
+  "revision": 2,
+  "question": "Can the authenticated back-office summary page or its POS workflows be inspected in the provided browser session?",
+  "severity": "high",
+  "domain": "website",
+  "status": "resolved",
+  "probes": [
+    "Open /th/summary and inspect DOM, requests, accessibility tree and console",
+    "Check whether sign-in or a public route exposes a demonstrable dashboard"
+  ],
+  "evidence_for": [
+    "ev_a8102ce5227c5426bf3eb2e5650127a636665b4951a36b607a0a68530cb36f6c",
+    "ev_aeeee83404b9073f5b22621d4fe625ac6e1cd7c28c233e5f261a33cf67cdd968"
+  ],
+  "evidence_against": [],
+  "resolution": "The provided private browser could not expose the protected back-office: opening /th/summary ended at the signed-out root login, and the observed page contains only the login form. The dashboard and POS will therefore be implemented from the user's detailed requirements and marked as estimated rather than inferred from the live application's code."
+}

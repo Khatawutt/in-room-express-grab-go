@@ -1,0 +1,282 @@
+<html><head>
+    <meta charset="UTF-8">
+    <meta content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" name="viewport">
+    <meta name="apple-mobile-web-app-title" content="Wongnai POS">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="csrf-token" content="omj5mkVCXfhORfrxMoGhognnfZroI0CInahbeVtR">
+
+    <title>Wongnai POS :: Owner</title>
+
+    <link rel="icon" href="/images/logo/wongnai_pos_logo.svg">
+<link rel="shortcut icon" href="/images/logo/wongnai_pos_logo.svg">
+
+    <!-- Home Screen Icon -->
+    <link rel="apple-touch-icon" sizes="57x57" href="/images/icon/home_sceen/web_report@57.png">
+    <link rel="apple-touch-icon" sizes="72x72" href="/images/icon/home_sceen/web_report@72.png">
+    <link rel="apple-touch-icon" sizes="114x114" href="/images/icon/home_sceen/web_report@114.png">
+    <link rel="apple-touch-icon" sizes="144x144" href="/images/icon/home_sceen/web_report@144.png">
+
+    <link rel="stylesheet" href="/plugins/bootstrap/css/bootstrap.min.css">
+    <link rel="stylesheet" href="/plugins/bootstrap-validator/css/bootstrapValidator.min.css">
+
+    <link rel="stylesheet" href="/css/Owner/login.css?1796706259" media="screen" type="text/css">
+    <link rel="stylesheet" type="text/css" href="/css/wnds2-hex-code.css">
+    <script>window.__WN_THEME__ = true;</script>
+
+    <!-- <script type="text/javascript" src="/plugins/jQuery/jQuery-3.5.0.min.js"></script> -->
+    <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.5.0/jquery.min.js"></script>
+    <script type="text/javascript" src="/plugins/bootstrap/js/bootstrap.min.js"></script>
+    <script type="text/javascript" src="/plugins/bootstrap-validator/js/bootstrapValidator.min.js?v=posc30466"></script>
+
+    <!-- Global site tag (gtag.js) - Google Analytics -->
+<script async="" src="https://www.googletagmanager.com/gtag/js?id=G-TXD84XT9H1"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+
+  gtag('config', 'G-TXD84XT9H1');
+
+  
+
+function trackGA(id) {
+        ga('set', 'screenName', 'Home');
+        ga('send', 'screenview');
+        switch (id) {
+          case 1:
+            ga('send', 'event', 'MainMenuSideBar', 'click', 'tabCRMDashbaord')
+            break;
+          case 2:
+            ga('send', 'event', 'MainMenuSideBar', 'click', 'tabMemberReport')
+            break;
+          case 3:
+            ga('send', 'event', 'MainMenuSideBar', 'click', 'tabRewardPromotion')
+            break;
+          case 4:
+            ga('send', 'event', 'MainMenuSideBar', 'click', 'tabFeedbackandRating')
+            break;
+          case 5:
+            ga('send', 'event', 'MainMenuSideBar', 'click', 'tabCustomerTag')
+            break;
+          case 6:
+            ga('send', 'event', 'MainMenuSideBar', 'click', 'tabBroadcastLINEOA')
+            break;
+          case 7:
+            ga('send', 'event', 'MainMenuSideBar', 'click', 'tabPointSetting')
+            break;
+          case 8:
+            ga('send', 'event', 'MainMenuSideBar', 'click', 'tabBranchSetting')
+            break;
+          case 9:
+            ga('send', 'event', 'MainMenuSideBar', 'click', 'tabPrintingDownload')
+            break;
+          case 10:
+            ga('send', 'event', 'MainMenuSideBar', 'click', 'tabLINEConnect')
+            break;
+        }
+      }
+</script>
+</head>
+<body>
+<div class="bg-login-color">
+    <div class="container form d-flex align-items-center justify-content-center">
+        <div class="text-center pad-top">
+            <img src="/images/logo/wongnai_pos_logo.svg" id="logo-image" width="35%">
+        </div>
+        <form id="loginForm" name="loginForm" method="post" class="form-horizontal col-centered bv-form" action="/api/doLogin" novalidate="novalidate"><button type="submit" class="bv-hidden-submit" style="display: none; width: 0px; height: 0px;"></button>
+            <input type="hidden" id="redirectUri" name="redirectUri" value="">
+            <div class="form-group top-form">
+                <div class="col-xs-12">
+                    <input type="text" id="email" name="email" placeholder="อีเมล" class="form-control form-scale rounded" data-bv-field="email">
+                <small class="help-block" data-bv-validator="notEmpty" data-bv-for="email" data-bv-result="NOT_VALIDATED" style="display: none;">Please input your E-Mail !</small><small class="help-block" data-bv-validator="emailAddress" data-bv-for="email" data-bv-result="NOT_VALIDATED" style="display: none;">Your E-Mail not valid !</small></div>
+            </div>
+            <div class="form-group">
+                <div class="col-xs-12 pass-word">
+                    <input type="password" id="password" name="password" class="form-control form-scale rounded" placeholder="รหัสผ่าน" data-bv-field="password">
+                    <i id="togglePassword" class="fa fa-regular fa-eye-slash"></i>
+                <small class="help-block" data-bv-validator="notEmpty" data-bv-for="password" data-bv-result="NOT_VALIDATED" style="display: none;">Please input your password !</small></div>
+            </div>
+            <div class="pull-right forgot-pass"><a href="/th/forgotpassword">ลืมรหัสผ่าน?</a></div>
+            <div>
+
+                <!-- [POSC-30467] Cloudflare Turnstile: adds cf-turnstile-response to the form -->
+                <div class="cf-turnstile" data-sitekey="0x4AAAAAAF0YWe9CFMjehTac" data-language="th" data-callback="onTurnstileSuccess" data-error-callback="onTurnstileError" data-expired-callback="onTurnstileExpired" data-before-interactive-callback="onTurnstileBeforeInteractive" data-unsupported-callback="onTurnstileUnsupported"><div><div></div><input type="hidden" name="cf-turnstile-response" id="cf-chl-widget-g9mh9_response"></div></div>
+            </div>
+            <div class="pad-top-input">
+                <input id="btn_submit" type="submit" value="เข้าสู่ระบบ" class="btn btn-info col-xs-12 form-scale">
+            </div>
+        </form>
+                <div class="row form-group">
+            <div class="col-md-12 form-group">
+                <span class="separator text-muted">หรือ</span>
+            </div>
+            <div class="col-md-12">
+                                <a href="https://fs-owner-auth-api.foodstory.co/v1/oauth2/wma/authorize?client_id=CYQU7P0_TBWQ035X8sdTOquM5XEYG_OFVOokBzlhMBI&amp;redirect_uri=https%3A%2F%2Fowner.foodstory.co%2Fwma%2Flogin%2Fcallback%2Fsso" id="loginWMASSOButton" class="btn btn-default btn-block form-scale rounded mt-2" role="button">
+                    เข้าสู่ระบบด้วย <img src="/images/logo_login/wma_logo.svg" alt="wma logo">
+                </a>
+                            </div>
+        </div>
+            </div>
+
+    <!-- Modal -->
+    <div class="modal fade" id="myModal" tabindex="-1" role="dialog" aria-labelledby="myModalLabel">
+        <div class="modal-dialog modal-sm" role="document">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+                    <h4 class="modal-title" id="myModalLabel">ข้อความ</h4>
+                </div>
+                <div class="modal-body"></div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-default" data-dismiss="modal">ปิด
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+    <div id="footer" class="row col-xs-12">
+    <div class="footer"></div>
+    <div>
+        <br>
+        <span style="font-size: 13px;color: #686262;">© 2024 Wongnai Media Co., Ltd. | All Rights Reserved</span>
+    </div>
+</div>
+    <!-- Modal -->
+    <div class="modal fade" id="myModal" tabindex="-1" role="dialog" aria-labelledby="myModalLabel">
+        <div class="modal-dialog modal-sm" role="document">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+                    <h4 class="modal-title" id="myModalLabel">ข้อความ</h4>
+                </div>
+                <div class="modal-body"></div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-default" data-dismiss="modal">ปิด
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+    <div id="process-load">
+        <img src="/images/loading-blue.gif"> Loading . . .
+    </div>
+</div>
+<script type="text/javascript">
+    var notempty_email;
+</script>
+<script src="/js/token-handoff.js?1796706259"></script>
+<script type="text/javascript" src="/js/validation/owner/login.js?updated=1796706259"></script>
+<script src="/js/package-status-banner.js?1796706259"></script>
+<link href="/plugins/font-awesome/css/font-awesome.css" rel="stylesheet" type="text/css">
+
+<!-- async: the login form still submits if Turnstile cannot load; the server decides (RFC S3) -->
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async="" defer=""></script>
+
+<script>
+    function resetTurnstile() {
+        turnstileLastEvent = null;
+        if (window.turnstile) {
+            try { window.turnstile.reset(); } catch (e) {}
+        }
+    }
+
+    function postLoginSuccess() {
+        updateDisplayPopupExpireModal(true);
+    }
+</script>
+<style>
+    .flex-8 {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        margin-bottom: 8px;
+    }
+
+    .master_policy {
+        display: flex;
+        padding: 12px;
+        flex-direction: column;
+        align-items: flex-start;
+        align-self: stretch;
+        border-radius: 8px;
+        background: var(--wnds2-gray-25-backgroundcontrast, #F6F8FA);
+        margin: 8px;
+    }
+
+    @media (min-width: 768px) {
+        .modal-sm {
+            width: 384px;
+        }
+    }
+
+    .form {
+        background-color: white;
+        max-width: 500px;
+        max-height: 700px;
+        margin-top: 50px;
+        box-shadow: 0px 2px 6px 0px rgba(0, 0, 0, 0.08);
+    }
+
+    form#loginForm div {
+        margin-bottom: 10px;
+    }
+
+    .pass-word {
+        position: relative;
+    }
+
+    .pass-word #togglePassword {
+        position: absolute;
+        right: 30px;
+        top: 15px;
+    }
+
+    .rounded {
+        border-radius: 8px !important;
+    }
+
+    #loginWMAButton,
+    #loginWMASSOButton {
+        border-color: transparent;
+        font-size: 15px;
+    }
+
+    #loginWMASSOButton {
+        background-color: #efefef;
+        display: flex;
+        flex-flow: row wrap;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+    }
+
+    .separator {
+        display: flex;
+        align-items: center;
+        text-align: center;
+        margin: 10px 0;
+    }
+
+    .separator::before,
+    .separator::after {
+        content: '';
+        flex: 1;
+        border-bottom: 1px solid var(--wnds2-gray-75, #E9ECEE);
+    }
+
+    .separator:not(:empty)::before {
+        margin-right: .25em;
+    }
+
+    .separator:not(:empty)::after {
+        margin-left: .25em;
+    }
+
+</style>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon="{&quot;version&quot;:&quot;2024.11.0&quot;,&quot;token&quot;:&quot;c865aab886554816a9558fe80e5af87a&quot;,&quot;spa&quot;:2}" crossorigin="anonymous"></script>
+
+</body></html>

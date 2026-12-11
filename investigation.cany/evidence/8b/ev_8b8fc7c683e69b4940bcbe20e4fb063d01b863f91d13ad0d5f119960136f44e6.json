@@ -1,0 +1,1506 @@
+{
+  "id": "ev_8b8fc7c683e69b4940bcbe20e4fb063d01b863f91d13ad0d5f119960136f44e6",
+  "subject": {
+    "kind": "website",
+    "name": "https://owner.foodstory.co/"
+  },
+  "operation": "web_walkthrough_record",
+  "params": {
+    "action_count": 2,
+    "endpoint": "http://127.0.0.1:40823",
+    "launched": false,
+    "sensitive_value_declarations": 0
+  },
+  "result": {
+    "aborted": null,
+    "action_count": 2,
+    "browser": {
+      "cleanup": "disconnected",
+      "product": "Chrome/158.0.8127.108",
+      "started_by": "external"
+    },
+    "environment": {
+      "requested": {
+        "bypass_service_workers": true,
+        "color_scheme": "light",
+        "device_scale_factor": 1.0,
+        "height": 900,
+        "locale": "th-TH",
+        "reduced_motion": true,
+        "timezone": "Asia/Bangkok",
+        "width": 1440
+      },
+      "settings": {
+        "locale": "applied",
+        "media": "applied",
+        "service_workers": "applied",
+        "timezone": "applied",
+        "viewport": "applied"
+      }
+    },
+    "events": {
+      "dropped": 0,
+      "families": [
+        "console",
+        "page_errors"
+      ],
+      "items": [
+        {
+          "kind": "console",
+          "level": "verbose",
+          "sequence": 1,
+          "step_index": null,
+          "text": "[DOM] Input elements should have autocomplete attributes (suggested: \"current-password\"): (More info: https://goo.gl/9p2vKq) %o"
+        },
+        {
+          "kind": "console",
+          "level": "warning",
+          "sequence": 2,
+          "step_index": null,
+          "text": "<meta name=\"apple-mobile-web-app-capable\" content=\"yes\"> is deprecated. Please include <meta name=\"mobile-web-app-capable\" content=\"yes\">"
+        },
+        {
+          "kind": "console",
+          "level": "warning",
+          "sequence": 3,
+          "step_index": null,
+          "text": "Failed to execute 'postMessage' on 'DOMWindow': The target origin provided ('https://challenges.cloudflare.com') does not match the recipient window's origin ('https://owner.foodstory.co')."
+        },
+        {
+          "kind": "console",
+          "level": "warning",
+          "sequence": 4,
+          "step_index": 0,
+          "text": "Error with Permissions-Policy header: Unrecognized feature: 'ambient-light-sensor'."
+        },
+        {
+          "kind": "console",
+          "level": "warning",
+          "sequence": 5,
+          "step_index": 0,
+          "text": "Error with Permissions-Policy header: Unrecognized feature: 'battery'."
+        },
+        {
+          "kind": "console",
+          "level": "warning",
+          "sequence": 6,
+          "step_index": 0,
+          "text": "Error with Permissions-Policy header: Unrecognized feature: 'document-domain'."
+        },
+        {
+          "kind": "console",
+          "level": "warning",
+          "sequence": 7,
+          "step_index": 0,
+          "text": "Error with Permissions-Policy header: Unrecognized feature: 'execution-while-not-rendered'."
+        },
+        {
+          "kind": "console",
+          "level": "warning",
+          "sequence": 8,
+          "step_index": 0,
+          "text": "Error with Permissions-Policy header: Unrecognized feature: 'execution-while-out-of-viewport'."
+        },
+        {
+          "kind": "console",
+          "level": "warning",
+          "sequence": 9,
+          "step_index": 0,
+          "text": "Error with Permissions-Policy header: Unrecognized feature: 'navigation-override'."
+        },
+        {
+          "kind": "console",
+          "level": "warning",
+          "sequence": 10,
+          "step_index": 1,
+          "text": "<meta name=\"apple-mobile-web-app-capable\" content=\"yes\"> is deprecated. Please include <meta name=\"mobile-web-app-capable\" content=\"yes\">"
+        }
+      ],
+      "unavailable": []
+    },
+    "final_artifacts": {
+      "accessibility": {
+        "nodes": [
+          {
+            "name": "Wongnai POS :: Owner",
+            "role": "RootWebArea"
+          },
+          {
+            "name": null,
+            "role": "none"
+          },
+          {
+            "name": null,
+            "role": "none"
+          },
+          {
+            "name": "",
+            "role": "generic"
+          },
+          {
+            "name": null,
+            "role": "none"
+          },
+          {
+            "name": "",
+            "role": "form"
+          },
+          {
+            "name": "",
+            "role": "generic"
+          },
+          {
+            "name": null,
+            "role": "none"
+          },
+          {
+            "name": null,
+            "role": "none"
+          },
+          {
+            "name": "",
+            "role": "image"
+          },
+          {
+            "name": "",
+            "role": "generic"
+          },
+          {
+            "name": "ขอรหัสผ่านใหม่",
+            "role": "button"
+          },
+          {
+            "name": "",
+            "role": "generic"
+          },
+          {
+            "name": "",
+            "role": "generic"
+          },
+          {
+            "name": "",
+            "role": "generic"
+          },
+          {
+            "name": "",
+            "role": "generic"
+          },
+          {
+            "name": "ขอรหัสผ่านใหม่",
+            "role": "StaticText"
+          },
+          {
+            "name": "เข้าสู่ระบบ",
+            "role": "link"
+          },
+          {
+            "name": "\n",
+            "role": "LineBreak"
+          },
+          {
+            "name": "© 2024 Wongnai Media Co., Ltd. | All Rights Reserved",
+            "role": "StaticText"
+          },
+          {
+            "name": "อีเมล",
+            "role": "textbox"
+          },
+          {
+            "name": "ขอรหัสผ่านใหม่",
+            "role": "InlineTextBox"
+          },
+          {
+            "name": "เข้าสู่ระบบ",
+            "role": "StaticText"
+          },
+          {
+            "name": "\n",
+            "role": "InlineTextBox"
+          },
+          {
+            "name": "© 2024 Wongnai Media Co., Ltd. | All Rights Reserved",
+            "role": "InlineTextBox"
+          },
+          {
+            "name": null,
+            "role": "none"
+          },
+          {
+            "name": "",
+            "role": "generic"
+          },
+          {
+            "name": "เข้าสู่ระบบ",
+            "role": "InlineTextBox"
+          }
+        ]
+      },
+      "dom": {
+        "bytes": 5464,
+        "sha256": "af7d914ff7937447a1ee2cbda3f705a95085d955dc59d9159aeddfb88e97f631",
+        "state": "captured",
+        "text": "<!DOCTYPE html><html><head>\n  \t<meta charset=\"UTF-8\">\n  \t<meta content=\"width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no\" name=\"viewport\">\n  \t<meta name=\"apple-mobile-web-app-title\" content=\"Wongnai POS\">\n  \t<meta name=\"apple-mobile-web-app-capable\" content=\"yes\">\n\t<meta name=\"csrf-token\" content=\"\">\n    \n  \t<title>Wongnai POS :: Owner</title>\n  \t\n  \t<link rel=\"icon\" href=\"/images/logo/wongnai_pos_logo.svg\">\n<link rel=\"shortcut icon\" href=\"/images/logo/wongnai_pos_logo.svg\">\n\t\n\t<!-- Home Screen Icon -->\n\t<link rel=\"apple-touch-icon\" sizes=\"57x57\" href=\"/images/icon/home_sceen/web_report@57.png\">\n\t<link rel=\"apple-touch-icon\" sizes=\"72x72\" href=\"/images/icon/home_sceen/web_report@72.png\">\n\t<link rel=\"apple-touch-icon\" sizes=\"114x114\" href=\"/images/icon/home_sceen/web_report@114.png\">\n\t<link rel=\"apple-touch-icon\" sizes=\"144x144\" href=\"/images/icon/home_sceen/web_report@144.png\">\n\t\n  \t<link rel=\"stylesheet\" href=\"/plugins/bootstrap/css/bootstrap.min.css\">\n  \t<link rel=\"stylesheet\" href=\"/plugins/bootstrap-validator/css/bootstrapValidator.min.css\">\n  \t\n  \t<link rel=\"stylesheet\" href=\"/css/Owner/login.css?1796706730\" media=\"screen\" type=\"text/css\">\n  \t<link rel=\"stylesheet\" type=\"text/css\" href=\"/css/wnds2-hex-code.css\">\n    <script type=\"text/javascript\" async=\"\" src=\"https://www.googletagmanager.com/gtag/js?id=G-899NTX3J9M&amp;cx=c&amp;_slc=1\"></script><script async=\"\" src=\"//www.google-analytics.com/analytics.js\"></script><script>window.__WN_THEME__ = true;</script>\n  \t\n  \t<!-- <script type=\"text/javascript\" src=\"/plugins/jQuery/jQuery-3.5.0.min.js\"></script> -->\n\t<script src=\"https://ajax.googleapis.com/ajax/libs/jquery/3.5.0/jquery.min.js\"></script>\n  \t<script type=\"text/javascript\" src=\"/plugins/bootstrap/js/bootstrap.min.js\"></script>\n  \t<script type=\"text/javascript\" src=\"/plugins/bootstrap-validator/js/bootstrapValidator.min.js?v=posc30466\"></script>\n\n\t<script>\n  \t(function(i,s,o,g,r,a,m){i['GoogleAnalyticsObject']=r;i[r]=i[r]||function(){\n  \t(i[r].q=i[r].q||[]).push(arguments)},i[r].l=1*new Date();a=s.createElement(o),\n  \tm=s.getElementsByTagName(o)[0];a.async=1;a.src=g;m.parentNode.insertBefore(a,m)\n  \t})(window,document,'script','//www.google-analytics.com/analytics.js','ga');\n\n  \tga('create', 'UA-44936266-3', 'auto');\n  \tga('send', 'pageview');\n\t</script>\n</head>\n<body>\n<div class=\"text-center\">\n\t<img src=\"/images/logo/wongnai_pos_logo.svg\" id=\"logo-image\" width=\"90px\">\n</div>\n<div class=\"form\">\n<form id=\"forgotForm\" name=\"forgotForm\" method=\"post\" class=\"form-horizontal col-centered bv-form\" action=\"/api/doForgot\" novalidate=\"novalidate\"><button type=\"submit\" class=\"bv-hidden-submit\" style=\"display: none; width: 0px; height: 0px;\"></button>\n  \t<div class=\"form-group has-feedback\">\n  \t\t<div class=\"col-xs-12\">\n    \t\t<input type=\"text\" id=\"email\" name=\"email\" placeholder=\"อีเมล\" class=\"form-control\" data-bv-field=\"email\"><i class=\"form-control-feedback bv-no-label\" data-bv-icon-for=\"email\" style=\"display: none;\"></i>\n    \t<small class=\"help-block\" data-bv-validator=\"notEmpty\" data-bv-for=\"email\" data-bv-result=\"NOT_VALIDATED\" style=\"display: none;\">Please input your E-Mail !</small><small class=\"help-block\" data-bv-validator=\"emailAddress\" data-bv-for=\"email\" data-bv-result=\"NOT_VALIDATED\" style=\"display: none;\">Your E-Mail not valid !</small></div>\n    </div>\n    <input id=\"btn_submit\" type=\"submit\" value=\"ขอรหัสผ่านใหม่\" class=\"col-xs-12\">\n    <div class=\"pull-right\"><a href=\"/th/login\">เข้าสู่ระบบ</a></div>\n</form>\n</div>\n\n<div id=\"footer\" class=\"row col-xs-12\">\n    <div class=\"footer\"></div>\n    <div>\n        <br>\n        <span style=\"font-size: 13px;color: #686262;\">© 2024 Wongnai Media Co., Ltd. | All Rights Reserved</span>\n    </div>\n</div>\n<!-- Modal -->\n<div class=\"modal fade\" id=\"myModal\" tabindex=\"-1\" role=\"dialog\" aria-labelledby=\"myModalLabel\">\n  <div class=\"modal-dialog modal-sm\" role=\"document\">\n    <div class=\"modal-content\">\n      <div class=\"modal-header\">\n        <button type=\"button\" class=\"close\" data-dismiss=\"modal\" aria-label=\"Close\"><span aria-hidden=\"true\">×</span></button>\n        <h4 class=\"modal-title\" id=\"myModalLabel\">ข้อความ</h4>\n      </div>\n      <div class=\"modal-body\"></div>\n      <div class=\"modal-footer\">\n        <button type=\"button\" class=\"btn btn-default\" data-dismiss=\"modal\">ปิด</button>\n      </div>\n    </div>\n  </div>\n</div>\n<div id=\"process-load\">\n\t<img src=\"/images/loading-blue.gif\"> Loading . . .\n</div>\n<script type=\"text/javascript\">\n\tvar notempty_email;\n\t\n\tvar success_text\t=\t\"a recovery email has been sent. please check your email\";\n\t\tvar success_text\t=\t\"ระบบได้ทำการส่งอีเมลเรียบร้อยแล้ว กรุณาตรวจสอบอีเมลของท่าน\";\n\t</script>\n<script type=\"text/javascript\" src=\"/js/validation/owner/forgot.js\"></script>\n<script type=\"module\" src=\"https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092\" integrity=\"sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==\" data-cf-beacon=\"{&quot;version&quot;:&quot;2024.11.0&quot;,&quot;token&quot;:&quot;c865aab886554816a9558fe80e5af87a&quot;,&quot;spa&quot;:2}\" crossorigin=\"anonymous\"></script>\n\n<style>\n\t.glyphicon {\n\t\ttop: 0px !important;\n\t\tfont-size: 8px;\n\t}\n</style>\n\n</body></html>",
+        "truncated": false
+      },
+      "history": {
+        "current_index": 2,
+        "entries": [
+          {
+            "url": "about:blank"
+          },
+          {
+            "url": "https://owner.foodstory.co/"
+          },
+          {
+            "url": "https://owner.foodstory.co/th/forgotpassword"
+          }
+        ]
+      },
+      "screenshot": {
+        "base64": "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PIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/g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PIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAbUo7yAAAJB0lEQVQACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAMITOAAAAIDwBA4AAAAgPIEDAAAACE/gAAAAAML7/wAAAP//g7z7+wAAAAZJREFUAwBr5oBvEaRT/AAAAABJRU5ErkJggg==",
+        "bytes": 14710,
+        "height": 900,
+        "media_type": "image/png",
+        "sha256": "54d45c39065824bd9ef07daf62b2ff7c5dfd0f7b9b8eb56360b65b46c27c54a4",
+        "width": 1440
+      }
+    },
+    "keep_bodies": {
+      "header_values": false,
+      "request_body": false,
+      "response_body": false
+    },
+    "network": {
+      "request_count": 21,
+      "requests": [
+        {
+          "initiator": "other",
+          "method": "GET",
+          "mime_type": "text/html",
+          "response_headers": {
+            "credentials_present": [],
+            "kept": {
+              "access-control-allow-headers": {
+                "value_length": 20
+              },
+              "access-control-allow-origin": {
+                "value_length": 1
+              },
+              "alt-svc": {
+                "value_length": 19
+              },
+              "cache-control": "no-cache, private",
+              "cf-cache-status": {
+                "value_length": 7
+              },
+              "cf-ray": {
+                "value_length": 20
+              },
+              "content-encoding": "zstd",
+              "content-type": "text/html; charset=UTF-8",
+              "cross-origin-embedder-policy": "unsafe-none",
+              "cross-origin-opener-policy": "unsafe-none",
+              "cross-origin-resource-policy": "cross-origin",
+              "date": {
+                "value_length": 29
+              },
+              "permissions-policy": {
+                "value_length": 566
+              },
+              "priority": {
+                "value_length": 5
+              },
+              "referrer-policy": "no-referrer",
+              "server": {
+                "value_length": 10
+              },
+              "server-timing": {
+                "value_length": 66
+              },
+              "strict-transport-security": "max-age=31536000",
+              "vary": {
+                "value_length": 15
+              },
+              "x-content-type-options": "nosniff",
+              "x-download-options": {
+                "value_length": 6
+              },
+              "x-frame-options": {
+                "value_length": 4
+              },
+              "x-permitted-cross-domain-policies": {
+                "value_length": 4
+              },
+              "x-powered-by": {
+                "value_length": 10
+              },
+              "x-xss-protection": {
+                "value_length": 13
+              }
+            }
+          },
+          "status": 200,
+          "type": "Document",
+          "url": "https://owner.foodstory.co/th/forgotpassword"
+        },
+        {
+          "initiator": "parser",
+          "method": "GET",
+          "mime_type": "text/css",
+          "response_headers": {
+            "credentials_present": [],
+            "kept": {
+              "age": {
+                "value_length": 2
+              },
+              "alt-svc": {
+                "value_length": 19
+              },
+              "cache-control": "public, max-age=300",
+              "cf-cache-status": {
+                "value_length": 3
+              },
+              "cf-ray": {
+                "value_length": 20
+              },
+              "content-encoding": "zstd",
+              "content-type": "text/css",
+              "date": {
+                "value_length": 29
+              },
+              "etag": {
+                "value_length": 18
+              },
+              "expires": {
+                "value_length": 29
+              },
+              "last-modified": {
+                "value_length": 29
+              },
+              "priority": {
+                "value_length": 8
+              },
+              "server": {
+                "value_length": 10
+              },
+              "server-timing": {
+                "value_length": 8
+              },
+              "vary": {
+                "value_length": 15
+              }
+            }
+          },
+          "status": 200,
+          "type": "Stylesheet",
+          "url": "https://owner.foodstory.co/plugins/bootstrap/css/bootstrap.min.css"
+        },
+        {
+          "initiator": "parser",
+          "method": "GET",
+          "mime_type": "text/css",
+          "response_headers": {
+            "credentials_present": [],
+            "kept": {
+              "age": {
+                "value_length": 1
+              },
+              "alt-svc": {
+                "value_length": 19
+              },
+              "cache-control": "public, max-age=300",
+              "cf-cache-status": {
+                "value_length": 3
+              },
+              "cf-ray": {
+                "value_length": 20
+              },
+              "content-encoding": "zstd",
+              "content-type": "text/css",
+              "date": {
+                "value_length": 29
+              },
+              "etag": {
+                "value_length": 16
+              },
+              "expires": {
+                "value_length": 29
+              },
+              "last-modified": {
+                "value_length": 29
+              },
+              "priority": {
+                "value_length": 8
+              },
+              "server": {
+                "value_length": 10
+              },
+              "server-timing": {
+                "value_length": 8
+              },
+              "vary": {
+                "value_length": 15
+              }
+            }
+          },
+          "status": 200,
+          "type": "Stylesheet",
+          "url": "https://owner.foodstory.co/plugins/bootstrap-validator/css/bootstrapValidator.min.css"
+        },
+        {
+          "initiator": "parser",
+          "method": "GET",
+          "mime_type": "text/css",
+          "response_headers": {
+            "credentials_present": [],
+            "kept": {
+              "age": {
+                "value_length": 3
+              },
+              "alt-svc": {
+                "value_length": 19
+              },
+              "cache-control": "public, max-age=300",
+              "cf-cache-status": {
+                "value_length": 3
+              },
+              "cf-ray": {
+                "value_length": 20
+              },
+              "content-encoding": "zstd",
+              "content-type": "text/css",
+              "date": {
+                "value_length": 29
+              },
+              "etag": {
+                "value_length": 17
+              },
+              "expires": {
+                "value_length": 29
+              },
+              "last-modified": {
+                "value_length": 29
+              },
+              "priority": {
+                "value_length": 8
+              },
+              "server": {
+                "value_length": 10
+              },
+              "server-timing": {
+                "value_length": 8
+              },
+              "vary": {
+                "value_length": 15
+              }
+            }
+          },
+          "status": 200,
+          "type": "Stylesheet",
+          "url": "https://owner.foodstory.co/css/Owner/login.css?1796706730"
+        },
+        {
+          "initiator": "parser",
+          "method": "GET",
+          "mime_type": "text/css",
+          "response_headers": {
+            "credentials_present": [],
+            "kept": {
+              "age": {
+                "value_length": 1
+              },
+              "alt-svc": {
+                "value_length": 19
+              },
+              "cache-control": "public, max-age=300",
+              "cf-cache-status": {
+                "value_length": 3
+              },
+              "cf-ray": {
+                "value_length": 20
+              },
+              "content-encoding": "zstd",
+              "content-type": "text/css",
+              "date": {
+                "value_length": 29
+              },
+              "etag": {
+                "value_length": 16
+              },
+              "expires": {
+                "value_length": 29
+              },
+              "last-modified": {
+                "value_length": 29
+              },
+              "priority": {
+                "value_length": 8
+              },
+              "server": {
+                "value_length": 10
+              },
+              "server-timing": {
+                "value_length": 8
+              },
+              "vary": {
+                "value_length": 15
+              }
+            }
+          },
+          "status": 200,
+          "type": "Stylesheet",
+          "url": "https://owner.foodstory.co/css/wnds2-hex-code.css"
+        },
+        {
+          "initiator": "parser",
+          "method": "GET",
+          "mime_type": "text/javascript",
+          "response_headers": {
+            "credentials_present": [],
+            "kept": {
+              "accept-ranges": {
+                "value_length": 5
+              },
+              "access-control-allow-origin": {
+                "value_length": 1
+              },
+              "age": {
+                "value_length": 6
+              },
+              "alt-svc": {
+                "value_length": 46
+              },
+              "cache-control": "public, max-age=31536000, stale-while-revalidate=2592000",
+              "content-encoding": "gzip",
+              "content-length": "31021",
+              "content-security-policy-report-only": "require-trusted-types-for 'script'; report-uri https://csp.withgoogle.com/csp/hosted-libraries-pushers",
+              "content-type": "text/javascript; charset=UTF-8",
+              "cross-origin-opener-policy": "same-origin; report-to=\"hosted-libraries-pushers\"",
+              "cross-origin-resource-policy": "cross-origin",
+              "date": {
+                "value_length": 29
+              },
+              "expires": {
+                "value_length": 29
+              },
+              "last-modified": {
+                "value_length": 29
+              },
+              "report-to": {
+                "value_length": 144
+              },
+              "server": {
+                "value_length": 4
+              },
+              "timing-allow-origin": {
+                "value_length": 1
+              },
+              "vary": {
+                "value_length": 15
+              },
+              "x-content-type-options": "nosniff",
+              "x-xss-protection": {
+                "value_length": 1
+              }
+            }
+          },
+          "status": 200,
+          "type": "Script",
+          "url": "https://ajax.googleapis.com/ajax/libs/jquery/3.5.0/jquery.min.js"
+        },
+        {
+          "initiator": "parser",
+          "method": "GET",
+          "mime_type": "application/javascript",
+          "response_headers": {
+            "credentials_present": [],
+            "kept": {
+              "age": {
+                "value_length": 1
+              },
+              "alt-svc": {
+                "value_length": 19
+              },
+              "cache-control": "public, max-age=300",
+              "cf-cache-status": {
+                "value_length": 3
+              },
+              "cf-ray": {
+                "value_length": 20
+              },
+              "content-encoding": "zstd",
+              "content-type": "application/javascript; charset=utf-8",
+              "date": {
+                "value_length": 29
+              },
+              "etag": {
+                "value_length": 17
+              },
+              "expires": {
+                "value_length": 29
+              },
+              "last-modified": {
+                "value_length": 29
+              },
+              "priority": {
+                "value_length": 8
+              },
+              "server": {
+                "value_length": 10
+              },
+              "server-timing": {
+                "value_length": 8
+              },
+              "vary": {
+                "value_length": 15
+              }
+            }
+          },
+          "status": 200,
+          "type": "Script",
+          "url": "https://owner.foodstory.co/plugins/bootstrap/js/bootstrap.min.js"
+        },
+        {
+          "initiator": "parser",
+          "method": "GET",
+          "mime_type": "application/javascript",
+          "response_headers": {
+            "credentials_present": [],
+            "kept": {
+              "age": {
+                "value_length": 3
+              },
+              "alt-svc": {
+                "value_length": 19
+              },
+              "cache-control": "public, max-age=300",
+              "cf-cache-status": {
+                "value_length": 3
+              },
+              "cf-ray": {
+                "value_length": 20
+              },
+              "content-encoding": "zstd",
+              "content-type": "application/javascript; charset=utf-8",
+              "date": {
+                "value_length": 29
+              },
+              "etag": {
+                "value_length": 18
+              },
+              "expires": {
+                "value_length": 29
+              },
+              "last-modified": {
+                "value_length": 29
+              },
+              "priority": {
+                "value_length": 8
+              },
+              "server": {
+                "value_length": 10
+              },
+              "server-timing": {
+                "value_length": 8
+              },
+              "vary": {
+                "value_length": 15
+              }
+            }
+          },
+          "status": 200,
+          "type": "Script",
+          "url": "https://owner.foodstory.co/plugins/bootstrap-validator/js/bootstrapValidator.min.js?v=posc30466"
+        },
+        {
+          "initiator": "parser",
+          "method": "GET",
+          "mime_type": "image/svg+xml",
+          "response_headers": {
+            "credentials_present": [],
+            "kept": {
+              "age": {
+                "value_length": 4
+              },
+              "alt-svc": {
+                "value_length": 19
+              },
+              "cf-cache-status": {
+                "value_length": 3
+              },
+              "cf-ray": {
+                "value_length": 20
+              },
+              "content-encoding": "zstd",
+              "content-type": "image/svg+xml",
+              "date": {
+                "value_length": 29
+              },
+              "etag": {
+                "value_length": 16
+              },
+              "last-modified": {
+                "value_length": 29
+              },
+              "priority": {
+                "value_length": 5
+              },
+              "server": {
+                "value_length": 10
+              },
+              "server-timing": {
+                "value_length": 8
+              },
+              "vary": {
+                "value_length": 15
+              }
+            }
+          },
+          "status": 200,
+          "type": "Image",
+          "url": "https://owner.foodstory.co/images/logo/wongnai_pos_logo.svg"
+        },
+        {
+          "initiator": "parser",
+          "method": "GET",
+          "mime_type": "image/gif",
+          "response_headers": {
+            "credentials_present": [],
+            "kept": {
+              "accept-ranges": {
+                "value_length": 5
+              },
+              "age": {
+                "value_length": 2
+              },
+              "alt-svc": {
+                "value_length": 19
+              },
+              "cf-cache-status": {
+                "value_length": 3
+              },
+              "cf-ray": {
+                "value_length": 20
+              },
+              "content-length": "2934",
+              "content-type": "image/gif",
+              "date": {
+                "value_length": 29
+              },
+              "etag": {
+                "value_length": 14
+              },
+              "last-modified": {
+                "value_length": 29
+              },
+              "priority": {
+                "value_length": 5
+              },
+              "server": {
+                "value_length": 10
+              },
+              "server-timing": {
+                "value_length": 8
+              },
+              "vary": {
+                "value_length": 15
+              }
+            }
+          },
+          "status": 200,
+          "type": "Image",
+          "url": "https://owner.foodstory.co/images/loading-blue.gif"
+        },
+        {
+          "initiator": "parser",
+          "method": "GET",
+          "mime_type": "application/javascript",
+          "response_headers": {
+            "credentials_present": [],
+            "kept": {
+              "alt-svc": {
+                "value_length": 19
+              },
+              "cache-control": "public, max-age=300",
+              "cf-cache-status": {
+                "value_length": 11
+              },
+              "cf-ray": {
+                "value_length": 20
+              },
+              "content-encoding": "zstd",
+              "content-type": "application/javascript; charset=utf-8",
+              "date": {
+                "value_length": 29
+              },
+              "etag": {
+                "value_length": 16
+              },
+              "expires": {
+                "value_length": 29
+              },
+              "last-modified": {
+                "value_length": 29
+              },
+              "priority": {
+                "value_length": 8
+              },
+              "server": {
+                "value_length": 10
+              },
+              "server-timing": {
+                "value_length": 8
+              },
+              "vary": {
+                "value_length": 15
+              }
+            }
+          },
+          "status": 200,
+          "type": "Script",
+          "url": "https://owner.foodstory.co/js/validation/owner/forgot.js"
+        },
+        {
+          "initiator": "parser",
+          "method": "GET",
+          "mime_type": "text/javascript",
+          "response_headers": {
+            "credentials_present": [],
+            "kept": {
+              "access-control-allow-origin": {
+                "value_length": 1
+              },
+              "cache-control": "public, max-age=86400",
+              "cf-ray": {
+                "value_length": 20
+              },
+              "content-encoding": "gzip",
+              "content-type": "text/javascript;charset=UTF-8",
+              "cross-origin-resource-policy": "cross-origin",
+              "date": {
+                "value_length": 29
+              },
+              "etag": {
+                "value_length": 13
+              },
+              "last-modified": {
+                "value_length": 29
+              },
+              "server": {
+                "value_length": 10
+              }
+            }
+          },
+          "status": 200,
+          "type": "Script",
+          "url": "https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092"
+        },
+        {
+          "initiator": "script",
+          "method": "GET",
+          "mime_type": "text/javascript",
+          "response_headers": {
+            "credentials_present": [],
+            "kept": {
+              "age": {
+                "value_length": 4
+              },
+              "alt-svc": {
+                "value_length": 46
+              },
+              "cache-control": "public, max-age=7200",
+              "content-encoding": "gzip",
+              "content-length": "20802",
+              "content-security-policy-report-only": "script-src 'none'; form-action 'none'; frame-src 'none'; report-uri https://csp.withgoogle.com/csp/scaffolding/ascnsrsgac:225:0",
+              "content-type": "text/javascript",
+              "cross-origin-opener-policy-report-only": {
+                "value_length": 39
+              },
+              "cross-origin-resource-policy": "cross-origin",
+              "date": {
+                "value_length": 29
+              },
+              "expires": {
+                "value_length": 29
+              },
+              "last-modified": {
+                "value_length": 29
+              },
+              "report-to": {
+                "value_length": 141
+              },
+              "server": {
+                "value_length": 6
+              },
+              "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+              "vary": {
+                "value_length": 15
+              },
+              "x-content-type-options": "nosniff"
+            }
+          },
+          "status": 200,
+          "type": "Script",
+          "url": "https://www.google-analytics.com/analytics.js"
+        },
+        {
+          "initiator": "script",
+          "method": "POST",
+          "mime_type": "text/plain",
+          "response_headers": {
+            "credentials_present": [],
+            "kept": {
+              "access-control-allow-credentials": {
+                "value_length": 4
+              },
+              "access-control-allow-origin": {
+                "value_length": 26
+              },
+              "alt-svc": {
+                "value_length": 46
+              },
+              "cache-control": "no-cache, no-store, must-revalidate",
+              "content-length": "15",
+              "content-security-policy-report-only": "script-src 'none'; form-action 'none'; frame-src 'none'; report-uri https://csp.withgoogle.com/csp/scaffolding/ascnsrsgac:207:0",
+              "content-type": "text/plain",
+              "cross-origin-opener-policy-report-only": {
+                "value_length": 39
+              },
+              "cross-origin-resource-policy": "cross-origin",
+              "date": {
+                "value_length": 29
+              },
+              "expires": {
+                "value_length": 29
+              },
+              "last-modified": {
+                "value_length": 29
+              },
+              "pragma": {
+                "value_length": 8
+              },
+              "report-to": {
+                "value_length": 141
+              },
+              "server": {
+                "value_length": 6
+              },
+              "x-content-type-options": "nosniff"
+            }
+          },
+          "status": 200,
+          "type": "XHR",
+          "url": "https://www.google-analytics.com/j/collect?v=1&_v=j102&a=1298451901&t=pageview&_s=1&dl=https%3A%2F%2Fowner.foodstory.co%2Fth%2Fforgotpassword&ul=th-th&dt=Wongnai%20POS%20%3A%3A%20Owner&sr=800x600&vp=1440x900&_u=IADAAEABAAAAACAAI~&jid=1497971011&gjid=1585036937&cid=280638773.1796706402&tid=UA-44936266-3&_gid=1724933755.1796706730&_r=1&_slc=1&z=1673695869"
+        },
+        {
+          "initiator": "script",
+          "method": "POST",
+          "mime_type": "text/plain",
+          "response_headers": {
+            "credentials_present": [],
+            "kept": {
+              "access-control-allow-credentials": {
+                "value_length": 4
+              },
+              "access-control-allow-methods": {
+                "value_length": 12
+              },
+              "access-control-allow-origin": {
+                "value_length": 26
+              },
+              "access-control-max-age": {
+                "value_length": 5
+              },
+              "alt-svc": {
+                "value_length": 19
+              },
+              "cf-ray": {
+                "value_length": 20
+              },
+              "content-type": "text/plain",
+              "date": {
+                "value_length": 29
+              },
+              "priority": {
+                "value_length": 5
+              },
+              "server": {
+                "value_length": 10
+              },
+              "server-timing": {
+                "value_length": 8
+              },
+              "vary": {
+                "value_length": 23
+              }
+            }
+          },
+          "status": 204,
+          "type": "XHR",
+          "url": "https://owner.foodstory.co/cdn-cgi/rum?"
+        },
+        {
+          "initiator": "script",
+          "method": "GET",
+          "mime_type": "application/javascript",
+          "response_headers": {
+            "credentials_present": [],
+            "kept": {
+              "access-control-allow-credentials": {
+                "value_length": 4
+              },
+              "access-control-allow-headers": {
+                "value_length": 13
+              },
+              "access-control-allow-origin": {
+                "value_length": 1
+              },
+              "alt-svc": {
+                "value_length": 46
+              },
+              "cache-control": "private, max-age=900",
+              "content-encoding": "zstd",
+              "content-length": "197421",
+              "content-type": "application/javascript; charset=UTF-8",
+              "cross-origin-resource-policy": "cross-origin",
+              "date": {
+                "value_length": 29
+              },
+              "expires": {
+                "value_length": 29
+              },
+              "server": {
+                "value_length": 18
+              },
+              "strict-transport-security": "max-age=31536000; includeSubDomains",
+              "vary": {
+                "value_length": 15
+              },
+              "x-xss-protection": {
+                "value_length": 1
+              }
+            }
+          },
+          "status": 200,
+          "type": "Script",
+          "url": "https://www.googletagmanager.com/gtag/js?id=G-899NTX3J9M&cx=c&_slc=1"
+        },
+        {
+          "initiator": "script",
+          "method": "POST",
+          "mime_type": "text/plain",
+          "response_headers": {
+            "credentials_present": [],
+            "kept": {
+              "access-control-allow-credentials": {
+                "value_length": 4
+              },
+              "access-control-allow-origin": {
+                "value_length": 26
+              },
+              "alt-svc": {
+                "value_length": 46
+              },
+              "cache-control": "no-cache, no-store, must-revalidate",
+              "content-length": "0",
+              "content-security-policy-report-only": "script-src 'none'; form-action 'none'; frame-src 'none'; report-uri https://csp.withgoogle.com/csp/scaffolding/ascnsrsggc:214:0",
+              "content-type": "text/plain",
+              "cross-origin-opener-policy-report-only": {
+                "value_length": 39
+              },
+              "cross-origin-resource-policy": "cross-origin",
+              "date": {
+                "value_length": 29
+              },
+              "expires": {
+                "value_length": 29
+              },
+              "pragma": {
+                "value_length": 8
+              },
+              "report-to": {
+                "value_length": 141
+              },
+              "server": {
+                "value_length": 6
+              }
+            }
+          },
+          "status": 204,
+          "type": "Fetch",
+          "url": "https://analytics.google.com/g/collect?v=2&tid=G-899NTX3J9M&gtm=45je6c41h1v880141471za20gxf1&_p=1796706730012&_gaz=1&gcd=13l3l3l3l2l1&npa=0&dma=0&_eu=EhAIAGAC&_ng=1&cid=280638773.1796706402&frm=0&ir=1&pscdl=noapi&rcb=18&sr=800x600&uaa=x86&uab=64&uafvl=Chromium%3B158.0.8127.108%7CNot.A%252FBrand%3B24.0.0.0%7CGoogle%2520Chrome%3B158.0.8127.108&uam=&uamb=0&uap=Windows&uapv=19.0.0&uaw=0&ul=th-th&gaf=2&_s=1&tag_exp=115616986~115938466~115938468~118012007~120213116~120385423~124324574~124324582~124334914~124664543&dl=https%3A%2F%2Fowner.foodstory.co%2Fth%2Fforgotpassword&dt=Wongnai%20POS%20%3A%3A%20Owner&sid=1796706730&sct=1&seg=0&en=page_view&_fv=1&_ss=1&_ee=1&tfd=535"
+        },
+        {
+          "initiator": "script",
+          "method": "POST",
+          "mime_type": "text/plain",
+          "response_headers": {
+            "credentials_present": [],
+            "kept": {
+              "access-control-allow-credentials": {
+                "value_length": 4
+              },
+              "access-control-allow-origin": {
+                "value_length": 26
+              },
+              "alt-svc": {
+                "value_length": 46
+              },
+              "cache-control": "no-cache, no-store, must-revalidate",
+              "content-length": "0",
+              "content-security-policy-report-only": "script-src 'none'; form-action 'none'; frame-src 'none'; report-uri https://csp.withgoogle.com/csp/scaffolding/ascnsrsggc:182:0",
+              "content-type": "text/plain",
+              "cross-origin-opener-policy-report-only": {
+                "value_length": 39
+              },
+              "cross-origin-resource-policy": "cross-origin",
+              "date": {
+                "value_length": 29
+              },
+              "expires": {
+                "value_length": 29
+              },
+              "pragma": {
+                "value_length": 8
+              },
+              "report-to": {
+                "value_length": 141
+              },
+              "server": {
+                "value_length": 6
+              }
+            }
+          },
+          "status": 204,
+          "type": "Ping",
+          "url": "https://stats.g.doubleclick.net/g/collect?v=2&_ng=1&tid=G-899NTX3J9M&cid=280638773.1796706402&gtm=45je6c41h1v880141471za20gxf1&rcb=18&aip=1&dma=0&gcd=13l3l3l3l2l1&npa=0&frm=0&tag_exp=115616986~115938466~115938468~118012007~120213116~120385423~124324574~124324582~124334914~124664543"
+        },
+        {
+          "initiator": "script",
+          "method": "POST",
+          "mime_type": "text/html",
+          "response_headers": {
+            "credentials_present": [],
+            "kept": {}
+          },
+          "status": 200,
+          "type": "Fetch",
+          "url": "https://www.google.com/measurement/conversion?random=1796706730275&cv=11&tid=G-899NTX3J9M&fst=1796706730275&fmt=8&en=open_sign_up_page&gtm=45je6c41h1v880141471za20gxecxf1&gcd=13l3l3l3l2l1&dma=0&tag_exp=115616986~115938466~115938468~117776795~118012007~119317811~119381663~120213116~120385423~123322201~124324574~124324582~124334914~124664543&u_w=800&u_h=600&hl=th&gl=th&url=https%3A%2F%2Fowner.foodstory.co%2Fth%2Fforgotpassword&gacid=280638773.1796706402&value=0&currency_code=USD&hn=www.googleadservices.com&frm=0&tiba=Wongnai%20POS%20%3A%3A%20Owner&npa=0&_ng=1&pscdl=noapi&auid=863698230.1796706730&uaa=x86&uab=64&uafvl=Chromium%3B158.0.8127.108%7CNot.A%252FBrand%3B24.0.0.0%7CGoogle%2520Chrome%3B158.0.8127.108&uamb=0&uam=&uap=Windows&uapv=19.0.0&uaw=0&_tu=wAQ&rcb=18"
+        },
+        {
+          "initiator": "script",
+          "method": "POST",
+          "mime_type": "text/plain",
+          "response_headers": {
+            "credentials_present": [],
+            "kept": {
+              "access-control-allow-credentials": {
+                "value_length": 4
+              },
+              "access-control-allow-origin": {
+                "value_length": 26
+              },
+              "alt-svc": {
+                "value_length": 46
+              },
+              "cache-control": "no-cache, no-store, must-revalidate",
+              "content-length": "0",
+              "content-security-policy-report-only": "script-src 'none'; form-action 'none'; frame-src 'none'; report-uri https://csp.withgoogle.com/csp/scaffolding/ascnsrsggc:214:0",
+              "content-type": "text/plain",
+              "cross-origin-opener-policy-report-only": {
+                "value_length": 39
+              },
+              "cross-origin-resource-policy": "cross-origin",
+              "date": {
+                "value_length": 29
+              },
+              "expires": {
+                "value_length": 29
+              },
+              "pragma": {
+                "value_length": 8
+              },
+              "report-to": {
+                "value_length": 141
+              },
+              "server": {
+                "value_length": 6
+              }
+            }
+          },
+          "status": 204,
+          "type": "Fetch",
+          "url": "https://analytics.google.com/g/collect?v=2&tid=G-899NTX3J9M&gtm=45je6c41h1v880141471za20gxf1&_p=1796706730012&gcd=13l3l3l3l2l1&npa=0&dma=0&_eu=ABgIAGQC&_ng=1&_prs=ok&cid=280638773.1796706402&frm=0&ir=1&pscdl=noapi&rcb=18&sr=800x600&uaa=x86&uab=64&uafvl=Chromium%3B158.0.8127.108%7CNot.A%252FBrand%3B24.0.0.0%7CGoogle%2520Chrome%3B158.0.8127.108&uam=&uamb=0&uap=Windows&uapv=19.0.0&uaw=0&ul=th-th&gaf=2&_s=2&tag_exp=115616986~115938466~115938468~117776795~118012007~119317811~119381663~120213116~120385423~123322201~124324574~124324582~124334914~124664543&dl=https%3A%2F%2Fowner.foodstory.co%2Fth%2Fforgotpassword&dt=Wongnai%20POS%20%3A%3A%20Owner&sid=1796706730&sct=1&seg=0&cu=USD&en=open_sign_up_page&_c=1&epn.value=0&tfd=551"
+        },
+        {
+          "initiator": "other",
+          "method": "GET",
+          "mime_type": "image/gif",
+          "response_headers": {
+            "credentials_present": [],
+            "kept": {
+              "alt-svc": {
+                "value_length": 46
+              },
+              "cache-control": "no-cache, no-store, must-revalidate",
+              "content-length": "42",
+              "content-type": "image/gif",
+              "cross-origin-resource-policy": "cross-origin",
+              "date": {
+                "value_length": 29
+              },
+              "expires": {
+                "value_length": 29
+              },
+              "p3p": {
+                "value_length": 109
+              },
+              "pragma": {
+                "value_length": 8
+              },
+              "server": {
+                "value_length": 4
+              },
+              "timing-allow-origin": {
+                "value_length": 1
+              },
+              "x-content-type-options": "nosniff",
+              "x-xss-protection": {
+                "value_length": 1
+              }
+            }
+          },
+          "status": 200,
+          "type": "Image",
+          "url": "https://www.google.co.th/ads/ga-audiences?v=1&t=sr&slf_rd=1&_r=4&_ng=1&tid=G-899NTX3J9M&cid=280638773.1796706402&gtm=45je6c41h1v880141471za20gxf1&rcb=18&aip=1&dma=0&gcd=13l3l3l3l2l1&npa=0&frm=0&tag_exp=115616986~115938466~115938468~118012007~120213116~120385423~124324574~124324582~124334914~124664543&z=984847935"
+        }
+      ]
+    },
+    "secret_redactions": 0,
+    "secrets_hidden": 0,
+    "start_url": "https://owner.foodstory.co/",
+    "starting_storage": {
+      "cookies_set": [],
+      "failed": [],
+      "storage_entries_set": 0
+    },
+    "steps": [
+      {
+        "action": "click",
+        "artifacts": {
+          "accessibility": {
+            "nodes": [
+              {
+                "name": "Wongnai POS :: Owner",
+                "role": "RootWebArea"
+              },
+              {
+                "name": null,
+                "role": "none"
+              }
+            ]
+          },
+          "dom": {
+            "bytes": 1321,
+            "sha256": "ff4809afd07b5ca377a42fbbe83a034fccebd8e455e5c5e310eb0780373b0070",
+            "state": "captured",
+            "text": "<!DOCTYPE html><html><head>\n  \t<meta charset=\"UTF-8\">\n  \t<meta content=\"width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no\" name=\"viewport\">\n  \t<meta name=\"apple-mobile-web-app-title\" content=\"Wongnai POS\">\n  \t<meta name=\"apple-mobile-web-app-capable\" content=\"yes\">\n\t<meta name=\"csrf-token\" content=\"\">\n    \n  \t<title>Wongnai POS :: Owner</title>\n  \t\n  \t<link rel=\"icon\" href=\"/images/logo/wongnai_pos_logo.svg\">\n<link rel=\"shortcut icon\" href=\"/images/logo/wongnai_pos_logo.svg\">\n\t\n\t<!-- Home Screen Icon -->\n\t<link rel=\"apple-touch-icon\" sizes=\"57x57\" href=\"/images/icon/home_sceen/web_report@57.png\">\n\t<link rel=\"apple-touch-icon\" sizes=\"72x72\" href=\"/images/icon/home_sceen/web_report@72.png\">\n\t<link rel=\"apple-touch-icon\" sizes=\"114x114\" href=\"/images/icon/home_sceen/web_report@114.png\">\n\t<link rel=\"apple-touch-icon\" sizes=\"144x144\" href=\"/images/icon/home_sceen/web_report@144.png\">\n\t\n  \t<link rel=\"stylesheet\" href=\"/plugins/bootstrap/css/bootstrap.min.css\">\n  \t<link rel=\"stylesheet\" href=\"/plugins/bootstrap-validator/css/bootstrapValidator.min.css\">\n  \t\n  \t<link rel=\"stylesheet\" href=\"/css/Owner/login.css?1796706730\" media=\"screen\" type=\"text/css\">\n  \t<link rel=\"stylesheet\" type=\"text/css\" href=\"/css/wnds2-hex-code.css\">\n    <script>window.__WN_THEME__ = true;</script></head></html>",
+            "truncated": false
+          },
+          "history": {
+            "current_index": 1,
+            "entries": [
+              {
+                "url": "about:blank"
+              },
+              {
+                "url": "https://owner.foodstory.co/"
+              }
+            ]
+          }
+        },
+        "index": 0,
+        "status": "ok",
+        "step_id": "forgot-password-link",
+        "url": "https://owner.foodstory.co/"
+      },
+      {
+        "action": "wait",
+        "artifacts": {
+          "accessibility": {
+            "nodes": [
+              {
+                "name": "Wongnai POS :: Owner",
+                "role": "RootWebArea"
+              },
+              {
+                "name": null,
+                "role": "none"
+              },
+              {
+                "name": null,
+                "role": "none"
+              },
+              {
+                "name": "",
+                "role": "generic"
+              },
+              {
+                "name": null,
+                "role": "none"
+              },
+              {
+                "name": "",
+                "role": "form"
+              },
+              {
+                "name": "",
+                "role": "generic"
+              },
+              {
+                "name": null,
+                "role": "none"
+              },
+              {
+                "name": null,
+                "role": "none"
+              },
+              {
+                "name": "",
+                "role": "image"
+              },
+              {
+                "name": "",
+                "role": "generic"
+              },
+              {
+                "name": "ขอรหัสผ่านใหม่",
+                "role": "button"
+              },
+              {
+                "name": "",
+                "role": "generic"
+              },
+              {
+                "name": "",
+                "role": "generic"
+              },
+              {
+                "name": "",
+                "role": "generic"
+              },
+              {
+                "name": "",
+                "role": "generic"
+              },
+              {
+                "name": "ขอรหัสผ่านใหม่",
+                "role": "StaticText"
+              },
+              {
+                "name": "เข้าสู่ระบบ",
+                "role": "link"
+              },
+              {
+                "name": "\n",
+                "role": "LineBreak"
+              },
+              {
+                "name": "© 2024 Wongnai Media Co., Ltd. | All Rights Reserved",
+                "role": "StaticText"
+              },
+              {
+                "name": "อีเมล",
+                "role": "textbox"
+              },
+              {
+                "name": "ขอรหัสผ่านใหม่",
+                "role": "InlineTextBox"
+              },
+              {
+                "name": "เข้าสู่ระบบ",
+                "role": "StaticText"
+              },
+              {
+                "name": "\n",
+                "role": "InlineTextBox"
+              },
+              {
+                "name": "© 2024 Wongnai Media Co., Ltd. | All Rights Reserved",
+                "role": "InlineTextBox"
+              },
+              {
+                "name": null,
+                "role": "none"
+              },
+              {
+                "name": "",
+                "role": "generic"
+              },
+              {
+                "name": "เข้าสู่ระบบ",
+                "role": "InlineTextBox"
+              }
+            ]
+          },
+          "dom": {
+            "bytes": 5464,
+            "sha256": "af7d914ff7937447a1ee2cbda3f705a95085d955dc59d9159aeddfb88e97f631",
+            "state": "captured",
+            "text": "<!DOCTYPE html><html><head>\n  \t<meta charset=\"UTF-8\">\n  \t<meta content=\"width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no\" name=\"viewport\">\n  \t<meta name=\"apple-mobile-web-app-title\" content=\"Wongnai POS\">\n  \t<meta name=\"apple-mobile-web-app-capable\" content=\"yes\">\n\t<meta name=\"csrf-token\" content=\"\">\n    \n  \t<title>Wongnai POS :: Owner</title>\n  \t\n  \t<link rel=\"icon\" href=\"/images/logo/wongnai_pos_logo.svg\">\n<link rel=\"shortcut icon\" href=\"/images/logo/wongnai_pos_logo.svg\">\n\t\n\t<!-- Home Screen Icon -->\n\t<link rel=\"apple-touch-icon\" sizes=\"57x57\" href=\"/images/icon/home_sceen/web_report@57.png\">\n\t<link rel=\"apple-touch-icon\" sizes=\"72x72\" href=\"/images/icon/home_sceen/web_report@72.png\">\n\t<link rel=\"apple-touch-icon\" sizes=\"114x114\" href=\"/images/icon/home_sceen/web_report@114.png\">\n\t<link rel=\"apple-touch-icon\" sizes=\"144x144\" href=\"/images/icon/home_sceen/web_report@144.png\">\n\t\n  \t<link rel=\"stylesheet\" href=\"/plugins/bootstrap/css/bootstrap.min.css\">\n  \t<link rel=\"stylesheet\" href=\"/plugins/bootstrap-validator/css/bootstrapValidator.min.css\">\n  \t\n  \t<link rel=\"stylesheet\" href=\"/css/Owner/login.css?1796706730\" media=\"screen\" type=\"text/css\">\n  \t<link rel=\"stylesheet\" type=\"text/css\" href=\"/css/wnds2-hex-code.css\">\n    <script type=\"text/javascript\" async=\"\" src=\"https://www.googletagmanager.com/gtag/js?id=G-899NTX3J9M&amp;cx=c&amp;_slc=1\"></script><script async=\"\" src=\"//www.google-analytics.com/analytics.js\"></script><script>window.__WN_THEME__ = true;</script>\n  \t\n  \t<!-- <script type=\"text/javascript\" src=\"/plugins/jQuery/jQuery-3.5.0.min.js\"></script> -->\n\t<script src=\"https://ajax.googleapis.com/ajax/libs/jquery/3.5.0/jquery.min.js\"></script>\n  \t<script type=\"text/javascript\" src=\"/plugins/bootstrap/js/bootstrap.min.js\"></script>\n  \t<script type=\"text/javascript\" src=\"/plugins/bootstrap-validator/js/bootstrapValidator.min.js?v=posc30466\"></script>\n\n\t<script>\n  \t(function(i,s,o,g,r,a,m){i['GoogleAnalyticsObject']=r;i[r]=i[r]||function(){\n  \t(i[r].q=i[r].q||[]).push(arguments)},i[r].l=1*new Date();a=s.createElement(o),\n  \tm=s.getElementsByTagName(o)[0];a.async=1;a.src=g;m.parentNode.insertBefore(a,m)\n  \t})(window,document,'script','//www.google-analytics.com/analytics.js','ga');\n\n  \tga('create', 'UA-44936266-3', 'auto');\n  \tga('send', 'pageview');\n\t</script>\n</head>\n<body>\n<div class=\"text-center\">\n\t<img src=\"/images/logo/wongnai_pos_logo.svg\" id=\"logo-image\" width=\"90px\">\n</div>\n<div class=\"form\">\n<form id=\"forgotForm\" name=\"forgotForm\" method=\"post\" class=\"form-horizontal col-centered bv-form\" action=\"/api/doForgot\" novalidate=\"novalidate\"><button type=\"submit\" class=\"bv-hidden-submit\" style=\"display: none; width: 0px; height: 0px;\"></button>\n  \t<div class=\"form-group has-feedback\">\n  \t\t<div class=\"col-xs-12\">\n    \t\t<input type=\"text\" id=\"email\" name=\"email\" placeholder=\"อีเมล\" class=\"form-control\" data-bv-field=\"email\"><i class=\"form-control-feedback bv-no-label\" data-bv-icon-for=\"email\" style=\"display: none;\"></i>\n    \t<small class=\"help-block\" data-bv-validator=\"notEmpty\" data-bv-for=\"email\" data-bv-result=\"NOT_VALIDATED\" style=\"display: none;\">Please input your E-Mail !</small><small class=\"help-block\" data-bv-validator=\"emailAddress\" data-bv-for=\"email\" data-bv-result=\"NOT_VALIDATED\" style=\"display: none;\">Your E-Mail not valid !</small></div>\n    </div>\n    <input id=\"btn_submit\" type=\"submit\" value=\"ขอรหัสผ่านใหม่\" class=\"col-xs-12\">\n    <div class=\"pull-right\"><a href=\"/th/login\">เข้าสู่ระบบ</a></div>\n</form>\n</div>\n\n<div id=\"footer\" class=\"row col-xs-12\">\n    <div class=\"footer\"></div>\n    <div>\n        <br>\n        <span style=\"font-size: 13px;color: #686262;\">© 2024 Wongnai Media Co., Ltd. | All Rights Reserved</span>\n    </div>\n</div>\n<!-- Modal -->\n<div class=\"modal fade\" id=\"myModal\" tabindex=\"-1\" role=\"dialog\" aria-labelledby=\"myModalLabel\">\n  <div class=\"modal-dialog modal-sm\" role=\"document\">\n    <div class=\"modal-content\">\n      <div class=\"modal-header\">\n        <button type=\"button\" class=\"close\" data-dismiss=\"modal\" aria-label=\"Close\"><span aria-hidden=\"true\">×</span></button>\n        <h4 class=\"modal-title\" id=\"myModalLabel\">ข้อความ</h4>\n      </div>\n      <div class=\"modal-body\"></div>\n      <div class=\"modal-footer\">\n        <button type=\"button\" class=\"btn btn-default\" data-dismiss=\"modal\">ปิด</button>\n      </div>\n    </div>\n  </div>\n</div>\n<div id=\"process-load\">\n\t<img src=\"/images/loading-blue.gif\"> Loading . . .\n</div>\n<script type=\"text/javascript\">\n\tvar notempty_email;\n\t\n\tvar success_text\t=\t\"a recovery email has been sent. please check your email\";\n\t\tvar success_text\t=\t\"ระบบได้ทำการส่งอีเมลเรียบร้อยแล้ว กรุณาตรวจสอบอีเมลของท่าน\";\n\t</script>\n<script type=\"text/javascript\" src=\"/js/validation/owner/forgot.js\"></script>\n<script type=\"module\" src=\"https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092\" integrity=\"sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==\" data-cf-beacon=\"{&quot;version&quot;:&quot;2024.11.0&quot;,&quot;token&quot;:&quot;c865aab886554816a9558fe80e5af87a&quot;,&quot;spa&quot;:2}\" crossorigin=\"anonymous\"></script>\n\n<style>\n\t.glyphicon {\n\t\ttop: 0px !important;\n\t\tfont-size: 8px;\n\t}\n</style>\n\n</body></html>",
+            "truncated": false
+          },
+          "history": {
+            "current_index": 2,
+            "entries": [
+              {
+                "url": "about:blank"
+              },
+              {
+                "url": "https://owner.foodstory.co/"
+              },
+              {
+                "url": "https://owner.foodstory.co/th/forgotpassword"
+              }
+            ]
+          }
+        },
+        "index": 1,
+        "status": "ok",
+        "step_id": null,
+        "url": "https://owner.foodstory.co/th/forgotpassword"
+      }
+    ]
+  },
+  "summary": "Ran 2 of 2 scripted step(s) on https://owner.foodstory.co/.",
+  "confidence": "observed",
+  "authority": "our-run",
+  "environment": {
+    "clean_room": false,
+    "engine": "cdp",
+    "engine_version": "1.3",
+    "host": "windows-x86_64"
+  },
+  "limitations": [
+    {
+      "code": "controlled_run",
+      "message": "This is one controlled run of scripted steps; different steps or timing would show different behaviour."
+    },
+    {
+      "code": "values_not_kept",
+      "message": "Request/response bodies are reduced to outlines, cookies and auth headers are dropped, and declared secrets are redacted in every encoding."
+    }
+  ],
+  "coverage": {
+    "status": "complete",
+    "examined": 2,
+    "total": 2
+  },
+  "locations": [
+    {
+      "kind": "url",
+      "value": "https://owner.foodstory.co/"
+    }
+  ],
+  "links": []
+}

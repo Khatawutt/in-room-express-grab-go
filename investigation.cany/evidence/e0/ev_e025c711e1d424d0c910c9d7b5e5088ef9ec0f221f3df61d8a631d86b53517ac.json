@@ -1,0 +1,121 @@
+{
+  "id": "ev_e025c711e1d424d0c910c9d7b5e5088ef9ec0f221f3df61d8a631d86b53517ac",
+  "subject": {
+    "kind": "website",
+    "name": "http://127.0.0.1:25849/th/summary"
+  },
+  "operation": "core_evidence_browse",
+  "params": {
+    "show": {
+      "field_names": true,
+      "fields": [
+        "step_id",
+        "status",
+        "error",
+        "url"
+      ],
+      "kind": "rows",
+      "limit": 20,
+      "list": "steps"
+    },
+    "source": {
+      "evidence_id": "ev_e9701a4ed3f0a4105ab89185392fb535dcb2775d04d133ecd998f3d60526a470",
+      "kind": "saved"
+    }
+  },
+  "result": {
+    "coverage": {
+      "at_end": true,
+      "examined": 10,
+      "next_offset": null,
+      "status": "page",
+      "total": 10
+    },
+    "from_evidence": "ev_e9701a4ed3f0a4105ab89185392fb535dcb2775d04d133ecd998f3d60526a470",
+    "from_tool": "web_walkthrough_record",
+    "shown": {
+      "field_names": [
+        "action",
+        "artifacts",
+        "index",
+        "status",
+        "step_id",
+        "url"
+      ],
+      "items": [
+        {
+          "status": "ok",
+          "step_id": "load-summary",
+          "url": "http://127.0.0.1:25849/th/summary"
+        },
+        {
+          "status": "ok",
+          "step_id": "open-menu-management",
+          "url": "http://127.0.0.1:25849/th/summary"
+        },
+        {
+          "status": "ok",
+          "step_id": "add-menu-item",
+          "url": "http://127.0.0.1:25849/th/summary"
+        },
+        {
+          "status": "ok",
+          "step_id": "set-menu-name",
+          "url": "http://127.0.0.1:25849/th/summary"
+        },
+        {
+          "status": "ok",
+          "step_id": "set-menu-category",
+          "url": "http://127.0.0.1:25849/th/summary"
+        },
+        {
+          "status": "ok",
+          "step_id": "set-menu-price",
+          "url": "http://127.0.0.1:25849/th/summary"
+        },
+        {
+          "status": "ok",
+          "step_id": "save-menu-item",
+          "url": "http://127.0.0.1:25849/th/summary"
+        },
+        {
+          "status": "ok",
+          "step_id": "open-pos",
+          "url": "http://127.0.0.1:25849/th/summary"
+        },
+        {
+          "status": "ok",
+          "step_id": "start-takeaway",
+          "url": "http://127.0.0.1:25849/th/summary"
+        },
+        {
+          "status": "ok",
+          "step_id": "find-menu-item",
+          "url": "http://127.0.0.1:25849/th/summary"
+        }
+      ],
+      "list": "steps",
+      "offset": 0,
+      "total": 10
+    }
+  },
+  "summary": "Part of web_walkthrough_record evidence (page).",
+  "confidence": "observed",
+  "authority": "our-run",
+  "environment": {
+    "clean_room": false,
+    "engine": "builtin",
+    "engine_version": "0.6.1",
+    "host": "windows-x86_64"
+  },
+  "limitations": [],
+  "coverage": {
+    "status": "complete",
+    "examined": 10,
+    "total": 10
+  },
+  "locations": [],
+  "links": [
+    "ev_e9701a4ed3f0a4105ab89185392fb535dcb2775d04d133ecd998f3d60526a470"
+  ]
+}

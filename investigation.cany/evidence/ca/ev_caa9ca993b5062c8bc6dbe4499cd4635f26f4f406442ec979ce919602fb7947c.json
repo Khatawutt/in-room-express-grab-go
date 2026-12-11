@@ -1,0 +1,83 @@
+{
+  "id": "ev_caa9ca993b5062c8bc6dbe4499cd4635f26f4f406442ec979ce919602fb7947c",
+  "subject": {
+    "kind": "website",
+    "name": "https://owner.foodstory.co/th/forgotpassword"
+  },
+  "operation": "core_evidence_browse",
+  "params": {
+    "show": {
+      "kind": "summary"
+    },
+    "source": {
+      "evidence_id": "ev_c9e38c50a0f0f665d9f10497e1e4da1ab7ad4a3a4bd154b33d458786ade0d342",
+      "kind": "saved"
+    }
+  },
+  "result": {
+    "coverage": {
+      "at_end": true,
+      "examined": 1,
+      "next_offset": null,
+      "status": "all-in-view",
+      "total": 1
+    },
+    "from_evidence": "ev_c9e38c50a0f0f665d9f10497e1e4da1ab7ad4a3a4bd154b33d458786ade0d342",
+    "from_tool": "web_walkthrough_record",
+    "shown": {
+      "carries_target_content": false,
+      "confidence": "observed",
+      "coverage": {
+        "examined": 13,
+        "status": "complete",
+        "total": 13
+      },
+      "evidence_id": "ev_c9e38c50a0f0f665d9f10497e1e4da1ab7ad4a3a4bd154b33d458786ade0d342",
+      "limitations": [
+        {
+          "code": "controlled_run",
+          "message": "This is one controlled run of scripted steps; different steps or timing would show different behaviour."
+        },
+        {
+          "code": "values_not_kept",
+          "message": "Request/response bodies are reduced to outlines, cookies and auth headers are dropped, and declared secrets are redacted in every encoding."
+        }
+      ],
+      "lists": {
+        "cookies_set": 0,
+        "failed": 0,
+        "families": 2,
+        "items": 1,
+        "nodes": 540,
+        "requests": 4,
+        "steps": 13,
+        "unavailable": 0
+      },
+      "operation": "web_walkthrough_record",
+      "subject": {
+        "kind": "website",
+        "name": "https://owner.foodstory.co/th/forgotpassword"
+      },
+      "summary": "Ran 13 of 13 scripted step(s) on https://owner.foodstory.co/th/forgotpassword."
+    }
+  },
+  "summary": "Part of web_walkthrough_record evidence (all-in-view).",
+  "confidence": "observed",
+  "authority": "our-run",
+  "environment": {
+    "clean_room": false,
+    "engine": "builtin",
+    "engine_version": "0.6.1",
+    "host": "windows-x86_64"
+  },
+  "limitations": [],
+  "coverage": {
+    "status": "complete",
+    "examined": 1,
+    "total": 1
+  },
+  "locations": [],
+  "links": [
+    "ev_c9e38c50a0f0f665d9f10497e1e4da1ab7ad4a3a4bd154b33d458786ade0d342"
+  ]
+}

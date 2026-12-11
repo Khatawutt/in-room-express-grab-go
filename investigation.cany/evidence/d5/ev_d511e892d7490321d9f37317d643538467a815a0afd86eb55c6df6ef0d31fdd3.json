@@ -1,0 +1,292 @@
+{
+  "id": "ev_d511e892d7490321d9f37317d643538467a815a0afd86eb55c6df6ef0d31fdd3",
+  "subject": {
+    "kind": "website",
+    "name": "http://127.0.0.1:5970/"
+  },
+  "operation": "web_site_capture",
+  "params": {
+    "include_html": false,
+    "max_height": 12000,
+    "noise_pass": false,
+    "visitor_view": false,
+    "widths": [
+      1440,
+      768,
+      390
+    ]
+  },
+  "result": {
+    "counts": {
+      "forms": 1,
+      "headings": 0,
+      "images": 0,
+      "links": 1,
+      "outline": 9
+    },
+    "design": {
+      "backgrounds": [
+        {
+          "count": 2,
+          "value": "#1d2021"
+        },
+        {
+          "count": 2,
+          "value": "#f45e28"
+        },
+        {
+          "count": 2,
+          "value": "#ffffff"
+        },
+        {
+          "count": 1,
+          "value": "#f4f6f7"
+        },
+        {
+          "count": 1,
+          "value": "#6b6b6b"
+        },
+        {
+          "count": 1,
+          "value": "#efefef"
+        }
+      ],
+      "css_variables": {
+        "--bg": "#1d2021",
+        "--blue": "#2da8ed",
+        "--card": "#2e3335",
+        "--card-raised": "#353a3c",
+        "--font": "\"Helvetica Neue\", Helvetica, Arial, sans-serif",
+        "--green": "#0ab356",
+        "--line": "#42484a",
+        "--muted": "#a0a6a9",
+        "--orange": "#f45e28",
+        "--orange-soft": "#401b11",
+        "--radius": "8px",
+        "--red": "#ff4831",
+        "--space": "15px",
+        "--subtle": "#787f83",
+        "--surface": "#282d2e",
+        "--text": "#f4f6f7",
+        "--yellow": "#f2aa00"
+      },
+      "font_faces": [],
+      "font_sizes": [
+        {
+          "count": 3,
+          "value": "14px"
+        },
+        {
+          "count": 2,
+          "value": "15px"
+        },
+        {
+          "count": 1,
+          "value": "18px"
+        },
+        {
+          "count": 1,
+          "value": "22px"
+        },
+        {
+          "count": 1,
+          "value": "17px"
+        },
+        {
+          "count": 1,
+          "value": "13px"
+        }
+      ],
+      "font_weights": [
+        {
+          "count": 7,
+          "value": "400"
+        },
+        {
+          "count": 2,
+          "value": "700"
+        }
+      ],
+      "fonts": [
+        {
+          "count": 9,
+          "value": "\"Helvetica Neue\", Helvetica, Arial, sans-serif"
+        }
+      ],
+      "max_widths": [],
+      "radii": [
+        {
+          "count": 2,
+          "value": "6px"
+        },
+        {
+          "count": 2,
+          "value": "5px"
+        },
+        {
+          "count": 1,
+          "value": "10px"
+        }
+      ],
+      "shadows": [
+        {
+          "count": 2,
+          "value": "rgba(0, 0, 0, 0.067) 0px 1px 1px 0px inset"
+        }
+      ],
+      "spacing": [
+        {
+          "count": 6,
+          "value": "-1px"
+        },
+        {
+          "count": 4,
+          "value": "12px"
+        },
+        {
+          "count": 4,
+          "value": "14px"
+        },
+        {
+          "count": 4,
+          "value": "1px"
+        },
+        {
+          "count": 4,
+          "value": "6px"
+        },
+        {
+          "count": 3,
+          "value": "20px"
+        },
+        {
+          "count": 2,
+          "value": "15px"
+        },
+        {
+          "count": 2,
+          "value": "9px"
+        },
+        {
+          "count": 1,
+          "value": "80px"
+        },
+        {
+          "count": 1,
+          "value": "2px"
+        },
+        {
+          "count": 1,
+          "value": "40px"
+        },
+        {
+          "count": 1,
+          "value": "28px"
+        },
+        {
+          "count": 1,
+          "value": "30px"
+        },
+        {
+          "count": 1,
+          "value": "18px"
+        },
+        {
+          "count": 1,
+          "value": "200px"
+        }
+      ],
+      "text_colors": [
+        {
+          "count": 4,
+          "value": "#333333"
+        },
+        {
+          "count": 2,
+          "value": "#ffffff"
+        },
+        {
+          "count": 1,
+          "value": "#656c6f"
+        },
+        {
+          "count": 1,
+          "value": "#777777"
+        },
+        {
+          "count": 1,
+          "value": "#686262"
+        }
+      ]
+    },
+    "files": [
+      "README.md",
+      "capture.json"
+    ],
+    "html_bytes": 0,
+    "output_directory": "D:\\Dev\\Craft Anything\\checks\\round-0",
+    "screenshots": [
+      {
+        "css_width": 1440,
+        "cut": false,
+        "file": "screenshot-1440.png",
+        "height": 900,
+        "sha256": "c67337734b3617cbd8f885f60fdab0733c93cb6468e86f5ba0759453af0a6031",
+        "width": 1440
+      },
+      {
+        "css_width": 768,
+        "cut": false,
+        "file": "screenshot-768.png",
+        "height": 900,
+        "sha256": "966a177efa41ee29109896b0b9b7c55f9aab8eb86c35b636058561777680734f",
+        "width": 768
+      },
+      {
+        "css_width": 390,
+        "cut": false,
+        "file": "screenshot-390.png",
+        "height": 900,
+        "sha256": "a26322b157ea47c57589380c3b070311c4722782ab33a3dc51d4413b45b80d42",
+        "width": 390
+      }
+    ],
+    "title": "Restaurant POS",
+    "url": "http://127.0.0.1:5970/"
+  },
+  "summary": "Captured http://127.0.0.1:5970/: 3 screenshot(s), 9 outline items, 0 headings, 0 images, 1 links, 1 forms → D:\\Dev\\Craft Anything\\checks\\round-0.",
+  "confidence": "observed",
+  "authority": "our-run",
+  "environment": {
+    "clean_room": false,
+    "engine": "cdp",
+    "engine_version": "1.3",
+    "host": "windows-x86_64"
+  },
+  "limitations": [
+    {
+      "code": "one_state",
+      "message": "One state of the page: menus, dialogs and content behind interactions are not opened."
+    },
+    {
+      "code": "cross_origin_css",
+      "message": "CSS custom properties and breakpoints from cross-origin stylesheets can't be read."
+    }
+  ],
+  "coverage": {
+    "status": "complete",
+    "examined": 3,
+    "total": 3
+  },
+  "locations": [
+    {
+      "kind": "url",
+      "value": "http://127.0.0.1:5970/"
+    },
+    {
+      "kind": "path",
+      "value": "D:\\Dev\\Craft Anything\\checks\\round-0"
+    }
+  ],
+  "links": []
+}

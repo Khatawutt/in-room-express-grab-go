@@ -1,0 +1,45 @@
+{
+  "id": "ev_6d3954692f2965aa59638c46b1d2da4b0d70e375aa26f4b3306b6b219c01e306",
+  "subject": {
+    "kind": "website",
+    "name": "https://owner.foodstory.co/"
+  },
+  "operation": "web_page_states_capture",
+  "params": {
+    "max_states": 4,
+    "width": 1440
+  },
+  "result": {
+    "folder": "D:\\Dev\\Craft Anything\\capture\\states",
+    "found": 0,
+    "states": [],
+    "url": "https://owner.foodstory.co/"
+  },
+  "summary": "https://owner.foodstory.co/ has no menus, pop-ups, tabs or collapsed sections to open.",
+  "confidence": "observed",
+  "authority": "our-run",
+  "environment": {
+    "clean_room": false,
+    "engine": "cdp",
+    "engine_version": "1.3",
+    "host": "windows-x86_64"
+  },
+  "limitations": [
+    {
+      "code": "first_controls",
+      "message": "Only the first controls found are opened, one at a time; menus inside menus and hover-only menus are not."
+    }
+  ],
+  "coverage": {
+    "status": "complete",
+    "examined": 0,
+    "total": 0
+  },
+  "locations": [
+    {
+      "kind": "url",
+      "value": "https://owner.foodstory.co/"
+    }
+  ],
+  "links": []
+}

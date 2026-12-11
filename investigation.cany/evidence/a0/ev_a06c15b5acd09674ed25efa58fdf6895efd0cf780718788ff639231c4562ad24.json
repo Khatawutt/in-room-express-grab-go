@@ -1,0 +1,51 @@
+{
+  "id": "ev_a06c15b5acd09674ed25efa58fdf6895efd0cf780718788ff639231c4562ad24",
+  "subject": {
+    "kind": "website",
+    "name": "https://owner.foodstory.co/th/forgotpassword"
+  },
+  "operation": "web_coverage_measure",
+  "params": {
+    "endpoint": "http://127.0.0.1:40823",
+    "limit": 100,
+    "offset": 0,
+    "watch_ms": 1200
+  },
+  "result": {
+    "origin": "https://owner.foodstory.co/th/forgotpassword",
+    "scripts": [],
+    "scripts_total": 0,
+    "scripts_with_execution": 0
+  },
+  "summary": "Coverage on https://owner.foodstory.co/th/forgotpassword: 0 of 0 script(s) executed code during the window.",
+  "confidence": "observed",
+  "authority": "our-run",
+  "environment": {
+    "clean_room": false,
+    "engine": "cdp",
+    "engine_version": "1.3",
+    "host": "windows-x86_64"
+  },
+  "limitations": [
+    {
+      "code": "window_only",
+      "message": "Coverage reflects only what ran during the observation window; code triggered by later interaction is not counted."
+    },
+    {
+      "code": "discarded",
+      "message": "Precise coverage is reset on read and stopped afterwards, so the measurement is not repeatable from this record."
+    }
+  ],
+  "coverage": {
+    "status": "partial",
+    "examined": 0,
+    "total": 0
+  },
+  "locations": [
+    {
+      "kind": "url",
+      "value": "https://owner.foodstory.co/th/forgotpassword"
+    }
+  ],
+  "links": []
+}

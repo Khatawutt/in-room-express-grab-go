@@ -1,0 +1,260 @@
+{
+  "id": "ev_c08527df929f122c1317ac5f7974c12dd31eca418ddda060dc008572e96e868d",
+  "subject": {
+    "kind": "website",
+    "name": "http://127.0.0.1:25850/th/forgotpassword"
+  },
+  "operation": "web_site_capture",
+  "params": {
+    "include_html": false,
+    "max_height": 12000,
+    "noise_pass": false,
+    "visitor_view": false,
+    "widths": [
+      1440,
+      768,
+      390
+    ]
+  },
+  "result": {
+    "counts": {
+      "forms": 1,
+      "headings": 0,
+      "images": 0,
+      "links": 1,
+      "outline": 6
+    },
+    "design": {
+      "backgrounds": [
+        {
+          "count": 2,
+          "value": "#1d2021"
+        },
+        {
+          "count": 2,
+          "value": "#f45e28"
+        },
+        {
+          "count": 1,
+          "value": "#f4f6f7"
+        },
+        {
+          "count": 1,
+          "value": "#ffffff"
+        }
+      ],
+      "css_variables": {
+        "--bg": "#1d2021",
+        "--blue": "#2da8ed",
+        "--card": "#2e3335",
+        "--card-raised": "#353a3c",
+        "--font": "\"Helvetica Neue\", Helvetica, Arial, sans-serif",
+        "--green": "#0ab356",
+        "--line": "#42484a",
+        "--muted": "#a0a6a9",
+        "--orange": "#f45e28",
+        "--orange-soft": "#401b11",
+        "--radius": "8px",
+        "--red": "#ff4831",
+        "--space": "15px",
+        "--subtle": "#787f83",
+        "--surface": "#282d2e",
+        "--text": "#f4f6f7",
+        "--yellow": "#f2aa00"
+      },
+      "font_faces": [],
+      "font_sizes": [
+        {
+          "count": 3,
+          "value": "14px"
+        },
+        {
+          "count": 1,
+          "value": "18px"
+        },
+        {
+          "count": 1,
+          "value": "22px"
+        },
+        {
+          "count": 1,
+          "value": "13px"
+        }
+      ],
+      "font_weights": [
+        {
+          "count": 4,
+          "value": "400"
+        },
+        {
+          "count": 2,
+          "value": "700"
+        }
+      ],
+      "fonts": [
+        {
+          "count": 6,
+          "value": "\"Helvetica Neue\", Helvetica, Arial, sans-serif"
+        }
+      ],
+      "max_widths": [],
+      "radii": [
+        {
+          "count": 1,
+          "value": "10px"
+        },
+        {
+          "count": 1,
+          "value": "4px"
+        }
+      ],
+      "shadows": [
+        {
+          "count": 1,
+          "value": "rgba(0, 0, 0, 0.067) 0px 1px 1px 0px inset"
+        }
+      ],
+      "spacing": [
+        {
+          "count": 3,
+          "value": "15px"
+        },
+        {
+          "count": 2,
+          "value": "9px"
+        },
+        {
+          "count": 2,
+          "value": "-1px"
+        },
+        {
+          "count": 2,
+          "value": "12px"
+        },
+        {
+          "count": 2,
+          "value": "14px"
+        },
+        {
+          "count": 2,
+          "value": "1px"
+        },
+        {
+          "count": 2,
+          "value": "6px"
+        },
+        {
+          "count": 1,
+          "value": "-4px"
+        },
+        {
+          "count": 1,
+          "value": "8px"
+        },
+        {
+          "count": 1,
+          "value": "10px"
+        },
+        {
+          "count": 1,
+          "value": "30px"
+        },
+        {
+          "count": 1,
+          "value": "18px"
+        },
+        {
+          "count": 1,
+          "value": "596px"
+        }
+      ],
+      "text_colors": [
+        {
+          "count": 2,
+          "value": "#ffffff"
+        },
+        {
+          "count": 2,
+          "value": "#333333"
+        },
+        {
+          "count": 1,
+          "value": "#337ab7"
+        },
+        {
+          "count": 1,
+          "value": "#686262"
+        }
+      ]
+    },
+    "files": [
+      "README.md",
+      "capture.json"
+    ],
+    "html_bytes": 0,
+    "output_directory": "D:\\Dev\\Craft Anything\\checks\\round-0\\routes/th-forgotpassword",
+    "screenshots": [
+      {
+        "css_width": 1440,
+        "cut": false,
+        "file": "screenshot-1440.png",
+        "height": 900,
+        "sha256": "61c1a9bc6ddd946db6a739f7299302261dc6d66b7a79c917ee2ffff3057c963f",
+        "width": 1440
+      },
+      {
+        "css_width": 768,
+        "cut": false,
+        "file": "screenshot-768.png",
+        "height": 900,
+        "sha256": "9685de5be45fe83476f2058ccb6e95ea7ec7be0c0320b0fe119e62edb2354cdb",
+        "width": 768
+      },
+      {
+        "css_width": 390,
+        "cut": false,
+        "file": "screenshot-390.png",
+        "height": 900,
+        "sha256": "f84e9c84bb7bdf82304ef40d11e4fd98eaa602e4a560fa4fd3f5476884db0157",
+        "width": 390
+      }
+    ],
+    "title": "Restaurant POS",
+    "url": "http://127.0.0.1:25850/th/forgotpassword"
+  },
+  "summary": "Captured http://127.0.0.1:25850/th/forgotpassword: 3 screenshot(s), 6 outline items, 0 headings, 0 images, 1 links, 1 forms → D:\\Dev\\Craft Anything\\checks\\round-0\\routes/th-forgotpassword.",
+  "confidence": "observed",
+  "authority": "our-run",
+  "environment": {
+    "clean_room": false,
+    "engine": "cdp",
+    "engine_version": "1.3",
+    "host": "windows-x86_64"
+  },
+  "limitations": [
+    {
+      "code": "one_state",
+      "message": "One state of the page: menus, dialogs and content behind interactions are not opened."
+    },
+    {
+      "code": "cross_origin_css",
+      "message": "CSS custom properties and breakpoints from cross-origin stylesheets can't be read."
+    }
+  ],
+  "coverage": {
+    "status": "complete",
+    "examined": 3,
+    "total": 3
+  },
+  "locations": [
+    {
+      "kind": "url",
+      "value": "http://127.0.0.1:25850/th/forgotpassword"
+    },
+    {
+      "kind": "path",
+      "value": "D:\\Dev\\Craft Anything\\checks\\round-0\\routes/th-forgotpassword"
+    }
+  ],
+  "links": []
+}
