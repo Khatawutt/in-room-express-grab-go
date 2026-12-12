@@ -5,7 +5,10 @@
 // - Images: stale-while-revalidate (instant from cache, refreshed in the background).
 // Paths are matched relative to the SW scope, so this works both on Vercel (/) and
 // on GitHub Pages (/in-room-express-grab-go/).
-const CACHE_NAME = 'mana-dining-v8';
+// - Daily reset: the cache is named after the Bangkok calendar day. On the first request
+//   of a new day the core files are cached again and every older cache is deleted, so
+//   nothing stored on the guest's phone is older than today.
+const CACHE_PREFIX = 'mana-dining-v9-';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -42,25 +45,67 @@ function isUncacheable(url) {
          url.hostname === 'localhost';
 }
 
+// Thailand has no daylight saving, so UTC+7 is exact.
+function bangkokDay(now) {
+  return new Date(now + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+function todayCacheName() {
+  return CACHE_PREFIX + bangkokDay(Date.now());
+}
+
+function openToday() {
+  return caches.open(todayCacheName());
+}
+
+function matchToday(req, opts) {
+  return openToday().then(c => c.match(req, opts));
+}
+
 function putInCache(req, res) {
   if (res && res.status === 200 && res.type === 'basic') {
     const copy = res.clone();
-    caches.open(CACHE_NAME).then(c => c.put(req, copy)).catch(() => {});
+    openToday().then(c => c.put(req, copy)).catch(() => {});
   }
   return res;
 }
 
+function deleteOtherCaches(keep) {
+  return caches.keys().then(keys =>
+    Promise.all(keys.filter(k => k !== keep).map(k => caches.delete(k))));
+}
+
+// Once per Bangkok day: cache the core files for today, then delete every older cache
+// (also when offline, so yesterday's files never stay on the phone).
+let readyDay = null;
+let rollover = null;
+function ensureToday() {
+  const day = bangkokDay(Date.now());
+  if (day === readyDay) return rollover || Promise.resolve();
+  readyDay = day;
+  const name = CACHE_PREFIX + day;
+  // The worker restarts often; only download the core files when today's cache is new.
+  rollover = caches.has(name)
+    .then(exists => exists || caches.open(name).then(cache => cache.addAll(CORE_ASSETS)))
+    .catch(() => {})
+    .then(() => deleteOtherCaches(name))
+    .catch(() => {})
+    .then(() => { rollover = null; });
+  return rollover;
+}
+
 self.addEventListener('install', event => {
+  const name = todayCacheName();
   event.waitUntil(
-    caches.open(CACHE_NAME).then(cache => cache.addAll(CORE_ASSETS)).then(() => self.skipWaiting())
+    caches.open(name).then(cache => cache.addAll(CORE_ASSETS))
+      .then(() => { readyDay = name.slice(CACHE_PREFIX.length); })
+      .then(() => self.skipWaiting())
   );
 });
 
 self.addEventListener('activate', event => {
   event.waitUntil(
-    caches.keys().then(keys =>
-      Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k)))
-    ).then(() => self.clients.claim())
+    deleteOtherCaches(todayCacheName()).then(() => self.clients.claim())
   );
 });
 
@@ -75,10 +120,13 @@ self.addEventListener('fetch', event => {
   const rel = scopedPath(url);
   if (rel === null) return; // other origins / outside scope: browser default
 
-  // Images: serve cached copy at once, refresh it in the background
+  // New Bangkok day: drop yesterday's cache in the background
+  event.waitUntil(ensureToday());
+
+  // Images: serve today's cached copy at once, refresh it in the background
   if (isImage(rel)) {
     event.respondWith(
-      caches.match(req).then(cached => {
+      matchToday(req).then(cached => {
         const fresh = fetch(req).then(res => putInCache(req, res));
         if (cached) {
           event.waitUntil(fresh.catch(() => {}));
@@ -96,7 +144,7 @@ self.addEventListener('fetch', event => {
   event.respondWith(
     (isNav ? fetch(req) : fetch(req, { cache: 'no-cache' }))
       .then(res => putInCache(req, res))
-      .catch(() => caches.match(req, { ignoreSearch: isNav })
-        .then(cached => cached || (isNav ? caches.match('./index.html') : undefined)))
+      .catch(() => matchToday(req, { ignoreSearch: isNav })
+        .then(cached => cached || (isNav ? matchToday('./index.html') : undefined)))
   );
 });
