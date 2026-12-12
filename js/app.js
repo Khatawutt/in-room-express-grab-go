@@ -91,8 +91,16 @@
     return now >= parseTimeMinutes(C.orderHours.open) && now < parseTimeMinutes(C.orderHours.close);
   }
 
+  // เมนูแสดงทันทีจาก snapshot ฝังไฟล์ แล้วข้อมูลสด/cache จะเข้ามาแทนเมื่อโหลดเสร็จ
+  const instantMenu = (() => {
+    try {
+      return (Array.isArray(window.MENU_FALLBACK) && window.MENU_FALLBACK.length && Menu.prepare)
+        ? Menu.prepare(window.MENU_FALLBACK) : [];
+    } catch (e) { return []; }
+  })();
+
   const S = {
-    menu: [], menuState: 'loading',
+    menu: instantMenu, menuState: instantMenu.length ? 'ok' : 'loading',
     lang: initialLang, cat: 'ALL', q: '',
     skin: initialSkin, accent: initialAccent, skinOpen: false,
     cart: store.get('sessionStorage', CART_KEY, {}),
