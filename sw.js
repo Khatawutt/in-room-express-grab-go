@@ -1,5 +1,11 @@
-// MANA In-Room Dining — lightweight PWA Service Worker (Cache-First for CSS, JS, images)
-const CACHE_NAME = 'mana-dining-v7';
+// MANA In-Room Dining — lightweight PWA Service Worker
+// - Code and data (HTML, JS, CSS, JSON): network-first, revalidated with the server,
+//   so a deploy reaches guests on their next page load (no manual cache bump needed).
+//   The cached copy is used only when the network fails (offline / bad Wi-Fi).
+// - Images: stale-while-revalidate (instant from cache, refreshed in the background).
+// Paths are matched relative to the SW scope, so this works both on Vercel (/) and
+// on GitHub Pages (/in-room-express-grab-go/).
+const CACHE_NAME = 'mana-dining-v8';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -17,17 +23,31 @@ const CORE_ASSETS = [
   './manifest.json'
 ];
 
-// Static asset patterns that use Cache-First: CSS, JS, images
-const STATIC_PATTERNS = [/^\/css\//, /^\/js\//, /^\/images\//];
+const SCOPE_PATH = new URL(self.registration ? self.registration.scope : './', self.location.href).pathname;
 
-function isStaticAsset(url) {
-  return STATIC_PATTERNS.some(p => p.test(url.pathname));
+// Path of a same-origin URL relative to the SW scope ('' for the scope root), or null.
+function scopedPath(url) {
+  if (url.origin !== self.location.origin) return null;
+  if (!url.pathname.startsWith(SCOPE_PATH)) return null;
+  return url.pathname.slice(SCOPE_PATH.length);
+}
+
+function isImage(rel) {
+  return rel !== null && /^images\//.test(rel);
 }
 
 function isUncacheable(url) {
   return url.hostname.includes('script.google.com') ||
          url.hostname.includes('docs.google.com') ||
          url.hostname === 'localhost';
+}
+
+function putInCache(req, res) {
+  if (res && res.status === 200 && res.type === 'basic') {
+    const copy = res.clone();
+    caches.open(CACHE_NAME).then(c => c.put(req, copy)).catch(() => {});
+  }
+  return res;
 }
 
 self.addEventListener('install', event => {
@@ -52,33 +72,31 @@ self.addEventListener('fetch', event => {
   // Never cache Apps Script API or live Google Sheet CSV
   if (isUncacheable(url)) return;
 
-  // Cache-First for CSS, JS, images
-  if (isStaticAsset(url)) {
+  const rel = scopedPath(url);
+  if (rel === null) return; // other origins / outside scope: browser default
+
+  // Images: serve cached copy at once, refresh it in the background
+  if (isImage(rel)) {
     event.respondWith(
       caches.match(req).then(cached => {
-        if (cached) return cached;
-        return fetch(req).then(res => {
-          if (res && res.status === 200) {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then(c => c.put(req, copy));
-          }
-          return res;
-        });
+        const fresh = fetch(req).then(res => putInCache(req, res));
+        if (cached) {
+          event.waitUntil(fresh.catch(() => {}));
+          return cached;
+        }
+        return fresh;
       })
     );
     return;
   }
 
-  // Same-origin app shell: network-first with cache fallback so updates arrive promptly
-  if (url.origin === self.location.origin) {
-    event.respondWith(
-      fetch(req).then(res => {
-        if (res && res.status === 200) {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then(c => c.put(req, copy));
-        }
-        return res;
-      }).catch(() => caches.match(req))
-    );
-  }
+  // App shell, JS, CSS, data: network-first, revalidating past the HTTP cache
+  // (navigation requests cannot take a RequestInit, so they are fetched as-is)
+  const isNav = req.mode === 'navigate';
+  event.respondWith(
+    (isNav ? fetch(req) : fetch(req, { cache: 'no-cache' }))
+      .then(res => putInCache(req, res))
+      .catch(() => caches.match(req, { ignoreSearch: isNav })
+        .then(cached => cached || (isNav ? caches.match('./index.html') : undefined)))
+  );
 });
