@@ -8,6 +8,9 @@
   const ROOM_KEY = 'mana_room', GUEST_KEY = 'mana_guest', PHONE_KEY = 'mana_phone';
   const DEV_FLAG = 'mana_dev_active', DEV_CRED = 'mana_dev_cred';
   const LAST_KEY = 'mana_last_order', HISTORY_KEY = 'mana_order_history', LOCAL_SALES_KEY = 'mana_local_sales';
+  // Owner 2026-12-13: guests must not see the "My orders" button or the recent-orders popup.
+  // Set to true (and remove the <style id="order-history-off"> line in index.html) to bring it back.
+  const SHOW_ORDER_HISTORY = false;
 
   const $ = sel => document.querySelector(sel);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -302,7 +305,7 @@
 
     const ordersBtn = $('#orders-btn');
     if (ordersBtn) {
-      ordersBtn.hidden = !S.history.length;
+      ordersBtn.hidden = !SHOW_ORDER_HISTORY || !S.history.length;
       if ($('#orders-btn-label')) $('#orders-btn-label').textContent = T.myOrders + (S.history.length ? ` (${S.history.length})` : '');
     }
 
@@ -343,6 +346,7 @@
   function renderOrdersModal() {
     const modal = $('#orders-modal');
     if (!modal) return;
+    if (!SHOW_ORDER_HISTORY) S.ordersOpen = false;
     modal.hidden = !S.ordersOpen;
     syncBodyLock();
     if (!S.ordersOpen) return;

@@ -15,6 +15,10 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;600;700&family=Lora:ital,wght@0,400;0,600;1,400&family=Noto+Serif+Thai:wght@400;600;700&family=Noto+Sans+SC:wght@400;600;700&family=Noto+Sans+Thai:wght@400;600;700&family=Sarabun:wght@400;600;700&display=swap">
 <link rel="stylesheet" href="css/styles.css">
+<!-- ORDER HISTORY OFF (owner 2026-12-13): hides the "My orders" button and the recent-orders popup.
+     Kept here in index.html so it applies even when a phone still has an old cached app.js.
+     To bring the feature back: delete this <style> line and set SHOW_ORDER_HISTORY = true in js/app.js. -->
+<style id="order-history-off">#orders-btn,#orders-modal{display:none!important}</style>
 </head>
 <body>
 
