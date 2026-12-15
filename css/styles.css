@@ -923,3 +923,7 @@ button, .card, .pick, .chip, .pay-opt, .slip-drop {
 
 /* บิลทุกใบ (ใบเสร็จลูกค้า + ใบ Station) ใช้ฟอนต์ Sarabun เหมือนบิลที่พิมพ์ออกเครื่องพิมพ์ */
 .slip-receipt, .slip-receipt * { font-family: "Sarabun", "Noto Sans Thai", "Leelawadee UI", sans-serif !important; }
+
+.item-closed-tag { display: inline-block; font-size: 11.5px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: rgba(243, 156, 18, 0.16); border: 1px solid rgba(243, 156, 18, 0.5); color: var(--a-text); line-height: 1.3; white-space: nowrap; }
+.line-closed .line-text > span:first-child { opacity: 0.6; text-decoration: line-through; }
+.co-closed-items { display: flex; flex-direction: column; gap: 8px; align-items: stretch; font-size: 13px; padding: 10px 12px; border-radius: var(--a-ir); background: rgba(243, 156, 18, 0.14); border: 1px solid rgba(243, 156, 18, 0.45); color: var(--a-text); line-height: 1.4; }

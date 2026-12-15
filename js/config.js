@@ -6,7 +6,10 @@ window.CONFIG = {
   orderHours: {
     open: '11:00',
     close: '21:30',
-    timeZone: 'Asia/Bangkok'
+    timeZone: 'Asia/Bangkok',
+    // Per-station last-order time (same time zone). Station ids come from Menu.stationOf().
+    // Pizza stops at 21:00; everything else follows the shop close time above.
+    stationCutoffs: { PIZZA: '21:00' }
   },
   etaMinutes: '20–30',
   promoWebsiteUrl: 'https://www.manabkk.com',

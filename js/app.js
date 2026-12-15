@@ -93,6 +93,13 @@
     const now = bangkokMinutesNow();
     return now >= parseTimeMinutes(C.orderHours.open) && now < parseTimeMinutes(C.orderHours.close);
   }
+  // Per-station cutoffs (e.g. Pizza last order 21:00) — rules live in js/hours.js, times in config.js.
+  const itemStation = i => (Menu.stationOf ? Menu.stationOf(i) : 'KITCHEN');
+  function isItemOrderable(i) {
+    return !i || window.OrderHours.isStationOpen(C.orderHours, itemStation(i), bangkokMinutesNow());
+  }
+  const itemCutoff = i => window.OrderHours.cutoffLabel(C.orderHours, itemStation(i));
+  const closedStationsKey = () => (C.orderHours ? window.OrderHours.closedStations(C.orderHours, bangkokMinutesNow()).join(',') : '');
 
   const S = {
     menu: [], menuState: 'loading',
@@ -111,7 +118,7 @@
     dev: store.get('sessionStorage', DEV_FLAG, false) === true, devLogin: false,
     saving: false, saveDone: 0, saveTotal: 0, crop: null, cz: 1,
     shopOpen: false, ordersOpen: false, qrRetry: 0, historicalOrder: null, addMenu: null,
-    hoursOpen: isOrderHoursOpen()
+    hoursOpen: isOrderHoursOpen(), closedKey: closedStationsKey()
   };
   const layout = ['grid', 'list', 'editorial'].includes(params.get('layout')) ? params.get('layout') : 'grid';
   document.documentElement.dataset.layout = layout;
@@ -135,6 +142,7 @@
   applySkin();
 
   const t = () => I18N[S.lang];
+  const closedCartItems = () => { const m = byId(); return Object.keys(S.cart).filter(id => m[id] && !isItemOrderable(m[id])).map(id => m[id]); };
   const byId = () => { if (byId._m !== S.menu) { byId._m = S.menu; byId._v = {}; S.menu.forEach(i => { byId._v[i.id] = i; }); } return byId._v; };
 
   function modifierExtras(item, modsObj) {
@@ -238,8 +246,9 @@
 
   function syncOrderHours() {
     const open = isOrderHoursOpen();
-    const changed = S.hoursOpen !== open;
-    S.hoursOpen = open;
+    const ck = closedStationsKey();
+    const changed = S.hoursOpen !== open || S.closedKey !== ck;
+    S.hoursOpen = open; S.closedKey = ck;
     if (!open && S.screen === 'checkout') { go('menu', 'replace'); return; }
     if (changed) { picksKey = ''; render(); }
     else renderKitchenBanner();
@@ -252,7 +261,8 @@
     const T = t(), hrs = orderHoursLabel(), isOpen = S.hoursOpen;
     el.hidden = false;
     el.className = 'kitchen-banner ' + (isOpen ? 'open' : 'closed');
-    el.innerHTML = `<span class="kb-dot"></span><span>${esc(isOpen ? T.kitchenOpen(hrs, C.etaMinutes || '20–30') : T.kitchenClosed(hrs))}</span>`;
+    const pizzaNote = isOpen && S.closedKey.split(',').includes('PIZZA') ? ` · ${T.pizzaClosedBanner(window.OrderHours.cutoffLabel(C.orderHours, 'PIZZA'))}` : '';
+    el.innerHTML = `<span class="kb-dot"></span><span>${esc((isOpen ? T.kitchenOpen(hrs, C.etaMinutes || '20–30') : T.kitchenClosed(hrs)) + pizzaNote)}</span>`;
 
     if (promo) {
       promo.hidden = isOpen;
@@ -435,14 +445,14 @@
     const T = t();
     $('#picks-title').textContent = T.picks;
     $('#picks-by').textContent = T.byChef;
-    const key = S.lang + '|' + (S.hoursOpen ? '1' : '0') + '|' + picks.map(i => i.id + ':' + i.price + ':' + itemQty(i) + ':' + imgOf(i)).join('|');
+    const key = S.lang + '|' + (S.hoursOpen ? '1' : '0') + '|' + S.closedKey + '|' + picks.map(i => i.id + ':' + i.price + ':' + itemQty(i) + ':' + imgOf(i)).join('|');
     if (key !== picksKey) {
       picksKey = key;
       $('#picks-row').innerHTML = picks.map((i, idx) => {
         const q = itemQty(i);
         const soldCount = S.bestsellers && S.bestsellers[i.id] ? Number(S.bestsellers[i.id]) : 0;
         const badge = idx < 3 ? `<span class="pick-rank">#${idx + 1}${soldCount > 0 ? ' 🔥' : ''}</span>` : '';
-        const actionBtn = !S.hoursOpen ? '' : (q > 0
+        const actionBtn = !S.hoursOpen ? '' : !isItemOrderable(i) ? `<span class="item-closed-tag">${esc(T.itemClosedTag(itemCutoff(i)))}</span>` : (q > 0
           ? `<div class="mini-stepper" data-stop="1">
                <button type="button" data-action="quick-dec" data-id="${esc(i.id)}" aria-label="−">−</button>
                <span class="num">${q}</span>
@@ -465,6 +475,7 @@
   function itemQty(i) { const c = S.cart[i.id]; return c ? c.qty : 0; }
   function addControl(i, cls) {
     if (!S.hoursOpen) return '';
+    if (!isItemOrderable(i)) return `<span class="item-closed-tag">${esc(t().itemClosedTag(itemCutoff(i)))}</span>`;
     const q = itemQty(i);
     if (q > 0 && cls === '') {
       return `<span class="mini-stepper" data-stop="1">
@@ -552,6 +563,7 @@
     const modInfo = modifierExtras(i, S.dmods);
     const unit = i.price + modInfo.extraPrice;
     const cta = S.dq === 0 ? T.remove : inCart ? T.update : T.add;
+    const canOrder = S.hoursOpen && isItemOrderable(i);
 
     const modsHtml = modGroups.map(g => {
       const sel = S.dmods[g.id];
@@ -578,19 +590,19 @@
         <h2 class="dish-title" id="dish-title">${esc(n.title)}</h2>
         ${n.alts.map(a => `<div class="sub it">${esc(a)}</div>`).join('')}
         <div class="price big">${baht(unit)}</div></div>
-      ${S.hoursOpen && modsHtml ? `<hr class="rule"><div class="dish-mods">${modsHtml}</div>` : ''}
-      ${S.hoursOpen ? `<hr class="rule">
+      ${canOrder && modsHtml ? `<hr class="rule"><div class="dish-mods">${modsHtml}</div>` : ''}
+      ${canOrder ? `<hr class="rule">
       <div class="dish-notes"><div class="kicker">${esc(T.notes)}</div>
         <div class="chips">${T.quick.map((q, k) => `<button type="button" class="chip ${S.dnotes.includes(k) ? 'on' : ''}" aria-pressed="${S.dnotes.includes(k)}" data-action="dish-note" data-k="${k}">${esc(q)}</button>`).join('')}</div>
         <textarea id="dish-text" rows="2" maxlength="200" placeholder="${esc(T.notesPh)}" aria-label="${esc(T.notes)}">${esc(S.dtext)}</textarea>
         ${S.derr ? `<p class="err-text" role="alert">${esc(S.derr)}</p>` : ''}
       </div>` : ''}`;
 
-    $('#dish-foot').innerHTML = S.hoursOpen ? `
+    $('#dish-foot').innerHTML = canOrder ? `
       <div class="stepper big" role="group"><button type="button" data-action="dish-dec" aria-label="−">${ICON.minus}</button>
         <span aria-live="polite">${S.dq}</span><button type="button" data-action="dish-inc" aria-label="+">${ICON.plus}</button></div>
       <button type="button" class="btn primary grow" data-action="dish-commit"><span>${esc(cta)}</span>${S.dq ? `<span class="num">· ${baht(unit * S.dq)}</span>` : ''}</button>` : `
-      <button type="button" class="btn primary block" disabled>${esc(T.closedPlaceBtn(orderHoursLabel()))}</button>`;
+      <button type="button" class="btn primary block" disabled>${esc(S.hoursOpen ? T.itemClosedBtn(itemCutoff(i)) : T.closedPlaceBtn(orderHoursLabel()))}</button>`;
   }
 
   let qrCache = { amt: null, node: null };
@@ -651,8 +663,10 @@
     const lines = Object.entries(S.cart).filter(([id]) => m[id]).map(([id, c]) => {
       const unit = unitPriceOf(m[id], c);
       const det = lineDetail(m[id], c);
+      const isClosed = !isItemOrderable(m[id]);
       return `
-      <div class="line"><div class="line-text"><span>${esc(names(m[id]).title)}</span>
+      <div class="line${isClosed ? ' line-closed' : ''}"><div class="line-text"><span>${esc(names(m[id]).title)}</span>
+        ${isClosed ? `<span class="item-closed-tag">${esc(T.itemClosedTag(itemCutoff(m[id])))}</span>` : ''}
         ${det ? `<span class="sub it">${esc(det)}</span>` : ''}
         <button type="button" class="link" data-action="line-edit" data-id="${esc(id)}">${esc(T.editNote)}</button></div>
         <div class="line-right"><span class="num">${baht(unit * c.qty)}</span>
@@ -660,6 +674,10 @@
           <span>${c.qty}</span><button type="button" data-action="line-inc" data-id="${esc(id)}" aria-label="+">${ICON.plus}</button></div></div></div>`;
     }).join('');
 
+    const closedItems = S.hoursOpen ? closedCartItems() : [];
+    const closedHtml = closedItems.length ? `<div class="co-closed-items" role="alert">
+        <div>${esc(T.closedItemsNote(closedItems.map(i => names(i).title).join(', '), itemCutoff(closedItems[0])))}</div>
+        <button type="button" class="btn outline sm" data-action="remove-closed">${esc(T.removeClosed)}</button></div>` : '';
     const upsells = upsellSuggestions();
     const upsellHtml = upsells.length ? `
       <section class="upsell-sec">
@@ -753,8 +771,9 @@
       </div>
       <footer class="co-foot">
         <p class="err-text" role="alert" ${S.err ? '' : 'hidden'}>${esc(S.err)}</p>
+        ${closedHtml}
         ${!S.hoursOpen ? `<div class="co-closed-note"><span>${esc(T.closedOrderBlocked(hrs))}</span> <a href="${esc(C.promoWebsiteUrl || 'https://www.manabkk.com')}" target="_blank" rel="noopener">${esc(C.promoWebsiteLabel || 'www.manabkk.com')} →</a></div>` : ''}
-        <button type="button" class="btn primary block lg" data-action="place" ${(S.sending || !S.hoursOpen) ? 'disabled' : ''} ${S.sending ? 'aria-busy="true"' : ''}>${esc(S.sending ? T.sending : (!S.hoursOpen ? T.closedPlaceBtn(hrs) : T.place + ' · ' + baht(tot)))}</button>
+        <button type="button" class="btn primary block lg" data-action="place" ${(S.sending || !S.hoursOpen || closedItems.length) ? 'disabled' : ''} ${S.sending ? 'aria-busy="true"' : ''}>${esc(S.sending ? T.sending : (!S.hoursOpen ? T.closedPlaceBtn(hrs) : closedItems.length ? T.removeClosedFirst : T.place + ' · ' + baht(tot)))}</button>
       </footer>`;
     renderHeader();
     if (S.pay === 'qr') mountQrIntoSlot(tot);
@@ -1369,6 +1388,7 @@
   function commitDish() {
     if (!isOrderHoursOpen()) { syncOrderHours(); toast(t().closedOrderBlocked(orderHoursLabel())); return; }
     const item = byId()[S.dish];
+    if (S.dq > 0 && item && !isItemOrderable(item)) { syncOrderHours(); toast(t().itemClosedToast(names(item).title, itemCutoff(item))); return; }
     if (S.dq > 0 && item && Menu.modifiersFor) {
       const reqMissing = Menu.modifiersFor(item).find(g => {
         if (!g.required) return false;
@@ -1443,6 +1463,7 @@
     const T = t();
     if (!isOrderHoursOpen()) { syncOrderHours(); S.err = T.closedOrderBlocked(orderHoursLabel()); renderCheckout(); return; }
     if (S.sending) return;
+    if (closedCartItems().length) { syncOrderHours(); S.err = T.closedItemsBlocked(closedCartItems().map(i => names(i).title).join(', ')); renderCheckout(); return; }
     if (!S.room.trim()) { S.err = T.needRoom; renderCheckout(); $('#room').focus(); return; }
     if (!S.phone.trim()) { S.err = T.needPhone; renderCheckout(); $('#phone').focus(); return; }
     if (S.pay === 'qr' && !S.slip) { S.err = T.needSlip; renderCheckout(); return; }
@@ -1486,6 +1507,9 @@
       }
       if (!isOrderHoursOpen()) {
         syncOrderHours(); S.sending = false; S.err = T.closedOrderBlocked(orderHoursLabel()); renderCheckout(); return;
+      }
+      if (closedCartItems().length) {
+        syncOrderHours(); S.sending = false; S.err = T.closedItemsBlocked(closedCartItems().map(i => names(i).title).join(', ')); renderCheckout(); return;
       }
       result = await sendOrder(payload);
     } catch (e) {
@@ -1672,7 +1696,7 @@
         const m = byId();
         if (o && Array.isArray(o.items)) {
           o.items.forEach(i => {
-            if (!m[i.id]) return;
+            if (!m[i.id] || !isItemOrderable(m[i.id])) return;
             const prev = S.cart[i.id];
             S.cart[i.id] = {
               qty: (prev ? prev.qty : 0) + i.qty,
@@ -1700,6 +1724,7 @@
         if (!isOrderHoursOpen()) { syncOrderHours(); toast(T.closedOrderBlocked(orderHoursLabel())); break; }
         const item = byId()[id];
         if (!item) break;
+        if (!isItemOrderable(item)) { syncOrderHours(); toast(T.itemClosedToast(names(item).title, itemCutoff(item))); break; }
         const needsReq = !S.cart[id] && Menu.modifiersFor && Menu.modifiersFor(item).some(g => g.required);
         if (needsReq) { openDish(id); break; }
         setQty(id, itemQty(item) + 1);
@@ -1739,7 +1764,19 @@
       }
       case 'dish-commit': commitDish(); break;
       case 'go-menu': go('menu', 'push'); break;
-      case 'line-inc': setQty(id, S.cart[id].qty + 1); break;
+      case 'line-inc': {
+        const it = byId()[id];
+        if (it && !isItemOrderable(it)) { syncOrderHours(); toast(T.itemClosedToast(names(it).title, itemCutoff(it))); break; }
+        setQty(id, S.cart[id].qty + 1); break;
+      }
+      case 'remove-closed': {
+        closedCartItems().forEach(it => { delete S.cart[it.id]; });
+        S.pendingOrderId = null; S.err = ''; picksKey = '';
+        saveCart();
+        if (!count()) go('menu', 'replace'); else render();
+        toast(T.closedRemoved);
+        break;
+      }
       case 'line-dec': setQty(id, S.cart[id].qty - 1); break;
       case 'line-edit': openDish(id); break;
       case 'pay': S.pay = b.dataset.v; S.err = ''; renderCheckout(); break;
