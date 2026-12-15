@@ -27,6 +27,8 @@ window.CONFIG = {
   // Orders go to the simulated staging backend (staging/server.js), NOT the live Apps Script / sheet / kitchen printers.
   // The app refuses to send unless this URL is allow-listed AND the endpoint answers ?action=whoami as environment "staging".
   environment: 'staging',
+  // Opening status comes from the order backend (?action=hoursStatus); the guest's device clock is never used to decide.
+  serverClock: true,
   appsScriptUrl: 'http://127.0.0.1:8787/exec',
   stagingAllowedUrls: ['http://127.0.0.1:8787/exec', 'http://localhost:8787/exec'],
   // Keep Apps Script active until the shared Supabase project is configured.

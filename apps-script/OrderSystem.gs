@@ -843,6 +843,14 @@ function doGet(e) {
     if (e && e.parameter && e.parameter.action === 'images') {
       return handleImages_();
     }
+    if (e && e.parameter && e.parameter.action === 'hoursStatus') {
+      // read-only: server clock so the page can show the real opening status (never the guest's device clock)
+      const now = new Date();
+      return json({
+        status: 'success', serverMs: now.getTime(), serverTime: Utilities.formatDate(now, ORDER_HOURS_RULES.timeZone, 'HH:mm'),
+        timeZone: ORDER_HOURS_RULES.timeZone, enforced: orderHoursEnforced_(), rules: ORDER_HOURS_RULES
+      });
+    }
     if (e && e.parameter && e.parameter.action === 'getOrders') {
       return getOrders_(getSheet());
     }

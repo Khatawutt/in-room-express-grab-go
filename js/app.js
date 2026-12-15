@@ -72,25 +72,72 @@
     const [h, m] = String(value || '0:0').split(':').map(Number);
     return (Number.isFinite(h) ? h : 0) * 60 + (Number.isFinite(m) ? m : 0);
   }
+  // ===== Server clock (C.serverClock): opening status comes from the order backend, never from the guest's device clock =====
+  // We take one reading of the backend time, then count forward with performance.now() (monotonic, independent of the device
+  // clock setting). Re-read on load, every 30 s, on tab return / pageshow / online, and right before sending.
+  // If the backend cannot be read: keep using the last reading for up to HOURS_STALE_MS, after that ordering is paused ("checking
+  // opening hours") — we never fall back to the device clock. The backend still makes the final decision on every order.
+  const HOURS_STALE_MS = 10 * 60 * 1000;
+  const SC = { ready: false, serverMs: 0, perf: 0 };
+  const useServerClock = () => !!C.serverClock && !!C.orderHours;
+  const perfNow = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
+  const hoursKnown = () => !useServerClock() || (SC.ready && perfNow() - SC.perf < HOURS_STALE_MS);
+  const hoursNowMs = () => (useServerClock() ? SC.serverMs + (perfNow() - SC.perf) : Date.now());
+  async function fetchServerHours() {
+    if (!useServerClock()) return true;
+    try {
+      const url = String(C.appsScriptUrl || '');
+      // staging build: never even read from a destination that is not on the staging allow-list
+      if (C.environment === 'staging' && !(Array.isArray(C.stagingAllowedUrls) && C.stagingAllowedUrls.includes(url))) return false;
+      const started = perfNow();
+      const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ctl ? setTimeout(() => ctl.abort(), 6000) : null;
+      const res = await fetch(url + (url.includes('?') ? '&' : '?') + 'action=hoursStatus&t=' + Date.now(), { cache: 'no-store', signal: ctl ? ctl.signal : undefined });
+      if (timer) clearTimeout(timer);
+      const info = await res.json();
+      if (!info || info.status !== 'success' || !Number.isFinite(Number(info.serverMs))) return false;
+      const done = perfNow();
+      SC.serverMs = Number(info.serverMs) + (done - started) / 2; SC.perf = done; SC.ready = true;
+      return true;
+    } catch (e) { return false; }
+  }
+  let hoursSyncing = null, hoursAgain = false;
+  // One request at a time; a call made while one is in flight (e.g. tab return) schedules a fresh read right after it,
+  // so an older answer is never mistaken for the current one.
+  function refreshServerHours() {
+    if (!useServerClock()) return Promise.resolve(true);
+    if (hoursSyncing) { hoursAgain = true; return hoursSyncing; }
+    hoursSyncing = fetchServerHours().then(async ok => {
+      while (hoursAgain) { hoursAgain = false; ok = (await fetchServerHours()) || ok; }
+      hoursSyncing = null;
+      if (typeof syncOrderHours === 'function') syncOrderHours();
+      return ok;
+    });
+    return hoursSyncing;
+  }
+
   function bangkokMinutesNow() {
+    if (useServerClock() && !hoursKnown()) return null; // unknown: callers treat as "not orderable"
     try {
       const tz = (C.orderHours && C.orderHours.timeZone) || 'Asia/Bangkok';
       const parts = new Intl.DateTimeFormat('en-GB', {
         timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
-      }).formatToParts(new Date());
+      }).formatToParts(new Date(hoursNowMs()));
       const vals = {};
       parts.forEach(p => { if (p.type === 'hour' || p.type === 'minute') vals[p.type] = Number(p.value); });
       if (Number.isFinite(vals.hour) && Number.isFinite(vals.minute)) return (vals.hour % 24) * 60 + vals.minute;
     } catch (e) { /* fallback UTC+7 */ }
-    const bkk = new Date(Date.now() + 7 * 3600 * 1000);
+    const bkk = new Date(hoursNowMs() + 7 * 3600 * 1000);
     return bkk.getUTCHours() * 60 + bkk.getUTCMinutes();
   }
+  const closedMsg = T => (hoursKnown() ? T.closedOrderBlocked(orderHoursLabel()) : T.hoursChecking);
   function orderHoursLabel() {
     return C.orderHours ? `${C.orderHours.open} – ${C.orderHours.close}` : '11:00 – 21:30';
   }
   function isOrderHoursOpen() {
     if (!C.orderHours) return true;
     const now = bangkokMinutesNow();
+    if (now == null) return false;
     return now >= parseTimeMinutes(C.orderHours.open) && now < parseTimeMinutes(C.orderHours.close);
   }
   // Per-station cutoffs (e.g. Pizza last order 21:00) — rules live in js/hours.js, times in config.js.
@@ -98,10 +145,12 @@
   // Ids the server rejected as closed (server clock is the authority; device clock may be wrong).
   const serverClosedIds = new Set();
   function isItemOrderable(i) {
-    return !i || (!serverClosedIds.has(String(i.id)) && window.OrderHours.isStationOpen(C.orderHours, itemStation(i), bangkokMinutesNow()));
+    if (!i) return true;
+    const now = bangkokMinutesNow();
+    return now != null && !serverClosedIds.has(String(i.id)) && window.OrderHours.isStationOpen(C.orderHours, itemStation(i), now);
   }
   const itemCutoff = i => window.OrderHours.cutoffLabel(C.orderHours, itemStation(i));
-  const closedStationsKey = () => (C.orderHours ? window.OrderHours.closedStations(C.orderHours, bangkokMinutesNow()).join(',') : '');
+  const closedStationsKey = () => { const n = bangkokMinutesNow(); return C.orderHours && n != null ? window.OrderHours.closedStations(C.orderHours, n).join(',') : ''; };
 
   const S = {
     menu: [], menuState: 'loading',
@@ -268,6 +317,12 @@
     const promo = $('#closed-promo');
     if (!el) return;
     const T = t(), hrs = orderHoursLabel(), isOpen = S.hoursOpen;
+    if (!hoursKnown()) {
+      el.hidden = false; el.className = 'kitchen-banner closed';
+      el.innerHTML = `<span class="kb-dot"></span><span>${esc(T.hoursChecking)}</span>`;
+      if (promo) promo.hidden = true;
+      return;
+    }
     el.hidden = false;
     el.className = 'kitchen-banner ' + (isOpen ? 'open' : 'closed');
     const pizzaNote = isOpen && S.closedKey.split(',').includes('PIZZA') ? ` · ${T.pizzaClosedBanner(window.OrderHours.cutoffLabel(C.orderHours, 'PIZZA'))}` : '';
@@ -1395,7 +1450,7 @@
     setTimeout(() => { const b = $('#dish .dish-close'); if (b) b.focus({ preventScroll: true }); }, 30);
   }
   function commitDish() {
-    if (!isOrderHoursOpen()) { syncOrderHours(); toast(t().closedOrderBlocked(orderHoursLabel())); return; }
+    if (!isOrderHoursOpen()) { syncOrderHours(); toast(closedMsg(t())); return; }
     const item = byId()[S.dish];
     if (S.dq > 0 && item && !isItemOrderable(item)) { syncOrderHours(); toast(t().itemClosedToast(names(item).title, itemCutoff(item))); return; }
     if (S.dq > 0 && item && Menu.modifiersFor) {
@@ -1490,7 +1545,8 @@
 
   async function placeOrder() {
     const T = t();
-    if (!isOrderHoursOpen()) { syncOrderHours(); S.err = T.closedOrderBlocked(orderHoursLabel()); renderCheckout(); return; }
+    if (useServerClock() && !S.sending) { S.sending = true; renderCheckout(); await refreshServerHours(); S.sending = false; }
+    if (!isOrderHoursOpen()) { syncOrderHours(); S.err = closedMsg(T); renderCheckout(); return; }
     if (S.sending) return;
     if (closedCartItems().length) { syncOrderHours(); S.err = T.closedItemsBlocked(closedCartItems().map(i => names(i).title).join(', ')); renderCheckout(); return; }
     if (!S.room.trim()) { S.err = T.needRoom; renderCheckout(); $('#room').focus(); return; }
@@ -1535,7 +1591,7 @@
         payload.slip = { data: await compressImage(S.slip.file), mime: 'image/jpeg' };
       }
       if (!isOrderHoursOpen()) {
-        syncOrderHours(); S.sending = false; S.err = T.closedOrderBlocked(orderHoursLabel()); renderCheckout(); return;
+        syncOrderHours(); S.sending = false; S.err = closedMsg(T); renderCheckout(); return;
       }
       if (closedCartItems().length) {
         syncOrderHours(); S.sending = false; S.err = T.closedItemsBlocked(closedCartItems().map(i => names(i).title).join(', ')); renderCheckout(); return;
@@ -1547,7 +1603,7 @@
     }
     S.sending = false;
     if (result && result.code === 'closed_shop') {
-      S.pendingOrderId = null; syncOrderHours(); S.err = T.closedOrderBlocked(orderHoursLabel()); renderCheckout(); return;
+      S.pendingOrderId = null; syncOrderHours(); S.err = closedMsg(T); renderCheckout(); return;
     }
     if (result && result.code === 'closed_items' && Array.isArray(result.closedItems)) {
       // Server says these are closed even if this device's clock disagrees: mark them so the guest can remove them and resend the rest.
@@ -1730,7 +1786,7 @@
         break;
       }
       case 'reorder-history': {
-        if (!isOrderHoursOpen()) { syncOrderHours(); toast(T.closedOrderBlocked(orderHoursLabel())); break; }
+        if (!isOrderHoursOpen()) { syncOrderHours(); toast(closedMsg(T)); break; }
         const o = S.history[Number(b.dataset.idx)];
         const m = byId();
         if (o && Array.isArray(o.items)) {
@@ -1760,7 +1816,7 @@
       case 'quick-add': {
         e.stopPropagation();
         if (S.dev) { const inp = $('#img-file'); inp.dataset.id = id; inp.value = ''; inp.click(); break; }
-        if (!isOrderHoursOpen()) { syncOrderHours(); toast(T.closedOrderBlocked(orderHoursLabel())); break; }
+        if (!isOrderHoursOpen()) { syncOrderHours(); toast(closedMsg(T)); break; }
         const item = byId()[id];
         if (!item) break;
         if (!isItemOrderable(item)) { syncOrderHours(); toast(T.itemClosedToast(names(item).title, itemCutoff(item))); break; }
@@ -1958,7 +2014,7 @@
   wireCarousel($('#cats'), '#cats-prev', '#cats-next', el => Math.max(160, el.clientWidth * 0.7));
   wireCarousel($('#picks-row'), '#picks-prev', '#picks-next', el => 162 * Math.max(1, Math.floor(el.clientWidth / 162) - 1));
   $('#bar-go').addEventListener('click', () => {
-    if (!isOrderHoursOpen()) { syncOrderHours(); toast(t().closedOrderBlocked(orderHoursLabel())); return; }
+    if (!isOrderHoursOpen()) { syncOrderHours(); toast(closedMsg(t())); return; }
     if (count()) { S.err = ''; go('checkout', 'push'); }
   });
 
@@ -1990,7 +2046,15 @@
     render();
   }).catch(e => { console.error(e); S.menuState = 'error'; render(); });
 
-  setInterval(syncOrderHours, 30000);
+  setInterval(() => { if (useServerClock()) refreshServerHours(); else syncOrderHours(); }, 30000);
+  if (useServerClock()) {
+    refreshServerHours();
+    setInterval(syncOrderHours, 5000); // local re-evaluation (no network): closes items the moment the server-based clock passes a cutoff
+    setInterval(() => { if (!hoursKnown()) refreshServerHours(); }, 5000); // fast retry while the reading is missing or too old
+    window.addEventListener('pageshow', refreshServerHours);
+    window.addEventListener('focus', refreshServerHours);
+    window.addEventListener('online', refreshServerHours);
+  }
 
   let photoSyncSupported = null;
   async function refreshPhotos() {
@@ -2009,7 +2073,7 @@
   setInterval(refreshPhotos, C.photoPollMs || 30000);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
-      syncOrderHours();
+      if (useServerClock()) refreshServerHours(); else syncOrderHours();
       refreshPhotos();
     }
   });

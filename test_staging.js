@@ -108,5 +108,13 @@ for (const [t, pizzaOk, otherOk] of [['20:59', true, true], ['21:00', false, tru
   ok(order(off, 'off-1', [line(pizza)]).status === 'success', 'ORDER_HOURS_ENFORCE off → old behaviour (production unchanged)');
 }
 
+// 8) hoursStatus: server clock read-only endpoint (used by the page instead of the device clock)
+{
+  const rt = fresh('21:00'); const h = rt.get({ action: 'hoursStatus' });
+  ok(h.status === 'success' && h.serverTime === '21:00' && h.serverMs === new Date(at('21:00')).getTime() && h.timeZone === 'Asia/Bangkok', 'hoursStatus reports server Bangkok time');
+  ok(h.rules.stationCutoffs.PIZZA === '21:00' && h.rules.close === '21:30' && h.enforced === true, 'hoursStatus reports rules');
+  ok(rt.rowCount() === 0, 'hoursStatus writes nothing');
+}
+
 console.log('staging server tests: passed=' + pass + ' failed=' + fail);
 process.exit(fail ? 1 : 0);
