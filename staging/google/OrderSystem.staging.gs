@@ -1,3 +1,4 @@
+/** @OnlyCurrentDoc */
 // Shared In-Room Dining order endpoint for the ordering app and restaurant KDS.
 // Deploy as a new version of the existing Apps Script web app.
 
@@ -512,8 +513,7 @@ function orderHoursRejection_(items, now) {
 }
 
 function slipFolder_() {
-  const folders = DriveApp.getFoldersByName(SLIP_FOLDER_NAME);
-  return folders.hasNext() ? folders.next() : DriveApp.createFolder(SLIP_FOLDER_NAME);
+  throw new Error('STAGING: slip upload disabled (no Drive access)');
 }
 
 // ข้อความในคอลัมน์ Slip เมื่อบันทึกรูปลง Drive ไม่สำเร็จ — ออร์เดอร์ยังเข้าระบบ พนักงานตรวจสลิปจากมือถือลูกค้าแทน

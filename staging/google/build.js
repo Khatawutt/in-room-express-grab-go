@@ -9,6 +9,9 @@ const rep = (from, to) => { if (!src.includes(from)) throw new Error('missing: '
 rep('const SHEET_GID = 1306309405;', 'const SHEET_GID = 0; // STAGING test sheet (first tab). Production uses a different gid.');
 rep('orderHoursRejection_(items, new Date())', 'orderHoursRejection_(items, stagingNow_())');
 rep("      const now = new Date();\n      return json({\n        status: 'success', serverMs", "      const now = stagingNow_();\n      return json({\n        status: 'success', serverMs");
+// Least privilege for the test project: only the bound test spreadsheet, and NO Google Drive access (slip upload is stubbed out).
+rep("function slipFolder_() {\n  const folders = DriveApp.getFoldersByName(SLIP_FOLDER_NAME);\n  return folders.hasNext() ? folders.next() : DriveApp.createFolder(SLIP_FOLDER_NAME);\n}", "function slipFolder_() {\n  throw new Error('STAGING: slip upload disabled (no Drive access)');\n}");
+src = '/** @OnlyCurrentDoc */\n' + src;
 const menu = require(path.join(root, 'data', 'menuData.json'));
 const trusted = JSON.stringify(buildTrustedStations(menu));
 src += `
