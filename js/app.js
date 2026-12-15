@@ -95,8 +95,10 @@
   }
   // Per-station cutoffs (e.g. Pizza last order 21:00) — rules live in js/hours.js, times in config.js.
   const itemStation = i => (Menu.stationOf ? Menu.stationOf(i) : 'KITCHEN');
+  // Ids the server rejected as closed (server clock is the authority; device clock may be wrong).
+  const serverClosedIds = new Set();
   function isItemOrderable(i) {
-    return !i || window.OrderHours.isStationOpen(C.orderHours, itemStation(i), bangkokMinutesNow());
+    return !i || (!serverClosedIds.has(String(i.id)) && window.OrderHours.isStationOpen(C.orderHours, itemStation(i), bangkokMinutesNow()));
   }
   const itemCutoff = i => window.OrderHours.cutoffLabel(C.orderHours, itemStation(i));
   const closedStationsKey = () => (C.orderHours ? window.OrderHours.closedStations(C.orderHours, bangkokMinutesNow()).join(',') : '');
@@ -142,6 +144,13 @@
   applySkin();
 
   const t = () => I18N[S.lang];
+  if (C.environment === 'staging' && document.body) {
+    const bar = document.createElement('div');
+    bar.id = 'stagingbar';
+    bar.setAttribute('style', 'position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#b00020;color:#fff;font:600 12px/1.4 sans-serif;text-align:center;padding:3px 6px;pointer-events:none');
+    bar.textContent = 'STAGING — test orders only, not sent to the real kitchen';
+    document.body.appendChild(bar);
+  }
   const closedCartItems = () => { const m = byId(); return Object.keys(S.cart).filter(id => m[id] && !isItemOrderable(m[id])).map(id => m[id]); };
   const byId = () => { if (byId._m !== S.menu) { byId._m = S.menu; byId._v = {}; S.menu.forEach(i => { byId._v[i.id] = i; }); } return byId._v; };
 
@@ -1428,7 +1437,27 @@
 
   // Send with automatic retries. Safe because the server ignores a repeated orderId
   // (no duplicate orders); covers a busy backend and brief mobile network drops.
+  // Staging guard: in a staging build, only send when the destination is allow-listed and identifies itself as staging.
+  let stagingVerified = '';
+  async function verifyStagingDestination() {
+    if (C.environment !== 'staging') return { ok: true };
+    const url = String(C.appsScriptUrl || '');
+    const allowed = Array.isArray(C.stagingAllowedUrls) && C.stagingAllowedUrls.includes(url);
+    if (!allowed || /script\.google\.com|googleusercontent\.com/i.test(url)) {
+      return { ok: false, message: 'STAGING GUARD: destination is not an allowed staging endpoint, order not sent' };
+    }
+    if (stagingVerified === url) return { ok: true };
+    try {
+      const res = await fetch(url + (url.includes('?') ? '&' : '?') + 'action=whoami', { cache: 'no-store' });
+      const info = await res.json();
+      if (info && info.status === 'success' && info.environment === 'staging') { stagingVerified = url; return { ok: true }; }
+    } catch (e) { /* fall through */ }
+    return { ok: false, message: 'STAGING GUARD: endpoint did not identify itself as staging, order not sent' };
+  }
+
   async function sendOrder(payload) {
+    const guard = await verifyStagingDestination();
+    if (!guard.ok) return { status: 'error', code: 'staging_guard', message: guard.message };
     const shared = C.orderBackend === 'supabase';
     const endpoint = shared
       ? `${String(C.supabaseUrl || '').replace(/\/+$/, '')}/functions/v1/create-inroom-order`
@@ -1517,6 +1546,16 @@
       result = { status: 'error', message: e.message };
     }
     S.sending = false;
+    if (result && result.code === 'closed_shop') {
+      S.pendingOrderId = null; syncOrderHours(); S.err = T.closedOrderBlocked(orderHoursLabel()); renderCheckout(); return;
+    }
+    if (result && result.code === 'closed_items' && Array.isArray(result.closedItems)) {
+      // Server says these are closed even if this device's clock disagrees: mark them so the guest can remove them and resend the rest.
+      result.closedItems.forEach(c => serverClosedIds.add(String(c.id)));
+      S.pendingOrderId = null; picksKey = '';
+      S.err = T.closedItemsBlocked(closedCartItems().map(i => names(i).title).join(', '));
+      renderCheckout(); return;
+    }
     if (!result || result.status !== 'success') {
       S.err = T.sendFail + (result && result.message ? ' (' + result.message + ')' : '');
       renderCheckout();
@@ -1770,7 +1809,7 @@
         setQty(id, S.cart[id].qty + 1); break;
       }
       case 'remove-closed': {
-        closedCartItems().forEach(it => { delete S.cart[it.id]; });
+        closedCartItems().forEach(it => { delete S.cart[it.id]; serverClosedIds.delete(String(it.id)); });
         S.pendingOrderId = null; S.err = ''; picksKey = '';
         saveCart();
         if (!count()) go('menu', 'replace'); else render();

@@ -23,8 +23,12 @@ window.CONFIG = {
   storeAddressZh: 'Ratchayothin Hills 1楼, 1799 Phahonyothin Rd, Chatuchak, 曼谷 10900（近 BTS Phahonyothin 24 站）',
   googleMapsUrl: 'https://maps.google.com/?q=Mana+Ratchayothin',
 
-  // Live Production Google Apps Script (OrderSystem.gs v26 + ImageUpload.gs)
-  appsScriptUrl: 'https://script.google.com/macros/s/AKfycbwXXEVJVTPfU4jF4Uh4ZMD-Je3wmGibKjgNpbv8CZ-JVAKJMdzHj350H1JzS8FbWzB_/exec',
+  // STAGING BRANCH ONLY — never merge this file to main.
+  // Orders go to the simulated staging backend (staging/server.js), NOT the live Apps Script / sheet / kitchen printers.
+  // The app refuses to send unless this URL is allow-listed AND the endpoint answers ?action=whoami as environment "staging".
+  environment: 'staging',
+  appsScriptUrl: 'http://127.0.0.1:8787/exec',
+  stagingAllowedUrls: ['http://127.0.0.1:8787/exec', 'http://localhost:8787/exec'],
   // Keep Apps Script active until the shared Supabase project is configured.
   orderBackend: 'apps-script',
   supabaseUrl: '',

@@ -441,12 +441,74 @@ function orderItems_(data) {
       }
       const note = String(item.note || '').trim();
       const station = normalizeStation_(item.station);
-      return { name: name + (note ? ' [' + note + ']' : ''), quantity: quantity, station: station };
+      return { id: String(item.id == null ? '' : item.id), name: name + (note ? ' [' + note + ']' : ''), baseName: name, quantity: quantity, station: station };
     });
   }
   const menu = String(data.menu || '').trim();
   if (!menu) throw new Error('Order menu is required');
   return [{ name: menu, quantity: '', station: normalizeStation_(data.station) }];
+}
+
+// ===== กฎเวลารับออเดอร์ฝั่งเซิร์ฟเวอร์ (ระบบทดลองเท่านั้น) =====
+// ปิดไว้เป็นค่าเริ่มต้น: ระบบจริงไม่เปลี่ยนพฤติกรรมจนกว่าจะตั้ง Script Property ORDER_HOURS_ENFORCE = 'true'
+// เวลาอ้างอิงคือนาฬิกาเซิร์ฟเวอร์ (Asia/Bangkok) ไม่ใช่นาฬิกาเครื่องลูกค้า
+// ประเภท station ของเมนูอ่านจากตารางที่เชื่อถือได้ (Script Property TRUSTED_MENU_STATIONS = JSON {"byId":{id:STATION},"byName":{ชื่อ:STATION}})
+// ไม่เชื่อ station ที่ลูกค้าส่งมา
+const ORDER_HOURS_ENFORCE_PROPERTY = 'ORDER_HOURS_ENFORCE';
+const TRUSTED_MENU_STATIONS_PROPERTY = 'TRUSTED_MENU_STATIONS';
+const ORDER_HOURS_RULES = { open: '11:00', close: '21:30', timeZone: 'Asia/Bangkok', stationCutoffs: { PIZZA: '21:00' } };
+
+function orderHoursEnforced_() {
+  return String(PropertiesService.getScriptProperties().getProperty(ORDER_HOURS_ENFORCE_PROPERTY) || '').toLowerCase() === 'true';
+}
+
+function trustedMenuStations_() {
+  const raw = PropertiesService.getScriptProperties().getProperty(TRUSTED_MENU_STATIONS_PROPERTY);
+  if (!raw) return { byId: {}, byName: {} };
+  const parsed = JSON.parse(raw);
+  return { byId: parsed.byId || {}, byName: parsed.byName || {} };
+}
+
+function clockMinutes_(text) {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(String(text || ''));
+  return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+}
+
+function bangkokMinutesOf_(date) {
+  const hhmm = Utilities.formatDate(date, ORDER_HOURS_RULES.timeZone, 'HH:mm');
+  return clockMinutes_(hhmm);
+}
+
+function orderHoursRejection_(items, now) {
+  if (!orderHoursEnforced_()) return null;
+  const minutes = bangkokMinutesOf_(now);
+  const clock = Utilities.formatDate(now, ORDER_HOURS_RULES.timeZone, 'HH:mm');
+  const rules = ORDER_HOURS_RULES;
+  if (minutes < clockMinutes_(rules.open) || minutes >= clockMinutes_(rules.close)) {
+    return {
+      status: 'error', code: 'closed_shop', serverTime: clock,
+      message: 'Ordering is closed (' + rules.open + '-' + rules.close + ' Bangkok time)'
+    };
+  }
+  const trusted = trustedMenuStations_();
+  const closed = [];
+  const unknown = [];
+  items.forEach(item => {
+    const station = trusted.byId[item.id] || trusted.byName[item.baseName];
+    if (!station) { unknown.push({ id: item.id, name: item.baseName }); return; }
+    const cutoff = clockMinutes_(rules.stationCutoffs[station] || rules.close);
+    if (minutes >= cutoff) closed.push({ id: item.id, name: item.baseName, station: station, cutoff: rules.stationCutoffs[station] || rules.close });
+  });
+  if (unknown.length) {
+    return { status: 'error', code: 'unknown_item', serverTime: clock, unknownItems: unknown, message: 'Some items are not on the menu' };
+  }
+  if (closed.length) {
+    return {
+      status: 'error', code: 'closed_items', serverTime: clock, closedItems: closed,
+      message: 'Some items are closed: ' + closed.map(c => c.name).join(', ')
+    };
+  }
+  return null;
 }
 
 function slipFolder_() {
@@ -495,6 +557,13 @@ function appendOrder_(sheet, data, options) {
   const orderId = String(data.orderId || Utilities.getUuid());
   if (map.orderId != null && columnValues_(sheet, map.orderId).some(value => String(value || '') === orderId)) {
     return json({ status: 'success', orderId: orderId, duplicate: true });
+  }
+
+  // กฎเวลารับออเดอร์ฝั่งเซิร์ฟเวอร์ (เปิดเฉพาะระบบทดลอง: Script Property ORDER_HOURS_ENFORCE = 'true')
+  // ปฏิเสธก่อนเขียนชีต → ไม่มีแถวใหม่และไม่เข้าคิวครัว
+  if (!config.historical) {
+    const hoursRejection = orderHoursRejection_(items, new Date());
+    if (hoursRejection) return json(hoursRejection);
   }
 
   const now = config.timestamp || new Date();
