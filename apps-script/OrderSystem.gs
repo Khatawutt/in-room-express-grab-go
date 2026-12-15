@@ -843,6 +843,11 @@ function doGet(e) {
     if (e && e.parameter && e.parameter.action === 'images') {
       return handleImages_();
     }
+    if (e && e.parameter && e.parameter.action === 'whoami') {
+      // read-only: which environment is this? (production has no APP_ENVIRONMENT property, so it answers 'production')
+      const props = PropertiesService.getScriptProperties();
+      return json({ status: 'success', environment: String(props.getProperty('APP_ENVIRONMENT') || 'production'), id: String(props.getProperty('APP_ENV_ID') || '') });
+    }
     if (e && e.parameter && e.parameter.action === 'hoursStatus') {
       // read-only: server clock so the page can show the real opening status (never the guest's device clock)
       const now = new Date();
