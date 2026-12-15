@@ -962,7 +962,7 @@ function stagingSelfTest() {
     clock(11, 0); r = ord(tag + '-o1100', [FOOD]); ok(r.status === 'success', '11:00 open');
     clock(21, 0); b = rows(); r = ord(tag + '-mix1', [PIZ, L('M009', FOOD.name, 189, 2), DRINK]);
     ok(r.code === 'closed_items' && r.closedItems.length === 1 && r.closedItems[0].id === 'M034' && rows() === b, 'mixed cart: only pizza listed closed, nothing written');
-    r = ord(tag + '-mix2', [L('M009', FOOD.name, 189, 2), DRINK]); ok(r.status === 'success' && rows() === b + 1, 'mixed cart resend without pizza accepted, +1 row');
+    r = ord(tag + '-mix2', [L('M009', FOOD.name, 189, 2), DRINK]); ok(r.status === 'success' && rows() === b + 2, 'mixed cart resend without pizza accepted, +2 rows (1 per item line)');
     b = rows(); r = ord(tag + '-mix2', [L('M009', FOOD.name, 189, 2), DRINK]); ok(r.status === 'success' && r.duplicate === true && rows() === b, 'duplicate send of accepted order: duplicate=true, no new row');
     r = ord(tag + '-unk', [L('M999', 'Not on menu', 10)]); ok(r.code === 'unknown_item', 'unknown item rejected');
     const q = get('getOrders'); ok(q.status === 'success' && !JSON.stringify(q).includes('"' + tag + '-p2100"'), 'kitchen queue read-back has no rejected pizza order');
