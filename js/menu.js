@@ -374,7 +374,7 @@
   }
 
   window.Menu = {
-    loadMenu, fetchCloudPhotos, itemsFromCsv, isRec, selectFeaturedPicks, rotateCW, stationOf, modifiersFor,
+    loadMenu, fetchCloudPhotos, itemsFromCsv, isRec, selectFeaturedPicks, rotateCW, stationOf, modifiersFor, prepare,
     STATIONS, ORDERED_CATEGORIES, ON_SALE
   };
 })();
