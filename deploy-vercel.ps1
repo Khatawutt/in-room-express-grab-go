@@ -8,6 +8,7 @@ if (-not (Test-Path ".\index.html") -or -not (Test-Path ".\vercel.json")) {
 }
 
 if (Get-Command git -ErrorAction SilentlyContinue) {
+    $CommitMessage = "chore: deploy snapshot " + (Get-Date -Format "yyyy-MM-dd HH:mm")
     if (-not (Test-Path ".\.git")) {
         git init
         git branch -M main
@@ -16,8 +17,12 @@ if (Get-Command git -ErrorAction SilentlyContinue) {
         git remote set-url origin https://github.com/Khatawutt/in-room-express-grab-go.git 2>$null
     }
     git add .
-    git commit -m "feat: restore original skin with skin/color switcher, 14 ordered categories, and remove cakes" 2>$null
+    git commit -m $CommitMessage 2>$null
     git push -u origin main
+    if ($LASTEXITCODE -ne 0) {
+        Write-Error "git push failed with exit code $LASTEXITCODE. Vercel deploy skipped."
+        exit $LASTEXITCODE
+    }
 }
 
 if (Get-Command vercel -ErrorAction SilentlyContinue) {

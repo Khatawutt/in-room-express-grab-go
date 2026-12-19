@@ -2,7 +2,7 @@
 param(
     [string]$RepoUrl = "https://github.com/Khatawutt/in-room-express-grab-go.git",
     [string]$Branch = "main",
-    [string]$CommitMessage = "feat: add chef picks quick-add, store info modal with phone/map, enable alipay & credit card"
+    [string]$CommitMessage = ""
 )
 
 Set-Location -Path $PSScriptRoot
@@ -22,6 +22,10 @@ if (-not (Test-Path ".\.nojekyll")) {
 }
 
 $ErrorActionPreference = "Continue"
+
+if (-not $CommitMessage) {
+    $CommitMessage = "chore: deploy snapshot " + (Get-Date -Format "yyyy-MM-dd HH:mm")
+}
 
 if (-not (Test-Path ".\.git")) {
     Write-Host "-> Initializing Git repository..." -ForegroundColor Cyan
@@ -47,6 +51,12 @@ if ($status) {
     git commit -m $CommitMessage
 } else {
     Write-Host "-> Working tree clean, pushing existing commit..." -ForegroundColor Yellow
+}
+
+Write-Host "-> Syncing with remote before push..." -ForegroundColor Cyan
+git fetch origin $Branch 2>$null
+if ($LASTEXITCODE -eq 0) {
+    git pull --rebase origin $Branch
 }
 
 Write-Host "-> Pushing safely to $RepoUrl ($Branch)..." -ForegroundColor Cyan
