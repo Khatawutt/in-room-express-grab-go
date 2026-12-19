@@ -175,15 +175,19 @@
   }
 
   const MENU_CACHE_KEY = 'mana_menu_cache';
-  const MENU_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 ชั่วโมง
+  // เมนูที่เก็บในมือถือแขกใช้ได้แค่วันเดียว (ตามวันที่เวลาไทย) ข้ามวันแล้วลบทิ้ง
+  // ไทยไม่มีเวลาออมแสง จึงใช้ UTC+7 ได้ตรง
+  const bangkokDay = ms => new Date(ms + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
   function readMenuCache() {
     try {
       const raw = localStorage.getItem(MENU_CACHE_KEY);
       if (!raw) return null;
       const c = JSON.parse(raw);
-      if (!c || !Array.isArray(c.items) || !c.items.length || !c.ts) return null;
-      if (Date.now() - c.ts > MENU_CACHE_TTL_MS) return null; // หมดอายุ
+      if (!c || !Array.isArray(c.items) || !c.items.length || !c.ts || bangkokDay(c.ts) !== bangkokDay(Date.now())) {
+        localStorage.removeItem(MENU_CACHE_KEY); // ของเมื่อวานหรือเสีย: ลบออก
+        return null;
+      }
       const items = prepare(c.items.map(it => ({ ...it, seq: it.seq == null ? 0 : it.seq })));
       if (!items.length) return null;
       return { items, source: 'cache' };
