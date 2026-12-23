@@ -1010,15 +1010,11 @@ function maybeSyncReservationSheet_(sheet) {
     }
     const rsvSheet = getReservationSheet_();
     if (!rsvSheet || rsvSheet.getLastRow() < 2) return null;
-    const lock = LockService.getScriptLock();
-    if (!lock.tryLock(4000)) return null;
-    try {
+    return withReservationSyncLock_(4000, () => {
       const res = syncReservationSheet_(sheet);
       if (res && res.imported > 0) SpreadsheetApp.flush();
       return res;
-    } finally {
-      lock.releaseLock();
-    }
+    });
   } catch (error) {
     console.error('maybeSyncReservationSheet_ failed: ' + error.message);
     return { status: 'error', message: error.message };
@@ -1685,18 +1681,14 @@ function doGet(e) {
       return getOrders_(sheet);
     }
     if (e && e.parameter && e.parameter.action === 'syncReservations') {
-      const lock = LockService.getScriptLock();
-      if (!lock.tryLock(ORDER_LOCK_WAIT_MS)) {
-        return json({ status: 'error', code: 'busy', message: 'Order system is busy. Please try again.' });
-      }
-      try {
+      const result = withReservationSyncLock_(ORDER_LOCK_WAIT_MS, () => {
         const sheet = getSheet();
-        const result = syncReservationSheet_(sheet);
+        const synced = syncReservationSheet_(sheet);
         SpreadsheetApp.flush();
-        return json(result);
-      } finally {
-        lock.releaseLock();
-      }
+        return synced;
+      });
+      if (!result) return json({ status: 'error', code: 'busy', message: 'Order system is busy. Please try again.' });
+      return json(result);
     }
     if (e && e.parameter && e.parameter.action === 'getOrderStatus') {
       return getOrderStatus_(getSheet(), e.parameter.orderId);
@@ -1764,4 +1756,14 @@ function doPost(e) {
 function json(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj))
     .setMimeType(ContentService.MimeType.JSON);
+}
+
+function withReservationSyncLock_(waitMs, fn) {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(waitMs)) return null;
+  try {
+    return fn();
+  } finally {
+    lock.releaseLock();
+  }
 }
