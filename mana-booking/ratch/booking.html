@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<base href="../">
+<script>window.MANA_DEFAULT_BRANCH = 'ratch';</script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1b15">
+<title>Mana Ratchayothin | จองโต๊ะ &amp; สั่งอาหารล่วงหน้า</title>
+<meta name="description" content="จองโต๊ะและสั่งอาหารล่วงหน้า Mana Ratchayothin Cafe' &amp; Restaurant — แนบสลิปและรับหมายเลขคิวเรียลไทม์">
+<link rel="icon" href="assets/favicon-ratch.png">
+<link rel="apple-touch-icon" href="assets/apple-touch-ratch.png">
+<meta property="og:title" content="Mana Ratchayothin | จองโต๊ะ &amp; สั่งอาหาร">
+<meta property="og:image" content="assets/og-ratch.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Thai:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css?v=5">
+</head>
+<body>
+
+<div class="bootmsg" id="boot">
+  <span class="sp"></span>
+  <div id="bootTxt">กำลังโหลด... / Loading...</div>
+  <button type="button" id="bootRetry" class="hide">ลองใหม่ / Retry</button>
+</div>
+
+<div class="top"><div class="top-in">
+  <div class="top-row">
+    <div class="brandbox">
+      <div class="markbadge"><img class="mark" id="markImg" src="assets/mark-ratch.webp" alt="MANA"></div>
+      <div class="brand" id="brand">MANA<small id="brandSub">Mana Ratchayothin</small></div>
+    </div>
+    <button class="cartbtn" id="cartBtn" type="button" aria-label="ดูตะกร้า"><span>ตะกร้า</span><span class="cnt" id="cartCnt">0</span><b id="cartTotal">฿0</b></button>
+  </div>
+  <div class="steps" id="steps">
+    <div data-s="1"><i>1</i><span>จองโต๊ะ</span></div>
+    <div data-s="2"><i>2</i><span>สั่งอาหาร</span></div>
+    <div data-s="3"><i>3</i><span>ยืนยัน &amp; สลิป</span></div>
+  </div>
+  <div class="prog" id="prog"><div class="pbar"><i id="progBar"></i></div><div class="txt"><span id="progL"></span><span id="progR"></span></div></div>
+</div></div>
+
+<div class="wrap" id="app">
+  <div class="banner bad" id="verBanner">เมนู/ราคาฝั่งเซิร์ฟเวอร์อัปเดตใหม่ กรุณารีเฟรชหน้านี้ก่อนจอง</div>
+  <div id="recentBooking" class="hide"></div>
+
+  <!-- STEP 1 -->
+  <section id="s1">
+    <div class="card gold hero">
+      <div class="logobadge"><img class="logo" id="logoHero" src="assets/logo-ratch.webp" alt="Mana Ratchayothin"></div>
+      <div class="eyebrow" id="eyebrow">Mana Ratchayothin</div>
+      <h1>จองโต๊ะ &amp; สั่งอาหารล่วงหน้า</h1>
+      <div class="sub">เลือกวัน เวลา และจำนวนผู้เข้าใช้บริการ ทุกการจองจะถูกส่งตรงเข้าหน้าจอยืนยันคิวของร้าน<br>Choose date, time and party size. Every booking is confirmed directly at the restaurant KDS.</div>
+      <div class="chips" id="infoChips"></div>
+      <div class="stats">
+        <div class="stat hl"><span>วันที่</span><b id="stDate">-</b></div>
+        <div class="stat"><span>รอบเวลา</span><b id="stSlot">-</b></div>
+        <div class="stat"><span>ผู้ใช้บริการ</span><b id="stGuests">-</b></div>
+        <div class="stat"><span id="stUnitL">โต๊ะที่ใช้</span><b id="stUnit">-</b></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>ข้อมูลผู้จอง <span class="sub">Your details</span></h2>
+      <label class="f" for="fName">ชื่อ-นามสกุล / Full name <em>*</em></label>
+      <input type="text" id="fName" autocomplete="name" maxlength="80" placeholder="เช่น สมชาย ใจดี">
+      <div class="err" id="eName"></div>
+      <label class="f" for="fPhone">เบอร์โทรศัพท์ / Phone <em>*</em></label>
+      <input type="tel" id="fPhone" inputmode="numeric" autocomplete="tel" maxlength="14" placeholder="0812345678">
+      <div class="err" id="ePhone"></div>
+      <label class="f" for="fLine">LINE ID (ไม่บังคับ / optional)</label>
+      <input type="text" id="fLine" maxlength="60" autocomplete="off">
+      <div class="hp"><label>Website <input type="text" id="fHp" tabindex="-1" autocomplete="off"></label></div>
+    </div>
+
+    <div class="card">
+      <h2>วันที่ &amp; รอบเวลา <span class="sub">Date &amp; time</span></h2>
+      <div class="dates" id="dates"></div>
+      <div class="err" id="eDate"></div>
+      <div class="sub" style="margin:2px 0 8px">รอบเวลา / Time slot</div>
+      <div class="grid slots" id="slots"></div>
+      <div class="err" id="eSlot"></div>
+    </div>
+
+    <div class="card">
+      <h2>จำนวนผู้ใช้บริการ <span class="sub">Guests</span></h2>
+      <div class="gst">
+        <button type="button" class="rbtn" id="gMinus" aria-label="ลด">&minus;</button>
+        <input type="number" id="fGuests" inputmode="numeric" min="1" value="2">
+        <button type="button" class="rbtn plus" id="gPlus" aria-label="เพิ่ม">+</button>
+      </div>
+      <div class="hint" id="gHint"></div>
+      <div class="err" id="eGuests"></div>
+      <h2 style="margin-top:18px">โซนที่นั่ง <span class="sub">Seating zone</span></h2>
+      <div class="grid" id="zones"></div>
+      <div class="err" id="eZone"></div>
+      <label class="f" for="fSpecial">ความต้องการพิเศษ / Special requests</label>
+      <textarea id="fSpecial" maxlength="500" placeholder="เช่น เก้าอี้เด็ก, ฉลองวันเกิด, แพ้อาหาร"></textarea>
+    </div>
+  </section>
+
+  <!-- STEP 2 -->
+  <section id="s2" class="hide">
+    <div class="card gold" id="modeCard">
+      <div class="modehead">
+        <div class="eyebrow">อาหาร / Food</div>
+        <h1 style="font-size:22px">สั่งอาหารล่วงหน้าหรือไม่?</h1>
+        <div class="sub">Pre-order food?</div>
+      </div>
+      <div class="modes" style="margin-top:12px">
+        <button type="button" class="mode" id="modeYes"><b>สั่งอาหารล่วงหน้า (ชำระมัดจำ)</b><span>เลือกเมนูได้เลย อาหารพร้อมเมื่อมาถึง &middot; โอนมัดจำและแนบสลิปได้ทันที</span></button>
+        <button type="button" class="mode" id="modeNo"><b>ไม่สั่งอาหารล่วงหน้า</b><span>จองโต๊ะอย่างเดียว สั่งที่ร้านได้ ไม่ต้องมัดจำ</span></button>
+      </div>
+      <div class="notice" id="minNotice"></div>
+    </div>
+    <div id="menuBox" class="hide">
+      <div class="menu-head" id="menuHead">
+        <h2 class="mh">Menu</h2>
+        <div class="mh-sub" id="mhSub">Mana Ratchayothin — Food Pre-order</div>
+        <button type="button" class="fullmenu" id="fullMenu">ดูเมนูทั้งหมด</button>
+      </div>
+      <hr class="goldline">
+      <div class="seg" id="seg" role="tablist">
+        <button type="button" id="segFood" data-sec="food" role="tab" aria-selected="true" class="on"><span class="sg-ico">🍽</span><b>อาหาร</b><small>Food</small><i class="sg-n hide">0</i></button>
+        <button type="button" id="segDrink" data-sec="drink" role="tab" aria-selected="false"><span class="sg-ico">🥤</span><b>เครื่องดื่ม</b><small>Drinks</small><i class="sg-n hide">0</i></button>
+      </div>
+      <div class="search"><input type="text" id="fSearch" placeholder="ค้นหาเมนู / Search menu" autocomplete="off"></div>
+      <div class="tabwrap">
+        <div class="tabs" id="tabs"></div>
+        <button type="button" class="tabnext" id="tabNext" aria-label="เลื่อนหมวด">›</button>
+      </div>
+      <div id="menu"></div>
+      <div class="empty hide" id="noRes">ไม่พบเมนูที่ค้นหา / No results</div>
+    </div>
+  </section>
+
+  <!-- STEP 3 -->
+  <section id="s3" class="hide">
+    <div class="card gold">
+      <div class="eyebrow">ตรวจสอบ &amp; ยืนยัน</div>
+      <h1 style="font-size:22px">สรุปการจอง</h1>
+      <div id="sumBox" style="margin-top:8px"></div>
+    </div>
+    <div class="card" id="orderCard">
+      <h2>รายการอาหาร <span class="sub">Your order</span></h2>
+      <div id="orderBox"></div>
+    </div>
+    <div class="card" id="depCard">
+      <h2>ชำระมัดจำ &amp; แนบสลิป <span class="sub">Deposit by QR</span></h2>
+      <div class="notice" id="depInfo"></div>
+      <div id="qrBox" class="qrph"><span class="sp"></span>กำลังโหลด QR...</div>
+      <div class="sub center">ชื่อบัญชี: MANA (อลิษา ใบกว้าง) &middot; รับเงินได้จากทุกธนาคาร</div>
+
+      <div class="slipbox">
+        <label class="f" for="fSlip">แนบรูปสลิปโอนมัดจำ / Upload transfer slip</label>
+        <label class="slip-drop" id="slipDrop" for="fSlip"></label>
+        <input type="file" id="fSlip" accept="image/*" class="sr-only">
+        <div class="err" id="eSlip"></div>
+      </div>
+
+      <label class="f" for="fAmount">ยอดที่โอน / Amount transferred (THB) <em>*</em></label>
+      <input type="number" id="fAmount" inputmode="decimal" min="1" placeholder="0">
+      <div class="err" id="eAmount"></div>
+      <label class="f" for="fRef">เวลาที่โอนและเลขอ้างอิง (หรือแนบสลิปด้านบน) / Transfer ref</label>
+      <input type="text" id="fRef" maxlength="120" placeholder="เช่น 14:05 / 0123456789">
+      <div class="err" id="eRef"></div>
+      <label class="chk"><input type="checkbox" id="fConfirm"><span>ฉันได้โอนเงินมัดจำแล้ว / I have transferred the deposit</span></label>
+      <div class="err" id="eConfirm"></div>
+    </div>
+    <div class="card hide" id="noDepCard">
+      <h2>ไม่ต้องมัดจำ <span class="sub">No deposit</span></h2>
+      <div class="notice" id="noDepInfo"></div>
+    </div>
+    <div class="banner bad" id="submitErr"></div>
+  </section>
+
+  <!-- SUCCESS + LIVE KDS QUEUE TRACKER -->
+  <section id="done" class="hide">
+    <div class="card gold center">
+      <div class="logobadge small"><img class="logo" id="logoDone" src="assets/logo-ratch.webp" alt="Mana Ratchayothin"></div>
+      <div class="ok-mark">&#10003;</div>
+      <h1 style="font-size:23px">ส่งคำขอจองเรียบร้อย</h1>
+      <div class="sub">Booking request received</div>
+      <div class="code" id="doneCode"></div>
+      <div class="sub">รหัสการจอง / Booking code</div>
+    </div>
+    <div id="doneLiveStatus" class="live-status hide"></div>
+    <div class="card"><div id="doneBox"></div></div>
+    <div class="card" id="doneNote"></div>
+    <button class="btn" type="button" id="againBtn" style="width:100%">จองใหม่ / New booking</button>
+  </section>
+</div>
+
+<div class="bar" id="bar">
+  <div class="cartbar" id="cartBar" role="button" tabindex="0">
+    <div><span id="cbText">0 รายการ</span> <b id="cbTotal">฿0</b></div>
+    <em>ดูตะกร้า</em>
+  </div>
+  <div class="bar-in">
+    <button class="btn ghost" id="backBtn" type="button">&larr; ย้อนกลับ</button>
+    <button class="btn gold" id="nextBtn" type="button">ถัดไป &rarr;</button>
+  </div>
+</div>
+
+<div class="ov" id="ov"></div>
+<div class="sheet" id="sheet">
+  <div class="sheet-h"><span>ตะกร้าของคุณ / Your cart</span><button class="x" id="sheetX" type="button" aria-label="ปิด">&times;</button></div>
+  <div class="sheet-b" id="sheetB"></div>
+  <div class="sheet-f"><div class="total"><span>รวมทั้งหมด</span><b id="sheetTotal">฿0</b></div><button class="btn gold" id="sheetOk" type="button" style="width:100%;margin-top:10px">ตกลง</button></div>
+</div>
+
+<script src="js/config.js?v=5"></script>
+<script src="js/app.js?v=5"></script>
+</body>
+</html>

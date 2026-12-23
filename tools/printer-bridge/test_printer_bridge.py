@@ -32,12 +32,14 @@ class PrinterBridgeTests(unittest.TestCase):
             "name": "Guest",
             "time": "12:00",
             "createdAt": self.future_iso,
-            "status": "Pending",
+            "status": "Preparing",
+            "source": "HOTEL",
+            "queueNo": "H-001",
             "printed": "",
             "items": [
-                {"name": "ข้าวผัดกระเพรา [Less spicy]", "quantity": 1, "status": "Pending", "station": "KITCHEN"},
-                {"name": "พิซซ่า เปปโปโรนี-Pepperoni Pizza", "quantity": 1, "status": "Pending", "station": "PIZZA"},
-                {"name": "มัทฉะลาเต้-Matcha Latte", "quantity": 2, "status": "Pending", "station": "BAR"},
+                {"name": "ข้าวผัดกระเพรา [Less spicy]", "quantity": 1, "status": "Preparing", "station": "KITCHEN"},
+                {"name": "พิซซ่า เปปโปโรนี-Pepperoni Pizza", "quantity": 1, "status": "Preparing", "station": "PIZZA"},
+                {"name": "มัทฉะลาเต้-Matcha Latte", "quantity": 2, "status": "Preparing", "station": "BAR"},
             ],
             "payment": "Cash",
             "price": "650",
@@ -205,17 +207,50 @@ class PrinterBridgeTests(unittest.TestCase):
         self.assertEqual(len(printed_calls), 4)
         self.assertEqual(bridge.ledger.unmarked(), [])
 
-    def test_poll_once_skips_cancelled_and_completed_orders(self):
+    def test_poll_once_skips_unconfirmed_pending_scheduled_cancelled_and_completed_orders(self):
+        pending = dict(self.order, orderId="ORD-PEND", status="Pending")
+        scheduled = dict(self.order, orderId="ORD-SCHED", status="Scheduled")
         cancelled = dict(self.order, orderId="ORD-CANCEL", status="Cancelled")
         completed = dict(self.order, orderId="ORD-DONE", status="Completed")
         with (
             patch.dict(os.environ, {"MANA_KDS_ACTION_TOKEN": "test-token"}),
-            patch.object(bridge, "api_get_orders", return_value={"status": "success", "orders": [cancelled, completed]}),
+            patch.object(bridge, "api_get_orders", return_value={"status": "success", "orders": [pending, scheduled, cancelled, completed]}),
             patch.object(bridge, "print_route") as print_mock,
         ):
             res = bridge.poll_once()
         self.assertEqual(res["printed"], 0)
         print_mock.assert_not_called()
+
+    def test_reservation_queue_ticket_and_table_only_routing(self):
+        table_only = {
+            "orderId": "RT-261223-001",
+            "room": "จอง RT-261223-001",
+            "name": "คุณสมหญิง",
+            "time": "12:30",
+            "createdAt": self.future_iso,
+            "status": "Preparing",
+            "source": "RESERVATION",
+            "queueNo": "R-001",
+            "bookingMeta": {
+                "bookingCode": "RT-261223-001", "dmy": "23/12/2026", "slot": "19:00 - 21:00",
+                "guests": 4, "tables": 1, "preorder": False, "tableOnly": True, "assignedTable": "T05"
+            },
+            "items": [{"name": "จองโต๊ะล่วงหน้า (4 ท่าน · ยังไม่สั่งอาหาร)", "quantity": 1, "status": "Preparing"}],
+            "payment": "จองโต๊ะล่วงหน้า · ชำระที่ร้าน (ขั้นต่ำ ฿500)",
+            "price": "0",
+        }
+        # Table-only reservation prints ONLY the RECEIPT slip (no fake kitchen food slip)
+        routes = bridge.split_order_routes(table_only)
+        self.assertEqual([r for r, _ in routes], ["RECEIPT"])
+        job = bridge.escpos_job(table_only, "RECEIPT")
+        decoded = job.decode("cp874", "replace")
+        self.assertIn("คิว Queue: R-001", decoded)
+        self.assertIn("T05", decoded)
+        self.assertIn("19:00 - 21:00", decoded)
+
+        # Hotel order ticket includes Queue H-001
+        hotel_job = bridge.escpos_job(self.order, "KITCHEN").decode("cp874", "replace")
+        self.assertIn("คิว: H-001", hotel_job)
 
     def test_resolve_printer_falls_back_to_kitchen_for_legacy_config(self):
         prev_printers = bridge.CONFIG["printers"]

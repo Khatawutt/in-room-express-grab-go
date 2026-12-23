@@ -269,6 +269,29 @@ button:not(:disabled):active,.opt:active,.day:active,.tab:active,.mode:active,.c
 .center{text-align:center}
 .hide{display:none!important}
 
+/* ---------- deposit slip upload ---------- */
+.slipbox{margin-top:14px}
+.slip-drop{display:flex;align-items:center;justify-content:center;gap:12px;min-height:84px;padding:14px;border:2px dashed var(--gold);border-radius:var(--r-sm);background:var(--gold-soft);cursor:pointer;text-align:left;transition:background .2s,border-color .2s}
+.slip-drop:hover{background:#f9ecc0}
+.slip-drop.has{border-style:solid;border-color:var(--ok);background:#f0fdf4;justify-content:space-between}
+.slip-thumb{width:64px;height:64px;object-fit:cover;border-radius:10px;border:1px solid var(--line);flex-shrink:0}
+.slip-meta{flex:1;min-width:0;font-size:13.5px}
+.slip-meta b{display:block;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.slip-meta small{color:var(--muted)}
+.slip-rm{border:1px solid var(--line);background:#fff;color:var(--bad);border-radius:999px;padding:6px 12px;font-size:12px;font-weight:700;cursor:pointer;flex-shrink:0}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+
+/* ---------- live KDS confirmation & queue tracker ---------- */
+.live-status{margin:14px 0;padding:16px;border-radius:var(--r);border:1.5px solid var(--gold);background:var(--gold-soft);text-align:center}
+.live-status.is-ok{border-color:var(--ok);background:#f0fdf4}
+.live-status.is-cancel{border-color:var(--bad);background:#fdecea}
+.live-status .ls-title{font-size:17px;font-weight:800;color:var(--text);margin:4px 0}
+.live-status .ls-sub{font-size:13px;color:var(--muted)}
+.live-status .queue-pill{display:inline-flex;align-items:center;gap:8px;margin:10px 0 4px;padding:8px 20px;border-radius:999px;background:var(--green);color:#f5e8c2;font-size:22px;font-weight:800;letter-spacing:.06em;box-shadow:0 8px 20px rgba(14,42,33,.25)}
+.live-status .ls-refresh{margin-top:10px;border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 16px;font-size:13px;font-weight:600;cursor:pointer}
+.recent-booking{margin:12px 0;padding:12px 14px;border-radius:var(--r-sm);border:1px solid var(--gold);background:var(--gold-soft);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:13.5px}
+.recent-booking button{border:0;border-radius:999px;padding:7px 14px;background:var(--text);color:#fff;font-size:12.5px;font-weight:700;cursor:pointer}
+
 /* ---------- boot ---------- */
 .bootmsg{position:fixed;left:0;right:0;top:0;bottom:0;z-index:200;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;color:var(--muted);text-align:center;padding:24px}
 .bootmsg.hide{display:none}

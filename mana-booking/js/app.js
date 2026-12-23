@@ -55,6 +55,29 @@
     return apiFetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: body, redirect: 'follow' }, SUBMIT_TIMEOUT_MS);
   }
 
+  function apiBookingStatus(branch, code) {
+    var url = API_URL + '?api=bookingStatus&b=' + encodeURIComponent(branch) + '&code=' + encodeURIComponent(code) + '&_=' + Date.now();
+    return apiFetch(url, { method: 'GET', cache: 'no-store', redirect: 'follow' }, AVAIL_TIMEOUT_MS);
+  }
+
+  function compressSlipFile(file, maxDim, quality) {
+    return new Promise(function (resolve, reject) {
+      if (!file || !/^image\//i.test(file.type || '')) { reject('กรุณาเลือกไฟล์รูปภาพ / Please select an image'); return; }
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        var s = Math.min(1, (maxDim || 1200) / Math.max(img.width, img.height));
+        var c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.width * s));
+        c.height = Math.max(1, Math.round(img.height * s));
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        var dataUrl = c.toDataURL('image/jpeg', quality || 0.78);
+        resolve({ url: url, name: file.name || 'slip.jpg', data: dataUrl.split(',')[1], mime: 'image/jpeg' });
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject('อ่านไฟล์รูปภาพไม่ได้ / Could not read image'); };
+      img.src = url;
+    });
+  }
+
   function setAttr(sel, attr, v) { var e = document.querySelector(sel); if (e) e.setAttribute(attr, v); }
   function applyBrand(branch) {
     var b = BRANDS[branch] || BRANDS.garden;
@@ -75,8 +98,10 @@
     var DOWS = ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'];
     var S = {
       step: 1, iso: B.today, slot: '', zone: B.zones.length === 1 ? B.zones[0].key : '', guests: 2,
-      preorder: null, cart: {}, avail: null, availErr: '', loading: false, qr: '', submitting: false, openCats: {}, q: '', cat: 'all', sec: 'food'
+      preorder: null, cart: {}, avail: null, availErr: '', loading: false, qr: '', submitting: false, openCats: {}, q: '', cat: 'all', sec: 'food',
+      slip: null, statusTimer: null, lastCode: ''
     };
+    var LAST_BOOKING_KEY = 'mana_last_booking_' + B.branch;
     var ITEMS = {};
     B.menu.forEach(function (c) { c.items.forEach(function (it) { ITEMS[it[0]] = { id: it[0], th: it[1], en: it[2], zh: it[3], price: it[4], cat: c.id }; }); });
     function secOf(c) { return c.type === 'drink' ? 'drink' : 'food'; }
@@ -415,11 +440,50 @@
     function loadQr() {
       $('qrBox').className = '';
       $('qrBox').innerHTML = '<img class="qr" alt="PromptPay QR" src="' + QR_URL + '">';
+      renderSlipBox();
+    }
+
+    function renderSlipBox() {
+      var box = $('slipDrop');
+      if (!box) return;
+      if (S.slip) {
+        box.className = 'slip-drop has';
+        box.innerHTML = '<img class="slip-thumb" alt="Slip preview" src="' + esc(S.slip.url) + '">' +
+          '<div class="slip-meta"><b>✓ ' + esc(S.slip.name) + '</b><small>แนบสลิปพร้อมส่งให้หน้าจอครัวตรวจสอบทันที</small></div>' +
+          '<button type="button" class="slip-rm" id="slipRmBtn">เปลี่ยน</button>';
+        var rm = $('slipRmBtn');
+        if (rm) rm.onclick = function (e) { e.preventDefault(); e.stopPropagation(); clearSlip(); };
+      } else {
+        box.className = 'slip-drop';
+        box.innerHTML = '<div class="slip-meta" style="text-align:center"><b>📎 แตะเพื่อแนบรูปสลิปโอนมัดจำ</b><small>รองรับ JPEG / PNG / WebP · ส่งตรงเข้าหน้าจอยืนยันรับของร้านทันที</small></div>';
+      }
+    }
+
+    function clearSlip() {
+      if (S.slip && S.slip.url) { try { URL.revokeObjectURL(S.slip.url); } catch (e) {} }
+      S.slip = null;
+      var inp = $('fSlip'); if (inp) inp.value = '';
+      renderSlipBox();
+    }
+
+    function handleSlipFile(file) {
+      if (!file) return;
+      setErr('eSlip', '');
+      compressSlipFile(file, 1200, 0.78).then(function (info) {
+        if (S.slip && S.slip.url) { try { URL.revokeObjectURL(S.slip.url); } catch (e) {} }
+        S.slip = info;
+        if ($('fConfirm')) $('fConfirm').checked = true;
+        if ($('fRef') && !val('fRef')) $('fRef').value = 'แนบสลิปโอนเงินแล้ว';
+        setErr('eRef', ''); setErr('eConfirm', '');
+        renderSlipBox();
+      }, function (errMsg) {
+        setErr('eSlip', String(errMsg));
+      });
     }
 
     /* ---------- validation / submit ---------- */
-    function val(id) { return ($(id).value || '').trim(); }
-    function setErr(id, msg) { var e = $(id); e.textContent = msg || ''; e.className = 'err' + (msg ? ' show' : ''); return !!msg; }
+    function val(id) { return ($(id) && $(id).value ? $(id).value : '').trim(); }
+    function setErr(id, msg) { var e = $(id); if (!e) return !!msg; e.textContent = msg || ''; e.className = 'err' + (msg ? ' show' : ''); return !!msg; }
     function validate1() {
       var bad = '';
       function mark(id, el, msg) { if (setErr(id, msg) && !bad) bad = el; }
@@ -438,17 +502,21 @@
       var bad = false;
       var a = Number(val('fAmount'));
       bad = setErr('eAmount', (a > 0) ? '' : 'กรุณากรอกยอดที่โอน') || bad;
-      bad = setErr('eRef', val('fRef') ? '' : 'กรุณากรอกเวลาโอนและเลขอ้างอิง') || bad;
+      bad = setErr('eRef', (val('fRef') || S.slip) ? '' : 'กรุณาแนบรูปสลิป หรือกรอกเวลาโอนและเลขอ้างอิง') || bad;
       bad = setErr('eConfirm', $('fConfirm').checked ? '' : 'กรุณาติ๊กยืนยันการโอน') || bad;
       return !bad;
     }
 
     function payload() {
-      return {
+      var p = {
         branch: B.branch, name: val('fName'), phone: val('fPhone'), line: val('fLine'), iso: S.iso, slot: S.slot,
         guests: S.guests, zone: S.zone, special: val('fSpecial'), preorder: S.preorder === true,
-        cart: S.preorder === true ? S.cart : {}, amount: val('fAmount'), reference: val('fRef'), confirm: $('fConfirm').checked, hp: val('fHp')
+        cart: S.preorder === true ? S.cart : {}, amount: val('fAmount'), reference: val('fRef') || (S.slip ? 'แนบสลิปโอนเงินแล้ว' : ''), confirm: $('fConfirm').checked, hp: val('fHp')
       };
+      if (S.preorder === true && S.slip && S.slip.data) {
+        p.slip = { data: S.slip.data, mime: S.slip.mime || 'image/jpeg' };
+      }
+      return p;
     }
 
     function submit() {
@@ -472,20 +540,80 @@
       });
     }
 
+    function renderLiveBookingStatus(info) {
+      var el = $('doneLiveStatus');
+      if (!el || B.branch !== 'ratch') return;
+      el.classList.remove('hide');
+      var st = String((info && info.kdsStatus) || 'Pending').toLowerCase();
+      var q = (info && info.queueNo) || '';
+      var tbl = (info && info.assignedTable) || '';
+      var reason = (info && info.cancelReason) || '';
+      if (st === 'cancelled') {
+        el.className = 'live-status is-cancel';
+        el.innerHTML = '<div class="ls-title">✕ การจองถูกยกเลิก</div>' +
+          (reason ? '<div class="ls-sub">สาเหตุ: ' + esc(reason) + '</div>' : '') +
+          '<div class="ls-sub" style="margin-top:4px">หากมีข้อสงสัย กรุณาติดต่อร้านทาง LINE หรือโทร 095-857-7819</div>';
+        stopStatusPolling();
+      } else if (st === 'preparing' || st === 'scheduled' || st === 'ready' || st === 'completed') {
+        var stText = st === 'scheduled' ? 'ยืนยันคิวจองล่วงหน้าเรียบร้อยแล้ว'
+          : st === 'ready' ? 'อาหารพร้อมเสิร์ฟแล้ว'
+          : st === 'completed' ? 'ดำเนินการเสร็จสิ้น'
+          : 'ร้านยืนยันรับแล้ว · อยู่ในคิวครัว';
+        el.className = 'live-status is-ok';
+        el.innerHTML = '<div class="ls-title">✓ ' + esc(stText) + '</div>' +
+          (q ? '<div class="queue-pill">คิว ' + esc(q) + '</div>' : '') +
+          (tbl ? '<div class="ls-sub">โต๊ะที่จัดเตรียมไว้: <b>' + esc(tbl) + '</b></div>' : '') +
+          '<button type="button" class="ls-refresh" id="lsRefreshBtn">↻ อัปเดตสถานะ</button>';
+        if (st === 'completed') stopStatusPolling();
+      } else {
+        el.className = 'live-status';
+        el.innerHTML = '<div class="ls-title"><span class="sp"></span>กำลังรอร้านยืนยันรับคิว…</div>' +
+          '<div class="ls-sub">คำขอของคุณส่งไปยังหน้าจอรับออเดอร์ของร้าน Mana Ratchayothin แล้ว ระบบจะแสดงหมายเลขคิว (R-xxx) ทันทีเมื่อพนักงานกดยืนยัน</div>' +
+          '<button type="button" class="ls-refresh" id="lsRefreshBtn">↻ ตรวจสอบสถานะ</button>';
+      }
+      var rb = $('lsRefreshBtn');
+      if (rb) rb.onclick = function () { pollBookingStatus(S.lastCode); };
+    }
+
+    function stopStatusPolling() {
+      if (S.statusTimer) { clearInterval(S.statusTimer); S.statusTimer = null; }
+    }
+
+    function pollBookingStatus(code) {
+      if (!code || B.branch !== 'ratch') return;
+      apiBookingStatus(B.branch, code).then(function (r) {
+        if (r && r.ok) renderLiveBookingStatus(r);
+      }, function () {});
+    }
+
+    function startStatusPolling(code) {
+      stopStatusPolling();
+      S.lastCode = code;
+      if (B.branch !== 'ratch' || !code) return;
+      renderLiveBookingStatus({ kdsStatus: 'Pending' });
+      pollBookingStatus(code);
+      S.statusTimer = setInterval(function () { pollBookingStatus(code); }, 8000);
+    }
+
     function showDone(r) {
       $('doneCode').textContent = r.code;
+      try { localStorage.setItem(LAST_BOOKING_KEY, JSON.stringify({ code: r.code, name: r.name, dmy: r.dmy, slot: r.slot, savedAt: Date.now() })); } catch (e) {}
       var rows = [['สาขา', r.branch], ['ชื่อ', r.name], ['วันที่', r.dmy], ['รอบเวลา', r.slot], ['โซน', r.zone], ['จำนวน', r.guests + ' ท่าน (~' + r.tables + ' โต๊ะ)']];
       var h = rows.map(function (x) { return '<div class="row"><span>' + x[0] + '</span><b>' + esc(x[1]) + '</b></div>'; }).join('');
       if (r.preorder) {
         h += r.lines.map(function (l) { return '<div class="row"><span style="color:var(--text)">' + esc(l.name) + ' x ' + l.qty + '</span><b>' + money(l.sub) + '</b></div>'; }).join('');
         h += '<div class="total"><span>ยอดอาหารรวม</span><b>' + money(r.foodTotal) + '</b></div><div class="row"><span>มัดจำที่แจ้งโอน</span><b>' + money(r.amount) + '</b></div>';
+        if (r.slipSaved) h += '<div class="row"><span>สลิปโอนเงิน</span><b style="color:var(--ok)">✓ แนบส่งให้ร้านแล้ว</b></div>';
       }
       $('doneBox').innerHTML = h;
       $('doneNote').innerHTML = r.preorder ?
-        '<b>ขั้นต่อไป:</b> ส่งสลิปโอนเงินให้ร้านทาง LINE พร้อมรหัสการจอง ทีมงานจะตรวจสอบและติดต่อกลับเพื่อยืนยัน<br><span class="sub">Please send your transfer slip on LINE with your booking code. Our team will confirm.</span>' :
-        '<b>ขั้นต่อไป:</b> ทีมงานจะติดต่อกลับเพื่อยืนยัน ยอดสั่งขั้นต่ำ ' + money(r.minSpend) + ' ชำระที่ร้าน<br><span class="sub">Our team will contact you to confirm. Minimum spend ' + money(r.minSpend) + ' paid at the restaurant.</span>';
+        (r.slipSaved
+          ? '<b>ขั้นต่อไป:</b> ร้านได้รับสลิปและรายการอาหารของคุณบนหน้าจอ KDS แล้ว กรุณารอสักครู่เพื่อรับหมายเลขคิว<br><span class="sub">Your transfer slip and pre-order have been sent to our restaurant screen. Your queue number will appear above once confirmed.</span>'
+          : '<b>ขั้นต่อไป:</b> ส่งสลิปโอนเงินให้ร้านทาง LINE พร้อมรหัสการจอง ทีมงานจะตรวจสอบและกดยืนยันรับคิวให้ทันที<br><span class="sub">Please send your transfer slip on LINE with your booking code. Our team will confirm your queue.</span>') :
+        '<b>ขั้นต่อไป:</b> ' + (B.branch === 'ratch' ? 'คำขอจองถูกส่งไปยังหน้าจอรับคิวของร้านแล้ว กรุณารอการยืนยันด้านบน ยอดสั่งขั้นต่ำ ' : 'ทีมงานจะติดต่อกลับเพื่อยืนยัน ยอดสั่งขั้นต่ำ ') + money(r.minSpend) + ' ชำระที่ร้าน<br><span class="sub">Minimum spend ' + money(r.minSpend) + ' paid at the restaurant.</span>';
       showStep(4);
       $('prog').className = 'prog';
+      startStatusPolling(r.code);
     }
 
     /* ---------- events ---------- */
@@ -555,11 +683,31 @@
         setQty(id, b.getAttribute('data-act') === 'inc' ? q + 1 : q - 1);
       }
       ['fName', 'fPhone', 'fLine'].forEach(function (id) { $(id).addEventListener('input', function () { setErr({ fName: 'eName', fPhone: 'ePhone' }[id] || 'eName', ''); }); });
+      var fSlip = $('fSlip');
+      if (fSlip) fSlip.addEventListener('change', function () { if (this.files && this.files[0]) handleSlipFile(this.files[0]); });
+    }
+
+    function renderRecentBookingBanner() {
+      var box = $('recentBooking');
+      if (!box || B.branch !== 'ratch') return;
+      try {
+        var raw = JSON.parse(localStorage.getItem(LAST_BOOKING_KEY) || 'null');
+        if (!raw || !raw.code || (Date.now() - Number(raw.savedAt || 0)) > 24 * 3600000) return;
+        box.className = 'recent-booking';
+        box.innerHTML = '<span>การจองล่าสุด: <b>' + esc(raw.code) + '</b> (' + esc(raw.dmy || '') + ' · ' + esc(raw.slot || '') + ')</span><button type="button" id="chkRecentBtn">ดูสถานะ / เลขคิว</button>';
+        $('chkRecentBtn').onclick = function () {
+          $('doneCode').textContent = raw.code;
+          $('doneBox').innerHTML = '<div class="row"><span>ชื่อ</span><b>' + esc(raw.name || '-') + '</b></div><div class="row"><span>วันที่</span><b>' + esc(raw.dmy || '-') + '</b></div><div class="row"><span>รอบเวลา</span><b>' + esc(raw.slot || '-') + '</b></div>';
+          $('doneNote').innerHTML = '<b>ติดตามสถานะการยืนยันรับจากหน้าร้าน</b><br><span class="sub">Live queue confirmation status for Mana Ratchayothin</span>';
+          showStep(4);
+          startStatusPolling(raw.code);
+        };
+      } catch (e) {}
     }
 
     function init() {
       renderInfoChips(); renderGuestHint(); buildMenu(); applySearch(); bind();
-      renderStats(); renderHeader(); showStep(1);
+      renderStats(); renderHeader(); renderRecentBookingBanner(); showStep(1);
       fetchAvail();
     }
     window.__MANA = { S: S, B: B, go: showStep, setQty: setQty, openCat: openCat, renderStep3: renderStep3, showSheet: showSheet, fetchAvail: fetchAvail, setGuests: function (n) { $('fGuests').value = n; $('fGuests').onchange(); }, applySearch: applySearch };

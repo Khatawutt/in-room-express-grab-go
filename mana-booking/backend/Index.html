@@ -289,6 +289,10 @@ textarea{min-height:76px;resize:vertical}
     <div class="notice" id="depInfo"></div>
     <div id="qrBox" class="qrph"><span class="sp"></span>&#xE01;&#xE33;&#xE25;&#xE31;&#xE07;&#xE42;&#xE2B;&#xE25;&#xE14; QR...</div>
     <div class="sub center">&#xE0A;&#xE37;&#xE48;&#xE2D;&#xE1A;&#xE31;&#xE0D;&#xE0A;&#xE35;: MANA (&#xE2D;&#xE25;&#xE34;&#xE29;&#xE32; &#xE43;&#xE1A;&#xE01;&#xE27;&#xE49;&#xE32;&#xE07;) &middot; &#xE23;&#xE31;&#xE1A;&#xE40;&#xE07;&#xE34;&#xE19;&#xE44;&#xE14;&#xE49;&#xE08;&#xE32;&#xE01;&#xE17;&#xE38;&#xE01;&#xE18;&#xE19;&#xE32;&#xE04;&#xE32;&#xE23;</div>
+    <label class="f" for="fSlip">แนบรูปสลิปโอนมัดจำ / Upload transfer slip</label>
+    <input type="file" id="fSlip" accept="image/*" style="width:100%;padding:10px;border-radius:12px;border:1px dashed var(--gold);background:#0a1a13">
+    <div id="slipPreview" class="sub" style="margin-top:6px"></div>
+    <div class="err" id="eSlip"></div>
     <label class="f" for="fAmount">&#xE22;&#xE2D;&#xE14;&#xE17;&#xE35;&#xE48;&#xE42;&#xE2D;&#xE19; / Amount transferred (THB) <em>*</em></label>
     <input type="number" id="fAmount" inputmode="decimal" min="1" placeholder="0">
     <div class="err" id="eAmount"></div>
@@ -314,6 +318,7 @@ textarea{min-height:76px;resize:vertical}
     <div class="sub">Booking received</div>
     <div class="code" id="doneCode"></div>
     <div class="sub">&#xE23;&#xE2B;&#xE31;&#xE2A;&#xE01;&#xE32;&#xE23;&#xE08;&#xE2D;&#xE07; / Booking code</div>
+    <div id="doneLiveStatus" class="notice hide" style="margin-top:12px"></div>
   </div>
   <div class="card"><div id="doneBox"></div></div>
   <div class="card" id="doneNote"></div>
@@ -656,17 +661,19 @@ textarea{min-height:76px;resize:vertical}
     var bad = false;
     var a = Number(val('fAmount'));
     bad = setErr('eAmount', (a > 0) ? '' : '\u0e01\u0e23\u0e38\u0e13\u0e32\u0e01\u0e23\u0e2d\u0e01\u0e22\u0e2d\u0e14\u0e17\u0e35\u0e48\u0e42\u0e2d\u0e19') || bad;
-    bad = setErr('eRef', val('fRef') ? '' : '\u0e01\u0e23\u0e38\u0e13\u0e32\u0e01\u0e23\u0e2d\u0e01\u0e40\u0e27\u0e25\u0e32\u0e42\u0e2d\u0e19\u0e41\u0e25\u0e30\u0e40\u0e25\u0e02\u0e2d\u0e49\u0e32\u0e07\u0e2d\u0e34\u0e07') || bad;
+    bad = setErr('eRef', (val('fRef') || S.slip) ? '' : '\u0e01\u0e23\u0e38\u0e13\u0e32\u0e41\u0e19\u0e1a\u0e2a\u0e25\u0e34\u0e1b \u0e2b\u0e23\u0e37\u0e2d\u0e01\u0e23\u0e2d\u0e01\u0e40\u0e27\u0e25\u0e32\u0e42\u0e2d\u0e19\u0e41\u0e25\u0e30\u0e40\u0e25\u0e02\u0e2d\u0e49\u0e32\u0e07\u0e2d\u0e34\u0e07') || bad;
     bad = setErr('eConfirm', $('fConfirm').checked ? '' : '\u0e01\u0e23\u0e38\u0e13\u0e32\u0e15\u0e34\u0e4a\u0e01\u0e22\u0e37\u0e19\u0e22\u0e31\u0e19\u0e01\u0e32\u0e23\u0e42\u0e2d\u0e19') || bad;
     return !bad;
   }
 
   function payload() {
-    return {
+    var p = {
       branch: B.branch, name: val('fName'), phone: val('fPhone'), line: val('fLine'), iso: S.iso, slot: S.slot,
       guests: S.guests, zone: S.zone, special: val('fSpecial'), preorder: S.preorder === true,
-      cart: S.preorder === true ? S.cart : {}, amount: val('fAmount'), reference: val('fRef'), confirm: $('fConfirm').checked, hp: val('fHp')
+      cart: S.preorder === true ? S.cart : {}, amount: val('fAmount'), reference: val('fRef') || (S.slip ? '\u0e41\u0e19\u0e1a\u0e2a\u0e25\u0e34\u0e1b\u0e42\u0e2d\u0e19\u0e40\u0e07\u0e34\u0e19\u0e41\u0e25\u0e49\u0e27' : ''), confirm: $('fConfirm').checked, hp: val('fHp')
     };
+    if (S.preorder === true && S.slip && S.slip.data) p.slip = S.slip;
+    return p;
   }
 
   function submit() {
@@ -702,6 +709,21 @@ textarea{min-height:76px;resize:vertical}
       '<b>\u0e02\u0e31\u0e49\u0e19\u0e15\u0e48\u0e2d\u0e44\u0e1b:</b> \u0e17\u0e35\u0e21\u0e07\u0e32\u0e19\u0e08\u0e30\u0e15\u0e34\u0e14\u0e15\u0e48\u0e2d\u0e01\u0e25\u0e31\u0e1a\u0e40\u0e1e\u0e37\u0e48\u0e2d\u0e22\u0e37\u0e19\u0e22\u0e31\u0e19 \u0e22\u0e2d\u0e14\u0e2a\u0e31\u0e48\u0e07\u0e02\u0e31\u0e49\u0e19\u0e15\u0e48\u0e33 ' + money(r.minSpend) + ' \u0e0a\u0e33\u0e23\u0e30\u0e17\u0e35\u0e48\u0e23\u0e49\u0e32\u0e19<br><span class="sub">Our team will contact you to confirm. Minimum spend ' + money(r.minSpend) + ' paid at the restaurant.</span>';
     showStep(4);
     $('prog').className = 'prog';
+    if (B.branch === 'ratch' && $('doneLiveStatus')) {
+      var stEl = $('doneLiveStatus');
+      stEl.className = 'notice';
+      stEl.innerHTML = '⏳ กำลังรอร้านยืนยันรับคิวที่หน้าจอ KDS…';
+      function pollRatchStatus() {
+        run('webGetBookingStatus', [B.branch, r.code], function (info) {
+          if (!info || !info.ok) return;
+          var k = String(info.kdsStatus || 'Pending').toLowerCase();
+          if (k === 'cancelled') { stEl.innerHTML = '✕ ยกเลิกแล้ว' + (info.cancelReason ? ' (' + esc(info.cancelReason) + ')' : ''); clearInterval(S.stTimer); }
+          else if (k !== 'pending') { stEl.innerHTML = '✓ ร้านยืนยันรับแล้ว' + (info.queueNo ? ' · <b>คิว ' + esc(info.queueNo) + '</b>' : '') + (info.assignedTable ? ' · โต๊ะ ' + esc(info.assignedTable) : ''); if (k === 'completed') clearInterval(S.stTimer); }
+        }, function () {});
+      }
+      pollRatchStatus();
+      S.stTimer = setInterval(pollRatchStatus, 8000);
+    }
   }
 
   /* ---------- events ---------- */
@@ -768,6 +790,25 @@ textarea{min-height:76px;resize:vertical}
       setQty(id, b.getAttribute('data-act') === 'inc' ? q + 1 : q - 1);
     }
     ['fName', 'fPhone', 'fLine'].forEach(function (id) { $(id).addEventListener('input', function () { setErr({ fName: 'eName', fPhone: 'ePhone' }[id] || 'eName', ''); }); });
+    var slipEl = $('fSlip');
+    if (slipEl) slipEl.addEventListener('change', function () {
+      var file = this.files && this.files[0];
+      if (!file) { S.slip = null; $('slipPreview').textContent = ''; return; }
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        var s = Math.min(1, 1200 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.width * s)); c.height = Math.max(1, Math.round(img.height * s));
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        S.slip = { data: c.toDataURL('image/jpeg', 0.78).split(',')[1], mime: 'image/jpeg' };
+        $('slipPreview').textContent = '✓ แนบสลิปแล้ว: ' + file.name;
+        if ($('fConfirm')) $('fConfirm').checked = true;
+        if ($('fRef') && !val('fRef')) $('fRef').value = 'แนบสลิปโอนเงินแล้ว';
+        setErr('eSlip', ''); setErr('eRef', ''); setErr('eConfirm', '');
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); setErr('eSlip', 'อ่านไฟล์รูปไม่ได้'); };
+      img.src = url;
+    });
   }
 
   function init() {

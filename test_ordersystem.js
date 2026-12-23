@@ -73,11 +73,21 @@ global.DriveApp={
 global._lockFree=true; global._lockCalls=0;
 global.LockService={ getScriptLock:()=>({waitLock:()=>{global._lockCalls++;},tryLock:()=>{global._lockCalls++;return global._lockFree;},releaseLock:()=>{}}) };
 global._kdsActionToken='test-kds-token';
+global._supervisorCancelCode='sup-9999';
+global._bookingSyncToken='sync-secret';
+global._bookingApiUrl='https://script.google.com/macros/s/booking-mock/exec';
+global._bookingCallbacks=[];
+global.UrlFetchApp={
+  fetch:(url, opts)=>{ global._bookingCallbacks.push({ url, opts, body: JSON.parse(opts.payload) }); return { getResponseCode:()=>200, getContentText:()=>'{"ok":true}' }; }
+};
 global._devUser='test-dev-user';
 global._devPass='test-dev-pass';
 global.PropertiesService={
   getScriptProperties:()=>({getProperty:key=>({
     KDS_ACTION_TOKEN:global._kdsActionToken,
+    SUPERVISOR_CANCEL_CODE:global._supervisorCancelCode,
+    BOOKING_SYNC_TOKEN:global._bookingSyncToken,
+    BOOKING_API_URL:global._bookingApiUrl,
     DEV_USER:global._devUser,
     DEV_PASS:global._devPass
   })[key]||null})
@@ -109,9 +119,9 @@ const sheet1 = new SimulatedSheet('Orders', [], 12345);
 global._testSpreadsheet = new SimulatedSpreadsheet([sheet1]);
 ensureOrderColumns_(sheet1);
 assert(sheet1.getLastRow()===1, '1a: empty sheet gets header row');
-assert(sheet1.getLastColumn()===18, '1a: 18 headers');
+assert(sheet1.getLastColumn()===23, '1a: 23 headers');
 const h1 = sheet1.getDataRange().getValues()[0];
-assert(h1[0]==='Timestamp'&&h1[3]==='ชื่อ'&&h1.includes('Phone')&&h1.includes('จำนวน')&&h1.includes('Cancel Reason')&&h1.includes('Station'),'1a: headers correct');
+assert(h1[0]==='Timestamp'&&h1[3]==='ชื่อ'&&h1.includes('Phone')&&h1.includes('จำนวน')&&h1.includes('Cancel Reason')&&h1.includes('Station')&&h1.includes('Source')&&h1.includes('Queue No')&&h1.includes('Booking Meta'),'1a: headers correct');
 
 // Test 1b: Sheet with old partial headers + data, missing ชื่อ/จำนวน/Cancel Reason
 const oldHeaders = ['Timestamp','เวลา','Room','Menu Details','Price','Status','Payment','Order ID'];
@@ -245,17 +255,28 @@ const itemOrder = getOrders_(sheet6).orders[0];
 assert(itemOrder.status==='Pending','5a: order remains active while another item is pending');
 assert(itemOrder.items[0].rowIndex===2&&itemOrder.items[0].status==='Cancelled','5a: KDS receives cancelled item metadata');
 assert(itemOrder.items[1].rowIndex===3&&itemOrder.items[1].status==='Pending','5a: KDS receives active item row index');
+try { updateStatus_(sheet6, { orderId:'ORD-ITEM', status:'Ready' }); assert(false,'5b: skipping confirmation should fail'); }
+catch(e) { assert(e.message==='Order status has changed; refresh the queue and try again','5b: workflow transition is enforced'); }
+try { updateStatus_(sheet6, { orderId:'ORD-ITEM', status:'Completed' }); assert(false,'5b: completing unconfirmed pending order should fail'); }
+catch(e) { assert(e.message==='Order status has changed; refresh the queue and try again','5b: unconfirmed pending cannot jump to Completed'); }
+updateStatus_(sheet6, { orderId:'ORD-ITEM', status:'Preparing' });
+updateStatus_(sheet6, { orderId:'ORD-ITEM', status:'Ready' });
 updateStatus_(sheet6, { orderId:'ORD-ITEM', status:'Completed' });
 assert(sheet6.getRange(2,map6.status+1).getValues()[0][0]==='Cancelled','5b: completing order preserves cancelled item');
 assert(sheet6.getRange(3,map6.status+1).getValues()[0][0]==='Completed','5b: completing order updates active item');
 try { cancelItem_(sheet6, { orderId:'ORD-ITEM', rowIndex:3 }); assert(false,'5c: completed item should not cancel'); }
 catch(e) { assert(e.message==='Only pending menu items can be cancelled','5c: completed item rejected'); }
+appendOrder_(sheet6, { roomNumber:'203', items:[{name:'Tea',quantity:1}], price:60, orderId:'ORD-STATUS-AUTH' });
+let authStatus = doPostQuiet({ postData:{ contents:JSON.stringify({ action:'updateStatus', orderId:'ORD-STATUS-AUTH', status:'Preparing' }) } });
+assert(authStatus.status==='error'&&authStatus.message==='KDS authorization failed','5c: order status requires the KDS token');
+authStatus = doPostQuiet({ postData:{ contents:JSON.stringify({ action:'updateStatus', orderId:'ORD-STATUS-AUTH', status:'Preparing', token:'test-kds-token' }) } });
+assert(authStatus.status==='success'&&getOrders_(sheet6).orders.find(o=>o.orderId==='ORD-STATUS-AUTH').status==='Preparing','5c: authorized status transition succeeds');
 appendOrder_(sheet6, { roomNumber:'202', items:[{name:'Cake',quantity:1}], price:80, orderId:'ORD-ITEM-AUTH' });
-let authCancel = doPostQuiet({ postData:{ contents:JSON.stringify({ action:'cancelItem', orderId:'ORD-ITEM-AUTH', rowIndex:4, token:'wrong' }) } });
+let authCancel = doPostQuiet({ postData:{ contents:JSON.stringify({ action:'cancelItem', orderId:'ORD-ITEM-AUTH', rowIndex:5, token:'wrong' }) } });
 assert(authCancel.status==='error'&&authCancel.message==='KDS authorization failed','5d: item cancellation requires the KDS token');
-assert(sheet6.getRange(4,map6.status+1).getValues()[0][0]==='Pending','5d: failed authorization does not change item');
-authCancel = doPostQuiet({ postData:{ contents:JSON.stringify({ action:'cancelItem', orderId:'ORD-ITEM-AUTH', rowIndex:4, token:'test-kds-token' }) } });
-assert(authCancel.status==='success'&&sheet6.getRange(4,map6.status+1).getValues()[0][0]==='Cancelled','5e: authorized item cancellation succeeds');
+assert(sheet6.getRange(5,map6.status+1).getValues()[0][0]==='Pending','5d: failed authorization does not change item');
+authCancel = doPostQuiet({ postData:{ contents:JSON.stringify({ action:'cancelItem', orderId:'ORD-ITEM-AUTH', rowIndex:5, token:'test-kds-token' }) } });
+assert(authCancel.status==='success'&&sheet6.getRange(5,map6.status+1).getValues()[0][0]==='Cancelled','5e: authorized item cancellation succeeds');
 console.log('TEST 5 done. passed='+passed+' failed='+failed);
 
 // ====== TEST 5B: printer route state ======
@@ -422,8 +443,10 @@ markPrinted_(sheet8b, { orderId:'ORD-P', route:'RECEIPT' });
 const p8 = sheet8b.getDataRange().getValues();
 assert(p8[1][map8b.printed]==='KITCHEN,RECEIPT' && p8[2][map8b.printed]==='KITCHEN,RECEIPT', '8c: routes appended on every row of the order');
 assert(!p8[3][map8b.printed], '8c: other orders untouched');
+const byRowPrep = updateStatus_(sheet8b, { rowIndex:3, status:'Preparing' });
+assert(byRowPrep.rowIndexes.join(',')==='2,3', '8d: rowIndex lookup expands to the whole order');
 const byRow = updateStatus_(sheet8b, { rowIndex:3, status:'Completed' });
-assert(byRow.rowIndexes.join(',')==='2,3', '8d: rowIndex lookup expands to the whole order');
+assert(byRow.rowIndexes.join(',')==='2,3', '8d: Preparing can complete across whole order');
 assert(sheet8b.getDataRange().getValues()[3][map8b.status]==='Pending', '8d: other order stays Pending');
 console.log('TEST 8 done. passed='+passed+' failed='+failed);
 
@@ -536,6 +559,146 @@ const closeRow10 = closeSheet10.getDataRange().getValues();
 assert(closeRow10[0][10]==='VAT Total'&&Math.round(closeRow10[1][10]*100)===expVat,'10i: closing sheet stores SC and VAT totals');
 assert(Math.round(dailySalesSummary_(sheet10, todayDateKey_()).vatTotal*100)===expVat,'10i: closed snapshot returns VAT total');
 console.log('TEST 10 done. passed='+passed+' failed='+failed);
+
+// ====== TEST 11: KDS confirmation, H-/R- queues, Ratchayothin reservation sync, supervisor cancel & monthly close ======
+console.log('--- TEST 11: queues, reservations, supervisor cancel ---');
+const sheet11 = new SimulatedSheet('Orders', [], 1306309405);
+global._testSpreadsheet = new SimulatedSpreadsheet([sheet11]);
+global._bookingCallbacks = [];
+ensureOrderColumns_(sheet11);
+
+// 11a: Reject non-Ratchayothin branch
+const gardenRes = doPostQuiet({ postData:{ contents:JSON.stringify({
+  action:'createReservationOrder', syncToken:'sync-secret', branch:'garden',
+  bookingCode:'MN-261223-001', name:'Garden Guest', phone:'0811111111',
+  iso:todayDateKey_(), dmy:'23/12/2026', slot:'17:00 - 19:00', guests:4, preorder:false
+}) } });
+assert(gardenRes.status==='error'&&/Ratchayothin/.test(gardenRes.message),'11a: non-Ratchayothin bookings are blocked from Ratch KDS');
+
+// 11b: Reject wrong sync token
+const badSync = doPostQuiet({ postData:{ contents:JSON.stringify({
+  action:'createReservationOrder', syncToken:'bad', branch:'ratch', bookingCode:'RT-261223-001'
+}) } });
+assert(badSync.status==='error'&&badSync.message==='Booking sync authorization failed','11b: reservation sync requires valid token');
+
+// 11c: Create Ratchayothin table-only reservation + pre-order reservation with slipUrl + Hotel orders
+const ratchTableOnly = doPostQuiet({ postData:{ contents:JSON.stringify({
+  action:'createReservationOrder', syncToken:'sync-secret', branch:'ratch',
+  bookingCode:'RT-261223-001', name:'คุณสมหญิง', phone:'0812345678',
+  iso:todayDateKey_(), dmy:'23/12/2026', slot:'19:00 - 21:00', guests:4, tables:1,
+  zone:'ห้องแอร์', special:'ขอเก้าอี้เด็ก', preorder:false, minSpend:500
+}) } });
+assert(ratchTableOnly.status==='success'&&ratchTableOnly.source==='RESERVATION','11c: Ratchayothin table-only booking enters KDS queue');
+
+const ratchPreorder = doPostQuiet({ postData:{ contents:JSON.stringify({
+  action:'createReservationOrder', syncToken:'sync-secret', branch:'ratch',
+  bookingCode:'RT-261223-002', name:'คุณประยุทธ์', phone:'0898765432',
+  iso:'2027-01-15', dmy:'15/1/2027', slot:'13:00 - 15:00', guests:6, tables:2,
+  zone:'ห้องแอร์', preorder:true, foodTotal:940, depositAmount:600, reference:'12:30 / REF99',
+  slipUrl:'https://drive.google.com/file/d/BOOKING-SLIP-2/view',
+  items:[
+    { name:'พิซซ่ามาร์เกริต้า', quantity:1, price:390, station:'PIZZA' },
+    { name:'ข้าวผัดปู', quantity:2, price:275, station:'KITCHEN' }
+  ]
+}) } });
+assert(ratchPreorder.status==='success'&&ratchPreorder.slip==='saved','11c: Ratchayothin pre-order with Drive slip URL succeeds');
+
+appendOrder_(sheet11, { roomNumber:'2501', name:'Hotel A', phone:'0800000001', items:[{name:'Steak',quantity:1,price:590,station:'KITCHEN'}], price:590, orderId:'MN-H1', payment:'Cash' });
+appendOrder_(sheet11, { roomNumber:'2502', name:'Hotel B', phone:'0800000002', items:[{name:'Latte',quantity:1,price:120,station:'BAR'}], price:120, orderId:'MN-H2', payment:'Pay on delivery (collect at room)' });
+
+// 11d: Accept orders & verify separated letter-prefixed daily queues (H-001, H-002, R-001, R-002)
+const accH1 = doPostQuiet({ postData:{ contents:JSON.stringify({ action:'acceptOrder', orderId:'MN-H1', token:'test-kds-token' }) } });
+assert(accH1.status==='success'&&accH1.queueNo==='H-001'&&accH1.orderStatus==='Preparing','11d: first hotel order gets H-001');
+const accR1 = doPostQuiet({ postData:{ contents:JSON.stringify({ action:'acceptOrder', orderId:'RT-261223-001', targetStatus:'Preparing', assignedTable:'T05', token:'test-kds-token' }) } });
+assert(accR1.status==='success'&&accR1.queueNo==='R-001'&&accR1.assignedTable==='T05','11d: first reservation gets R-001');
+const accH2 = doPostQuiet({ postData:{ contents:JSON.stringify({ action:'acceptOrder', orderId:'MN-H2', token:'test-kds-token' }) } });
+assert(accH2.status==='success'&&accH2.queueNo==='H-002','11d: second hotel order gets H-002 independently of R-001');
+const accR2 = doPostQuiet({ postData:{ contents:JSON.stringify({ action:'acceptOrder', orderId:'RT-261223-002', targetStatus:'Scheduled', assignedTable:'T08', token:'test-kds-token' }) } });
+assert(accR2.status==='success'&&accR2.queueNo==='R-002'&&accR2.orderStatus==='Scheduled','11d: future reservation gets R-002 in Scheduled queue');
+assert(global._bookingCallbacks.length===2&&global._bookingCallbacks[0].body.decision==='confirmed'&&global._bookingCallbacks[0].body.queueNo==='R-001','11d: reservation confirmation notifies booking backend');
+
+// 11e: Public status endpoint returns queueNo and status without leaking PII
+const statusH1 = doGet({ parameter:{ action:'getOrderStatus', orderId:'MN-H1' } });
+assert(statusH1.status==='success'&&statusH1.order.queueNo==='H-001'&&statusH1.order.status==='Preparing'&&!statusH1.order.phone&&!statusH1.order.slip,'11e: getOrderStatus exposes queue & status safely');
+const statusR2 = doGet({ parameter:{ action:'getOrderStatus', orderId:'RT-261223-002' } });
+assert(statusR2.status==='success'&&statusR2.order.queueNo==='R-002'&&statusR2.order.assignedTable==='T08','11e: reservation status includes assigned table');
+
+// 11f: Double-accept fails cleanly
+const doubleAcc = doPostQuiet({ postData:{ contents:JSON.stringify({ action:'acceptOrder', orderId:'MN-H1', token:'test-kds-token' }) } });
+assert(doubleAcc.status==='error'&&/status has changed/.test(doubleAcc.message),'11f: already accepted order cannot be accepted twice');
+
+// 11g: Supervisor-authorized cancel (rejectOrder) requires supervisor code AND reason
+appendOrder_(sheet11, { roomNumber:'2503', name:'Cancel Test', phone:'0800000003', items:[{name:'Soup',quantity:1,price:150}], price:150, orderId:'MN-CANCEL-1', payment:'Thai QR' });
+const badSup = doPostQuiet({ postData:{ contents:JSON.stringify({ action:'rejectOrder', orderId:'MN-CANCEL-1', reason:'สลิปไม่ถูกต้อง / ยอดเงินไม่ตรง', supervisorCode:'wrong' }) } });
+assert(badSup.status==='error'&&badSup.message==='Supervisor authorization failed','11g: rejectOrder rejects wrong supervisor code');
+const noReason = doPostQuiet({ postData:{ contents:JSON.stringify({ action:'rejectOrder', orderId:'MN-CANCEL-1', reason:'', supervisorCode:'sup-9999' }) } });
+assert(noReason.status==='error'&&noReason.message==='Cancellation reason is required','11g: rejectOrder requires reason');
+const goodReject = doPostQuiet({ postData:{ contents:JSON.stringify({ action:'rejectOrder', orderId:'MN-CANCEL-1', reason:'สลิปไม่ถูกต้อง / ยอดเงินไม่ตรง', supervisorName:'ผจก.แนน', supervisorAcknowledged:true, supervisorCode:'sup-9999' }) } });
+assert(goodReject.status==='success'&&goodReject.orderStatus==='Cancelled'&&goodReject.reason.includes('ผจก.แนน'),'11g: supervisor-authorized cancellation succeeds with audit trail');
+
+// 11h: Future-date Scheduled reservation does NOT block today's daily closing
+updateStatus_(sheet11, { orderId:'MN-H1', status:'Completed' });
+updateStatus_(sheet11, { orderId:'MN-H2', status:'Completed' });
+updateStatus_(sheet11, { orderId:'RT-261223-001', status:'Completed' });
+const sum11 = dailySalesSummary_(sheet11, todayDateKey_());
+assert(sum11.pendingOrderCount===0&&sum11.scheduledOrderCount===1,'11h: future Scheduled booking does not block today closing');
+const close11 = closeDailySales_(sheet11, { date: todayDateKey_() });
+assert(close11.status==='success'&&close11.summary.closed,'11h: daily close succeeds while future booking is Scheduled');
+
+// 11i: Monthly sales summary & closing
+const nowParts = todayDateKey_().split('-');
+const mSum = doGet({ parameter:{ action:'getMonthlySalesSummary', year:nowParts[0], month:nowParts[1] } });
+assert(mSum.status==='success'&&mSum.summary.completedOrderCount===3&&mSum.summary.totalSales===710,'11i: monthly summary groups multi-row orders accurately');
+const mClose = doPostQuiet({ postData:{ contents:JSON.stringify({ action:'closeMonthlySales', year:Number(nowParts[0]), month:Number(nowParts[1]), token:'test-kds-token' }) } });
+assert(mClose.status==='success'&&mClose.summary.closed,'11i: monthly sales close saves snapshot');
+console.log('TEST 11 done. passed='+passed+' failed='+failed);
+
+// ====== TEST 12: Direct Google Sheet Reservation Sync (1T-gB3TEeho61NTtK35bBNTmsML5DL8dm7s956yqu1n8, gid=149730846) ======
+console.log('--- TEST 12: reservation sheet sync & write-back ---');
+const sheet12 = new SimulatedSheet('Orders', [], 1306309405);
+global._testSpreadsheet = new SimulatedSpreadsheet([sheet12]);
+ensureOrderColumns_(sheet12);
+const rsvHeaders = [
+  'Timestamp','ช่องทาง','รหัสการจอง','ชื่อลูกค้า','เบอร์โทร','LINE ID','วันที่จอง','รอบเวลา',
+  'จำนวนท่าน','จำนวนโต๊ะ','โซน','ความต้องการพิเศษ','สถานะมัดจำ','ยอดมัดจำ','เลขอ้างอิง',
+  'สถานะ','หมายเหตุร้าน','หมายเหตุ','ผู้บันทึก','ยอดอาหาร','รายการอาหาร'
+];
+const todayIso12 = todayDateKey_();
+const rsvSheetMock = new SimulatedSheet('Master Database', [
+  rsvHeaders,
+  // Row 2: Pending pre-order booking with Drive slip in note -> enters as Pending for KDS confirmation modal
+  [new Date(), 'เว็บ Web', 'RT-261223-101', 'คุณอารยา', '0811112222', '', todayIso12, '19:00 - 21:00', 4, 1, 'ห้องแอร์', 'ติดหน้าต่าง', 'รอตรวจสอบสลิป', 500, '12:15/REF101', 'รอยืนยัน', '', 'สลิป: https://drive.google.com/file/d/SLIP101/view', 'Web', 780, 'พิซซ่ามาร์เกริต้า x 1\nมัทฉะลาเต้ x 2'],
+  // Row 3: Already confirmed in sheet -> enters directly as Scheduled with R-001 queue
+  [new Date(), 'เว็บ Web', 'RT-261223-102', 'คุณธนพล', '0822223333', '', '2027-01-20', '17:00 - 19:00', 2, 1, 'ห้องแอร์', '', 'ไม่ต้องมัดจำ', 0, '', 'ยืนยันแล้ว', '', '', 'Web', 0, ''],
+  // Row 4: Cancelled booking -> skipped
+  [new Date(), 'เว็บ Web', 'RT-261223-103', 'คุณยกเลิก', '0833334444', '', todayIso12, '13:00 - 15:00', 2, 1, 'ห้องแอร์', '', 'ไม่ต้องมัดจำ', 0, '', 'ยกเลิก', '', '', 'Web', 0, ''],
+  // Row 5: Past completed booking -> skipped
+  [new Date('2025-01-01T05:00:00Z'), 'เว็บ Web', 'RT-250101-001', 'ลูกค้าเก่า', '0844445555', '', '2025-01-01', '19:00 - 21:00', 2, 1, 'ห้องแอร์', '', 'ไม่ต้องมัดจำ', 0, '', 'ยืนยันแล้ว', '', '', 'Web', 0, '']
+], 149730846);
+const origOpenById = SpreadsheetApp.openById;
+SpreadsheetApp.openById = (id) => {
+  assert(id === '1T-gB3TEeho61NTtK35bBNTmsML5DL8dm7s956yqu1n8', '12a: opens configured Ratchayothin booking spreadsheet');
+  return new SimulatedSpreadsheet([rsvSheetMock]);
+};
+const syncRes = doGet({ parameter: { action: 'syncReservations' } });
+assert(syncRes.status==='success'&&syncRes.imported===2&&syncRes.skipped===2,'12b: imports 2 active bookings and skips cancelled/past rows');
+const syncAgain = doGet({ parameter: { action: 'syncReservations' } });
+assert(syncAgain.status==='success'&&syncAgain.imported===0,'12c: repeated sync is idempotent (zero duplicates)');
+const orders12 = getOrders_(sheet12).orders;
+const r101 = orders12.find(o=>o.orderId==='RT-261223-101');
+const r102 = orders12.find(o=>o.orderId==='RT-261223-102');
+assert(r101&&r101.status==='Pending'&&r101.source==='RESERVATION'&&r101.slip.includes('SLIP101'),'12d: pending sheet booking enters KDS as Pending with Drive slip');
+assert(r101.items.length===2&&r101.items[0].station==='PIZZA'&&r101.items[1].station==='BAR','12d: pre-ordered food items parsed with stations');
+assert(r102&&r102.status==='Scheduled'&&r102.queueNo==='R-001','12e: pre-confirmed sheet booking gets Scheduled + R-001 queue');
+// Confirming RT-261223-101 on KDS assigns R-002 and writes back directly to 1T-gB3TEeho61NTtK35bBNTmsML5DL8dm7s956yqu1n8
+const acc101 = doPostQuiet({ postData:{ contents:JSON.stringify({ action:'acceptOrder', orderId:'RT-261223-101', targetStatus:'Preparing', assignedTable:'T09', token:'test-kds-token' }) } });
+assert(acc101.status==='success'&&acc101.queueNo==='R-002','12f: confirming imported booking assigns next R-002 queue');
+assert(rsvSheetMock.data[1][15]==='ยืนยันแล้ว'&&String(rsvSheetMock.data[1][16]).includes('R-002')&&String(rsvSheetMock.data[1][16]).includes('T09'),'12g: KDS confirmation writes status, queue and table directly back to booking sheet');
+// Supervisor cancel on RT-261223-102 writes 'ยกเลิก' directly back to booking sheet
+const rej102 = doPostQuiet({ postData:{ contents:JSON.stringify({ action:'rejectOrder', orderId:'RT-261223-102', reason:'ลูกค้าขอยกเลิกเอง', supervisorName:'ผจก.บีม', supervisorAcknowledged:true, supervisorCode:'sup-9999' }) } });
+assert(rej102.status==='success'&&rsvSheetMock.data[2][15]==='ยกเลิก'&&String(rsvSheetMock.data[2][16]).includes('ผจก.บีม'),'12h: supervisor cancel writes cancellation back to booking sheet');
+SpreadsheetApp.openById = origOpenById;
+console.log('TEST 12 done. passed='+passed+' failed='+failed);
 
 console.log('TOTAL: passed='+passed+' failed='+failed);
 if (failed) process.exitCode = 1;

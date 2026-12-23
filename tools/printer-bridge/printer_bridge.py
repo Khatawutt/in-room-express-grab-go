@@ -21,10 +21,11 @@ CONFIG_ARGS = [arg for arg in sys.argv[1:] if arg.lower().endswith(".json")]
 CONFIG_PATH = Path(CONFIG_ARGS[0]) if CONFIG_ARGS else ROOT / "config.json"
 EXAMPLE_CONFIG_PATH = ROOT / "config.example.json"
 
-BRIDGE_VERSION = "2026-12-11-thai-image"
+BRIDGE_VERSION = "2026-12-23-confirm-queue"
 STATION_ROUTES = ("KITCHEN", "PIZZA", "BAR")
 PRINT_ROUTES = ("KITCHEN", "PIZZA", "BAR", "RECEIPT")
 SKIP_STATUSES = {"cancelled", "completed"}
+DEFAULT_PRINT_STATUSES = {"preparing"}
 # หัวใบและป้ายภาษาไทยให้เหมือนใบต้นฉบับบนหน้าเว็บ (ใบสั่งงาน Station / ใบเสร็จลูกค้า)
 STATION_HEADERS = {
     "KITCHEN": "ครัว (KITCHEN STATION)",
@@ -288,11 +289,50 @@ def active_order_items(order):
     ]
 
 
+def order_booking_meta(order):
+    raw = order.get("bookingMeta") if isinstance(order, dict) else None
+    if isinstance(raw, dict):
+        return raw
+    if isinstance(raw, str) and raw.strip():
+        try:
+            parsed = json.loads(raw)
+            return parsed if isinstance(parsed, dict) else None
+        except ValueError:
+            return None
+    return None
+
+
+def is_reservation_order(order):
+    return str((order or {}).get("source", "")).strip().upper() == "RESERVATION"
+
+
+def is_table_only_reservation(order):
+    if not is_reservation_order(order):
+        return False
+    meta = order_booking_meta(order)
+    if meta and (meta.get("tableOnly") is True or meta.get("preorder") is False):
+        return True
+    return False
+
+
+def order_is_printable_status(order):
+    status = str((order or {}).get("status", "")).strip().lower()
+    if status in SKIP_STATUSES:
+        return False
+    if CONFIG.get("printOnlyAccepted", True):
+        raw = CONFIG.get("printOnStatuses")
+        allowed = {str(s).strip().lower() for s in raw if str(s).strip()} if isinstance(raw, list) else DEFAULT_PRINT_STATUSES
+        return status in allowed
+    return True
+
+
 def split_order_routes(order):
     """Return [(route, items), ...] for stations that have items, followed by RECEIPT."""
     active = active_order_items(order)
     if not active:
         return []
+    if is_table_only_reservation(order):
+        return [("RECEIPT", active)]
 
     grouped = {station: [] for station in STATION_ROUTES}
     for item in active:
@@ -649,11 +689,28 @@ def escpos_job(order, route, items=None):
     commands += b"\x1d\x21\x00\x1b\x45\x00"
     commands.line(divider, "  ")
     receipt = route == "RECEIPT"
+    is_res = is_reservation_order(order)
+    meta = order_booking_meta(order)
+    queue_no = str(order.get("queueNo", "") or "").strip()
     # ใบสั่งงาน Station เป็นภาษาไทยล้วนเหมือนใบต้นฉบับ ใบเสร็จลูกค้าเป็นไทยคู่อังกฤษ
     label = (lambda th, en: th + " " + en) if receipt else (lambda th, en: th)
+    if queue_no:
+        commands += b"\x1b\x45\x01\x1d\x21\x11"
+        commands.line(label("คิว", "Queue") + ": " + queue_no, "  ")
+        commands += b"\x1d\x21\x00\x1b\x45\x00"
     commands += b"\x1b\x45\x01\x1d\x21\x11"
-    commands.line(label("ห้อง", "Room") + ": " + str(order.get("room", "")), "  ")
+    if is_res:
+        tbl_suffix = (" / " + str(meta.get("assignedTable"))) if (meta and meta.get("assignedTable")) else ""
+        commands.line(label("จองโต๊ะ", "Reserve") + ": " + str(order.get("room", "")) + tbl_suffix, "  ")
+    else:
+        commands.line(label("ห้อง", "Room") + ": " + str(order.get("room", "")), "  ")
     commands += b"\x1d\x21\x00\x1b\x45\x00"
+    if is_res and meta:
+        slot_str = " ".join(x for x in [str(meta.get("dmy") or meta.get("iso") or ""), str(meta.get("slot") or "")] if x)
+        if slot_str:
+            commands.line(label("รอบจอง", "Slot") + ": " + slot_str, "  ")
+        if meta.get("guests"):
+            commands.line(label("จำนวน", "Party") + ": " + str(meta.get("guests")) + " ท่าน (" + str(meta.get("tables") or 1) + " โต๊ะ)", "  ")
     commands.line(label("ออร์เดอร์", "Order") + ": " + str(order.get("orderId", "")), "  ")
     commands.line(label("เวลา", "Time") + ": " + str(order.get("time", "")), "  ")
     if order.get("name"):
@@ -711,7 +768,11 @@ def escpos_job(order, route, items=None):
         station_name = STATION_NAMES_TH.get(route, route)
         commands.line("สเตชัน " + station_name + " (" + route + ")  รวม " + str(item_count) + " รายการ", "  ")
         commands += b"\x1b\x45\x01"
-        commands.line("ส่งห้อง " + str(order.get("room", "")), "  ")
+        if is_res:
+            tbl = (" โต๊ะ " + str(meta.get("assignedTable"))) if (meta and meta.get("assignedTable")) else ""
+            commands.line("จองโต๊ะ " + str(order.get("room", "")) + tbl, "  ")
+        else:
+            commands.line("ส่งห้อง " + str(order.get("room", "")), "  ")
         commands += b"\x1b\x45\x00"
 
     commands += b"\n\n\n"
@@ -770,9 +831,10 @@ def printer_done(order, route):
 
 
 def _parse_iso_datetime(value):
-    parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    text = str(value).strip().replace(" ", "T").replace("Z", "+00:00")
+    parsed = datetime.fromisoformat(text)
     if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=BRIDGE_STARTED_AT.tzinfo or timezone.utc)
+        parsed = parsed.replace(tzinfo=timezone(timedelta(hours=7)))
     return parsed
 
 
@@ -787,13 +849,22 @@ def print_cutoff():
 
 def order_is_after_start(order):
     start_after = print_cutoff()
-    created_at = order.get("createdAt")
-    if not start_after or not created_at:
+    if not start_after:
         return False
     try:
-        return _parse_iso_datetime(created_at) > _parse_iso_datetime(start_after)
+        cutoff = _parse_iso_datetime(start_after)
     except (ValueError, TypeError):
         return False
+    candidates = [order.get("acceptedAt"), order.get("createdAt")]
+    for raw in candidates:
+        if not raw:
+            continue
+        try:
+            if _parse_iso_datetime(raw) > cutoff:
+                return True
+        except (ValueError, TypeError):
+            continue
+    return False
 
 
 def try_mark(order_id, route, errors=None):
@@ -846,7 +917,7 @@ def poll_once():
     for order in result.get("orders", []):
         if not order_is_after_start(order):
             continue
-        if str(order.get("status", "")).strip().lower() in SKIP_STATUSES:
+        if not order_is_printable_status(order):
             continue
 
         order_id = str(order.get("orderId", "")).strip()

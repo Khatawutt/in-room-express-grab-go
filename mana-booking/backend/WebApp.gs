@@ -22,9 +22,16 @@ var WEB_MASTER = 'Master Database';
 var WEB_CHANNEL = '\u0e40\u0e27\u0e47\u0e1a Web';
 var WEB_RECORDER = 'Web';
 var WEB_STATUS_PENDING = '\u0e23\u0e2d\u0e22\u0e37\u0e19\u0e22\u0e31\u0e19';
+var WEB_STATUS_CONFIRMED = '\u0e22\u0e37\u0e19\u0e22\u0e31\u0e19\u0e41\u0e25\u0e49\u0e27';
+var WEB_STATUS_CANCELLED = '\u0e22\u0e01\u0e40\u0e25\u0e34\u0e01';
 var WEB_DEPOSIT_WAIT = '\u0e23\u0e2d\u0e15\u0e23\u0e27\u0e08\u0e2a\u0e2d\u0e1a\u0e2a\u0e25\u0e34\u0e1b';
 var WEB_DEPOSIT_NONE = '\u0e44\u0e21\u0e48\u0e15\u0e49\u0e2d\u0e07\u0e21\u0e31\u0e14\u0e08\u0e33';
 var WEB_CANCEL_WORD = '\u0e22\u0e01\u0e40\u0e25\u0e34\u0e01';
+var WEB_SLIP_FOLDER_NAME = 'MANA Booking Slips';
+var WEB_SLIP_MAX_BYTES = 5 * 1024 * 1024;
+var WEB_SLIP_MIMES = ['image/jpeg', 'image/png', 'image/webp'];
+var WEB_DEFAULT_RT_SHEET_ID = '1T-gB3TEeho61NTtK35bBNTmsML5DL8dm7s956yqu1n8';
+var WEB_DEFAULT_KDS_URL = 'https://script.google.com/macros/s/AKfycbwXXEVJVTPfU4jF4Uh4ZMD-Je3wmGibKjgNpbv8CZ-JVAKJMdzHj350H1JzS8FbWzB_/exec';
 var WEB_DUP_WINDOW_MS = 5 * 60 * 1000;
 var WEB_MAX_QTY = 99;
 var WEB_MAX_LINES = 120;
@@ -168,13 +175,21 @@ function webMenu_(branch) {
   return branch === 'ratch' ? WEB_MENU_RATCH : WEB_MENU_GARDEN;
 }
 
-// id -> {id, th, en, zh, price}
+// id -> {id, th, en, zh, price, station}
+function webStationForCat_(c, itemName) {
+  var name = String(itemName || '');
+  var catText = String((c && (c.th || '') + ' ' + (c.en || '')) || '');
+  if (/pizza|พิซซ่า|披萨/i.test(catText + ' ' + name)) return 'PIZZA';
+  if ((c && c.type === 'drink') || /cake|bakery|dessert|beverage|drink|น้ำ|เค้ก|เบเกอรี่|กาแฟ|ชา|ไวน์|เบียร์/i.test(catText)) return 'BAR';
+  return 'KITCHEN';
+}
+
 function webMenuIndex_(branch) {
   if (WEB_MENU_INDEX_CACHE_[branch]) return WEB_MENU_INDEX_CACHE_[branch];
   var idx = {};
   webMenu_(branch).forEach(function (c) {
     c.items.forEach(function (it) {
-      idx[it[0]] = { id: it[0], th: it[1], en: it[2], zh: it[3], price: it[4] };
+      idx[it[0]] = { id: it[0], th: it[1], en: it[2], zh: it[3], price: it[4], station: webStationForCat_(c, it[1] + ' ' + it[2]) };
     });
   });
   WEB_MENU_INDEX_CACHE_[branch] = idx;
@@ -192,7 +207,7 @@ function webPriceCart_(branch, cart) {
     if (!isFinite(q) || q <= 0) return;
     if (q > WEB_MAX_QTY) throw webUserError_('\u0e08\u0e33\u0e19\u0e27\u0e19\u0e15\u0e48\u0e2d\u0e23\u0e32\u0e22\u0e01\u0e32\u0e23\u0e2a\u0e39\u0e07\u0e2a\u0e38\u0e14 ' + WEB_MAX_QTY + ' / Max ' + WEB_MAX_QTY + ' per item');
     var it = idx[id];
-    lines.push({ id: id, name: it.th, qty: q, price: it.price, sub: q * it.price });
+    lines.push({ id: id, name: it.th, en: it.en, qty: q, price: it.price, sub: q * it.price, station: it.station || 'KITCHEN' });
     total += q * it.price;
     count += q;
   });
@@ -241,7 +256,7 @@ function webZoneByKey_(cfg, key) {
 
 function webSheetId_(cfg) {
   var props = PropertiesService.getScriptProperties();
-  if (cfg.key === 'ratch') return props.getProperty('RT_SHEET_ID') || '';
+  if (cfg.key === 'ratch') return props.getProperty('RT_SHEET_ID') || WEB_DEFAULT_RT_SHEET_ID;
   if (typeof SHEET_ID !== 'undefined' && SHEET_ID) return SHEET_ID;
   return props.getProperty('GARDEN_SHEET_ID') || '';
 }
@@ -372,16 +387,43 @@ function webValidate_(cfg, p, now) {
   v.depositRange = [v.tables * WEB_DEPOSIT_PER_TABLE[0], v.tables * WEB_DEPOSIT_PER_TABLE[1]];
   v.amount = 0;
   v.reference = '';
+  v.slip = null;
+  if (p.slip && typeof p.slip === 'object' && p.slip.data) {
+    var slipMime = String(p.slip.mime || 'image/jpeg').toLowerCase();
+    if (WEB_SLIP_MIMES.indexOf(slipMime) < 0) throw webUserError_('\u0e2a\u0e25\u0e34\u0e1b\u0e15\u0e49\u0e2d\u0e07\u0e40\u0e1b\u0e47\u0e19\u0e44\u0e1f\u0e25\u0e4c\u0e23\u0e39\u0e1b\u0e20\u0e32\u0e1e JPEG, PNG \u0e2b\u0e23\u0e37\u0e2d WebP / Slip must be JPEG, PNG or WebP');
+    v.slip = { data: String(p.slip.data).replace(/^data:[^,]*,/, ''), mime: slipMime };
+  }
   if (v.preorder) {
     if (!order.lines.length) throw webUserError_('\u0e01\u0e23\u0e38\u0e13\u0e32\u0e40\u0e25\u0e37\u0e2d\u0e01\u0e2d\u0e32\u0e2b\u0e32\u0e23\u0e2d\u0e22\u0e48\u0e32\u0e07\u0e19\u0e49\u0e2d\u0e22 1 \u0e23\u0e32\u0e22\u0e01\u0e32\u0e23 \u0e2b\u0e23\u0e37\u0e2d\u0e40\u0e25\u0e37\u0e2d\u0e01 "\u0e44\u0e21\u0e48\u0e2a\u0e31\u0e48\u0e07\u0e2d\u0e32\u0e2b\u0e32\u0e23\u0e25\u0e48\u0e27\u0e07\u0e2b\u0e19\u0e49\u0e32" / Choose at least one dish or select no pre-order');
     var amt = Number(String(p.amount === null || p.amount === undefined ? '' : p.amount).replace(/[,\s]/g, ''));
     if (!isFinite(amt) || amt <= 0 || amt > 1000000) throw webUserError_('\u0e01\u0e23\u0e38\u0e13\u0e32\u0e01\u0e23\u0e2d\u0e01\u0e22\u0e2d\u0e14\u0e17\u0e35\u0e48\u0e42\u0e2d\u0e19 (\u0e1a\u0e32\u0e17) / Please enter the amount transferred');
     v.amount = Math.round(amt * 100) / 100;
-    v.reference = webClean_(p.reference, 120);
-    if (!v.reference) throw webUserError_('\u0e01\u0e23\u0e38\u0e13\u0e32\u0e01\u0e23\u0e2d\u0e01\u0e40\u0e27\u0e25\u0e32\u0e17\u0e35\u0e48\u0e42\u0e2d\u0e19\u0e41\u0e25\u0e30\u0e40\u0e25\u0e02\u0e2d\u0e49\u0e32\u0e07\u0e2d\u0e34\u0e07 / Please enter transfer time & reference no.');
+    v.reference = webClean_(p.reference, 120) || (v.slip ? '\u0e41\u0e19\u0e1a\u0e2a\u0e25\u0e34\u0e1b\u0e42\u0e2d\u0e19\u0e40\u0e07\u0e34\u0e19\u0e41\u0e25\u0e49\u0e27' : '');
+    if (!v.reference) throw webUserError_('\u0e01\u0e23\u0e38\u0e13\u0e32\u0e41\u0e19\u0e1a\u0e2a\u0e25\u0e34\u0e1b\u0e42\u0e2d\u0e19\u0e40\u0e07\u0e34\u0e19 \u0e2b\u0e23\u0e37\u0e2d\u0e01\u0e23\u0e2d\u0e01\u0e40\u0e27\u0e25\u0e32\u0e17\u0e35\u0e48\u0e42\u0e2d\u0e19\u0e41\u0e25\u0e30\u0e40\u0e25\u0e02\u0e2d\u0e49\u0e32\u0e07\u0e2d\u0e34\u0e07 / Please upload transfer slip or enter reference no.');
     if (p.confirm !== true && p.confirm !== 'true') throw webUserError_('\u0e01\u0e23\u0e38\u0e13\u0e32\u0e22\u0e37\u0e19\u0e22\u0e31\u0e19\u0e27\u0e48\u0e32\u0e42\u0e2d\u0e19\u0e21\u0e31\u0e14\u0e08\u0e33\u0e41\u0e25\u0e49\u0e27 / Please confirm the deposit transfer');
   }
   return v;
+}
+
+// บันทึกรูปสลิปโอนมัดจำลง Google Drive (ไฟล์ส่วนตัว) แล้วคืนลิงก์
+function webSaveSlip_(slip, code) {
+  if (!slip || !slip.data) return '';
+  var mime = String(slip.mime || 'image/jpeg').toLowerCase();
+  if (WEB_SLIP_MIMES.indexOf(mime) < 0) throw webUserError_('Slip must be JPEG, PNG or WebP');
+  var bytes = Utilities.base64Decode(String(slip.data).replace(/^data:[^,]*,/, ''));
+  if (!bytes || !bytes.length) throw webUserError_('Slip image is empty');
+  if (bytes.length > WEB_SLIP_MAX_BYTES) throw webUserError_('\u0e44\u0e1f\u0e25\u0e4c\u0e2a\u0e25\u0e34\u0e1b\u0e43\u0e2b\u0e0d\u0e48\u0e40\u0e01\u0e34\u0e19 5 MB / Slip image exceeds 5 MB');
+  var ext = mime === 'image/png' ? '.png' : (mime === 'image/webp' ? '.webp' : '.jpg');
+  var safeCode = String(code || 'booking-' + new Date().getTime()).replace(/[^\w.-]/g, '_');
+  try {
+    var folders = DriveApp.getFoldersByName(WEB_SLIP_FOLDER_NAME);
+    var folder = folders.hasNext() ? folders.next() : DriveApp.createFolder(WEB_SLIP_FOLDER_NAME);
+    var blob = Utilities.newBlob(bytes, mime, safeCode + ext);
+    return folder.createFile(blob).getUrl();
+  } catch (err) {
+    Logger.log('webSaveSlip_ failed for ' + safeCode + ': ' + err);
+    return '';
+  }
 }
 
 function webOrderNote_(v) {
@@ -410,9 +452,9 @@ function webBookingCode_(cfg, now, existingCodes) {
   return prefix + s;
 }
 
-function webBuildRow_(cfg, v, now, code) {
+function webBuildRow_(cfg, v, now, code, slipUrl) {
   var depositStatus = v.preorder ? WEB_DEPOSIT_WAIT : WEB_DEPOSIT_NONE;
-  var note = webOrderNote_(v);
+  var note = webOrderNote_(v) + (slipUrl ? ' | \u0e2a\u0e25\u0e34\u0e1b: ' + slipUrl : '');
   if (cfg.key === 'garden') {
     return [
       now,                          // A
@@ -435,6 +477,7 @@ function webBuildRow_(cfg, v, now, code) {
       WEB_RECORDER                  // R
     ];
   }
+  var ratchNote = v.preorder ? (slipUrl ? '\u0e2a\u0e25\u0e34\u0e1b: ' + slipUrl : '') : note;
   return [
     now,                            // A
     WEB_CHANNEL,                    // B
@@ -452,8 +495,8 @@ function webBuildRow_(cfg, v, now, code) {
     v.amount || 0,                  // N
     webCell_(v.reference),          // O (text)
     WEB_STATUS_PENDING,             // P
-    '',                             // Q
-    v.preorder ? '' : note,         // R
+    '',                             // Q (KDS queue / table note)
+    ratchNote,                      // R
     WEB_RECORDER,                   // S
     v.foodTotal,                    // T
     v.lines.map(function (l) { return l.name + ' x ' + l.qty; }).join('\n') // U
@@ -477,7 +520,7 @@ function webFindDuplicate_(cfg, rows, v, nowMs) {
 
 // ------------------------------------------------------------------ LINE
 
-function webLineText_(cfg, v, code, sheetId) {
+function webLineText_(cfg, v, code, sheetId, slipUrl) {
   var t = [];
   t.push('\ud83d\udd14 \u0e08\u0e2d\u0e07\u0e43\u0e2b\u0e21\u0e48 ' + cfg.name);
   t.push('\u0e23\u0e2b\u0e31\u0e2a: ' + code);
@@ -499,15 +542,17 @@ function webLineText_(cfg, v, code, sheetId) {
     if (o) t.push(o);
     t.push('\u0e21\u0e31\u0e14\u0e08\u0e33: ' + (v.amount || 0) + ' \u0e1a\u0e32\u0e17');
     t.push('\u0e2d\u0e49\u0e32\u0e07\u0e2d\u0e34\u0e07\u0e01\u0e32\u0e23\u0e42\u0e2d\u0e19: ' + v.reference);
+    if (slipUrl) t.push('\ud83e\uddfe \u0e2a\u0e25\u0e34\u0e1b: ' + slipUrl);
   } else {
     t.push('\u0e2d\u0e32\u0e2b\u0e32\u0e23: \u0e44\u0e21\u0e48\u0e2a\u0e31\u0e48\u0e07\u0e25\u0e48\u0e27\u0e07\u0e2b\u0e19\u0e49\u0e32 (\u0e02\u0e31\u0e49\u0e19\u0e15\u0e48\u0e33 ' + v.minSpend + ' \u0e1a\u0e32\u0e17 \u0e08\u0e48\u0e32\u0e22\u0e17\u0e35\u0e48\u0e23\u0e49\u0e32\u0e19)');
   }
+  if (cfg.key === 'ratch') t.push('\u23f3 \u0e2a\u0e48\u0e07\u0e40\u0e02\u0e49\u0e32\u0e2b\u0e19\u0e49\u0e32\u0e08\u0e2d KDS \u0e23\u0e2d\u0e01\u0e14\u0e22\u0e37\u0e19\u0e22\u0e31\u0e19\u0e23\u0e31\u0e1a\u0e41\u0e25\u0e49\u0e27');
   t.push('');
   t.push('\ud83d\udccb Sheet: https://docs.google.com/spreadsheets/d/' + sheetId + '/edit');
   return t.join('\n');
 }
 
-function webPushLine_(cfg, v, code, sheetId) {
+function webPushLine_(cfg, v, code, sheetId, slipUrl) {
   var props = PropertiesService.getScriptProperties();
   var token = props.getProperty('LINE_CHANNEL_ACCESS_TOKEN') || props.getProperty('CHANNEL_ACCESS_TOKEN');
   var to = cfg.key === 'ratch'
@@ -521,12 +566,152 @@ function webPushLine_(cfg, v, code, sheetId) {
     method: 'post',
     contentType: 'application/json',
     headers: { Authorization: 'Bearer ' + token },
-    payload: JSON.stringify({ to: to, messages: [{ type: 'text', text: webLineText_(cfg, v, code, sheetId) }] }),
+    payload: JSON.stringify({ to: to, messages: [{ type: 'text', text: webLineText_(cfg, v, code, sheetId, slipUrl) }] }),
     muteHttpExceptions: true
   });
   var rc = res.getResponseCode();
   Logger.log('webPushLine_ HTTP ' + rc + ' ' + res.getContentText());
   return rc;
+}
+
+// ส่งทุกการจองของสาขารัชโยธิน (ratch) เข้า OrderSystem.gs เพื่อให้หน้าจอ KDS กดยืนยันรับลงคิว R-xxx
+// แยกสาขาชัดเจน: ไม่ส่งสาขา Garden เข้า KDS รัชโยธิน
+function webPushToKds_(cfg, v, code, slipUrl) {
+  if (!cfg || cfg.key !== 'ratch') return { synced: false, skipped: true };
+  var props = PropertiesService.getScriptProperties();
+  var url = props.getProperty('KDS_ORDER_API_URL') || WEB_DEFAULT_KDS_URL;
+  var syncToken = props.getProperty('BOOKING_SYNC_TOKEN') || props.getProperty('KDS_ACTION_TOKEN') || '';
+  if (!url || !syncToken) {
+    Logger.log('webPushToKds_: skipped (configure KDS_ORDER_API_URL and BOOKING_SYNC_TOKEN in Script Properties)');
+    return { synced: false, skipped: true };
+  }
+  var payload = {
+    action: 'createReservationOrder',
+    syncToken: syncToken,
+    branch: 'ratch',
+    bookingCode: code,
+    name: v.name,
+    phone: v.phone,
+    iso: v.iso,
+    dmy: v.dmy,
+    slot: v.slot,
+    guests: v.guests,
+    tables: v.tables,
+    zone: v.zone.label,
+    special: v.special,
+    preorder: v.preorder,
+    foodTotal: v.foodTotal,
+    depositAmount: v.amount || 0,
+    reference: v.reference,
+    minSpend: v.minSpend,
+    slipUrl: slipUrl || '',
+    items: v.lines.map(function (l) {
+      return {
+        id: l.id,
+        name: l.en ? (l.name + '-' + l.en) : l.name,
+        quantity: l.qty,
+        price: l.price,
+        station: l.station || 'KITCHEN'
+      };
+    })
+  };
+  var res = UrlFetchApp.fetch(url, {
+    method: 'post',
+    contentType: 'text/plain;charset=utf-8',
+    payload: JSON.stringify(payload),
+    muteHttpExceptions: true
+  });
+  var rc = res.getResponseCode();
+  var txt = res.getContentText();
+  Logger.log('webPushToKds_ HTTP ' + rc + ' ' + txt);
+  return { synced: rc >= 200 && rc < 300, httpCode: rc };
+}
+
+// รับผลการกดยืนยันรับ/ยกเลิกจากหน้าจอ KDS มาอัปเดตสถานะใน Master Database สาขารัชโยธิน
+function webHandleKdsDecision_(o) {
+  var props = PropertiesService.getScriptProperties();
+  var expected = props.getProperty('BOOKING_SYNC_TOKEN') || props.getProperty('KDS_ACTION_TOKEN') || '';
+  if (!expected || String(o.syncToken || '') !== expected) {
+    return { ok: false, error: 'unauthorized' };
+  }
+  var code = String(o.code || '').trim();
+  var decision = String(o.decision || '').trim().toLowerCase();
+  if (!code || (decision !== 'confirmed' && decision !== 'cancelled')) {
+    return { ok: false, error: 'invalid decision payload' };
+  }
+  var cfg = webCfg_('ratch');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    var m = webOpenMaster_(cfg);
+    var rows = webReadRows_(cfg, m.sheet);
+    for (var i = rows.length - 1; i >= 0; i--) {
+      if (String(rows[i][2] || '').trim() === code) {
+        var rowNum = i + 2;
+        var nextStatus = decision === 'confirmed' ? WEB_STATUS_CONFIRMED : WEB_STATUS_CANCELLED;
+        m.sheet.getRange(rowNum, cfg.statusIdx + 1).setValue(nextStatus);
+        var infoNote = decision === 'confirmed'
+          ? ('KDS \u0e22\u0e37\u0e19\u0e22\u0e31\u0e19\u0e23\u0e31\u0e1a' + (o.queueNo ? ' \u00b7 \u0e04\u0e34\u0e27 ' + String(o.queueNo) : '') + (o.assignedTable ? ' \u00b7 \u0e42\u0e15\u0e4a\u0e30 ' + String(o.assignedTable) : ''))
+          : ('KDS \u0e22\u0e01\u0e40\u0e25\u0e34\u0e01' + (o.reason ? ': ' + String(o.reason) : ''));
+        m.sheet.getRange(rowNum, 17).setValue(webCell_(infoNote));
+        SpreadsheetApp.flush();
+        if (decision === 'cancelled') webBumpAvailVersion_();
+        return { ok: true, code: code, status: nextStatus };
+      }
+    }
+    return { ok: false, error: 'booking not found' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// ตรวจสอบสถานะการจอง + เลขคิวล่าสุดจาก KDS / Master Database (Public read-only ไม่มี PII)
+function webGetBookingStatus_(branch, code) {
+  var c = String(code || '').trim();
+  if (!c) return { ok: false, error: 'Booking code is required' };
+  var cfg = webCfg_(branch);
+  var out = { ok: true, code: c, branch: cfg.key, sheetStatus: '', kdsStatus: 'Pending', queueNo: '', assignedTable: '', cancelReason: '' };
+  if (cfg.key === 'ratch') {
+    var props = PropertiesService.getScriptProperties();
+    var kdsUrl = props.getProperty('KDS_ORDER_API_URL') || WEB_DEFAULT_KDS_URL;
+    if (kdsUrl) {
+      try {
+        var r = UrlFetchApp.fetch(kdsUrl + '?action=getOrderStatus&orderId=' + encodeURIComponent(c), { muteHttpExceptions: true });
+        if (r.getResponseCode() === 200) {
+          var j = JSON.parse(r.getContentText());
+          if (j && j.status === 'success' && j.order) {
+            out.kdsStatus = j.order.status || 'Pending';
+            out.queueNo = j.order.queueNo || '';
+            out.assignedTable = j.order.assignedTable || '';
+            out.cancelReason = j.order.cancelReason || '';
+          }
+        }
+      } catch (err) {
+        Logger.log('webGetBookingStatus_ KDS lookup failed: ' + err);
+      }
+    }
+  }
+  try {
+    var m = webOpenMaster_(cfg);
+    var rows = webReadRows_(cfg, m.sheet);
+    for (var i = rows.length - 1; i >= 0; i--) {
+      if (String(rows[i][2] || '').trim() === c) {
+        out.sheetStatus = String(rows[i][cfg.statusIdx] || '');
+        if (!out.queueNo && cfg.key === 'ratch') {
+          var qMatch = String(rows[i][16] || '').match(/\b([RH]-\d{3,})\b/);
+          if (qMatch) out.queueNo = qMatch[1];
+        }
+        if (out.kdsStatus === 'Pending') {
+          if (out.sheetStatus.indexOf(WEB_STATUS_CONFIRMED) > -1) out.kdsStatus = 'Preparing';
+          else if (out.sheetStatus.indexOf(WEB_CANCEL_WORD) > -1) out.kdsStatus = 'Cancelled';
+        }
+        return out;
+      }
+    }
+  } catch (err2) {
+    Logger.log('webGetBookingStatus_ sheet lookup failed: ' + err2);
+  }
+  return out;
 }
 
 // keep the Google Forms' date lists in sync (best effort)
@@ -544,12 +729,13 @@ function webSyncForms_(cfg) {
 
 // ------------------------------------------------------------------ submit
 
-function webSummary_(cfg, v, code, duplicate) {
+function webSummary_(cfg, v, code, duplicate, slipUrl) {
   return {
     ok: true,
     duplicate: !!duplicate,
     code: code,
     branch: cfg.name,
+    branchKey: cfg.key,
     name: v.name,
     phone: v.phone,
     dmy: v.dmy,
@@ -562,6 +748,7 @@ function webSummary_(cfg, v, code, duplicate) {
     foodTotal: v.foodTotal,
     amount: v.amount,
     reference: v.reference,
+    slipSaved: !!slipUrl,
     minSpend: v.minSpend,
     depositRange: v.depositRange
   };
@@ -570,7 +757,7 @@ function webSummary_(cfg, v, code, duplicate) {
 // google.script.run entry point
 function webSubmitBooking(payload) {
   var cfg = webCfg_(payload && payload.branch);
-  var v, code = '', duplicate = false, sheetId = '';
+  var v, code = '', duplicate = false, sheetId = '', slipUrl = '';
   try {
     var now = new Date();
     v = webValidate_(cfg, payload, now);
@@ -592,11 +779,12 @@ function webSubmitBooking(payload) {
         if (zs.state === 'full') throw webUserError_('\u0e23\u0e2d\u0e1a\u0e19\u0e35\u0e49\u0e40\u0e15\u0e47\u0e21\u0e41\u0e25\u0e49\u0e27 \u0e01\u0e23\u0e38\u0e13\u0e32\u0e40\u0e25\u0e37\u0e2d\u0e01\u0e23\u0e2d\u0e1a/\u0e42\u0e0b\u0e19\u0e2d\u0e37\u0e48\u0e19 / This slot is full, please pick another');
         if (zs.state === 'nofit') throw webUserError_('\u0e17\u0e35\u0e48\u0e19\u0e31\u0e48\u0e07\u0e40\u0e2b\u0e25\u0e37\u0e2d\u0e44\u0e21\u0e48\u0e1e\u0e2d\u0e2a\u0e33\u0e2b\u0e23\u0e31\u0e1a ' + v.guests + ' \u0e17\u0e48\u0e32\u0e19 (\u0e40\u0e2b\u0e25\u0e37\u0e2d ' + zs.remaining + ' ' + (zs.unit === 'tables' ? '\u0e42\u0e15\u0e4a\u0e30' : '\u0e17\u0e35\u0e48\u0e19\u0e31\u0e48\u0e07') + ') / Not enough capacity left for this party');
         code = webBookingCode_(cfg, now, rows.map(function (r) { return r[2]; }));
+        if (v.slip) slipUrl = webSaveSlip_(v.slip, code);
         var target = m.sheet.getLastRow() + 1;
         m.sheet.getRange(target, 5, 1, 1).setNumberFormat('@');
         m.sheet.getRange(target, 7, 1, 2).setNumberFormat('@');
         if (cfg.key === 'ratch') m.sheet.getRange(target, 15, 1, 1).setNumberFormat('@');
-        var row = webBuildRow_(cfg, v, now, code);
+        var row = webBuildRow_(cfg, v, now, code, slipUrl);
         m.sheet.getRange(target, 1, 1, row.length).setValues([row]);
         SpreadsheetApp.flush();
         Logger.log('webSubmitBooking: saved ' + code + ' row ' + target + ' (' + cfg.key + ')');
@@ -610,10 +798,18 @@ function webSubmitBooking(payload) {
     return { ok: false, error: '\u0e23\u0e30\u0e1a\u0e1a\u0e02\u0e31\u0e14\u0e02\u0e49\u0e2d\u0e07 \u0e44\u0e21\u0e48\u0e2a\u0e32\u0e21\u0e32\u0e23\u0e16\u0e1a\u0e31\u0e19\u0e17\u0e36\u0e01\u0e01\u0e32\u0e23\u0e08\u0e2d\u0e07\u0e44\u0e14\u0e49 \u0e01\u0e23\u0e38\u0e13\u0e32\u0e25\u0e2d\u0e07\u0e43\u0e2b\u0e21\u0e48\u0e2b\u0e23\u0e37\u0e2d\u0e15\u0e34\u0e14\u0e15\u0e48\u0e2d\u0e23\u0e49\u0e32\u0e19\u0e17\u0e32\u0e07 LINE / System error, please try again or contact us on LINE' };
   }
   if (!duplicate) {
-    try { webPushLine_(cfg, v, code, sheetId); } catch (e2) { Logger.log('LINE push failed: ' + e2); }
+    if (cfg.key === 'ratch') {
+      try { webPushToKds_(cfg, v, code, slipUrl); } catch (eKds) { Logger.log('KDS sync failed: ' + eKds); }
+    }
+    try { webPushLine_(cfg, v, code, sheetId, slipUrl); } catch (e2) { Logger.log('LINE push failed: ' + e2); }
     webSyncForms_(cfg);
   }
-  return webSummary_(cfg, v, code, duplicate);
+  return webSummary_(cfg, v, code, duplicate, slipUrl);
+}
+
+// google.script.run entry point for live queue/confirmation status
+function webGetBookingStatus(branch, code) {
+  return webGetBookingStatus_(branch, code);
 }
 
 // google.script.run entry point (loaded on step 3 only, keeps the first page light)
@@ -727,6 +923,11 @@ function webApiGet_(e) {
       if (res.ok && cache) { try { cache.put(cacheKey, out, WEB_AVAIL_CACHE_SEC); } catch (err1) { /* too big or quota: ignore */ } }
       return ContentService.createTextOutput(out).setMimeType(ContentService.MimeType.JSON);
     }
+    if (api === 'bookingstatus') {
+      var bStat = webNormBranch_(p.b);
+      var bCode = String(p.code || '').replace(/[^A-Za-z0-9\-_]/g, '').slice(0, 40);
+      return webJsonOut_(webGetBookingStatus_(bStat, bCode));
+    }
     return webJsonOut_({ ok: false, error: 'unknown api' });
   } catch (err) {
     Logger.log('webApiGet_ failed: ' + err);
@@ -744,16 +945,18 @@ function webParseBody_(e) {
   }
 }
 
-// used by doPost in Ratchayothin.gs to tell a booking call from a LINE webhook
+// used by doPost in Ratchayothin.gs to tell a booking/KDS call from a LINE webhook
 function webIsApiPost_(e) {
   var o = webParseBody_(e);
-  return !!(o && o.api === 'submit');
+  return !!(o && (o.api === 'submit' || o.api === 'kdsDecision'));
 }
 
 function webApiPost_(e) {
   try {
     var o = webParseBody_(e);
-    if (!o || o.api !== 'submit') return webJsonOut_({ ok: false, error: 'bad request' });
+    if (!o) return webJsonOut_({ ok: false, error: 'bad request' });
+    if (o.api === 'kdsDecision') return webJsonOut_(webHandleKdsDecision_(o));
+    if (o.api !== 'submit') return webJsonOut_({ ok: false, error: 'bad request' });
     var payload = (o.payload && typeof o.payload === 'object') ? o.payload : o;
     if (!webRateAllow_(webMinuteKey_('web_rl_sub_'), WEB_RATE_SUBMIT_PER_MIN, 120)) {
       return webJsonOut_({ ok: false, error: '\u0e21\u0e35\u0e1c\u0e39\u0e49\u0e43\u0e0a\u0e49\u0e07\u0e32\u0e19\u0e08\u0e33\u0e19\u0e27\u0e19\u0e21\u0e32\u0e01 \u0e01\u0e23\u0e38\u0e13\u0e32\u0e23\u0e2d\u0e2a\u0e31\u0e01\u0e04\u0e23\u0e39\u0e48\u0e41\u0e25\u0e49\u0e27\u0e25\u0e2d\u0e07\u0e43\u0e2b\u0e21\u0e48 / Busy, please retry in a moment' });

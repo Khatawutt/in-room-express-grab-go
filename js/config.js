@@ -40,7 +40,8 @@ window.CONFIG = {
     qr: 'Thai QR (PromptPay - slip attached)',
     alipay: 'Alipay (EDC machine at room)',
     card: 'Credit Card / บัตรเครดิต (pay at restaurant)',
-    store: 'Cash / เงินสด (pay at restaurant)'
+    store: 'Cash / เงินสด (pay at restaurant)',
+    delivery: 'Pay on delivery (collect at room)'
   },
 
   // How often to refresh cloud menu photos (ms)

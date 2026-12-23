@@ -692,7 +692,8 @@
       ['qr', T.qr, T.qrSub],
       ['alipay', T.ali, T.aliSub],
       ['card', T.card, T.cardSub],
-      ['store', T.store, T.storeSub]
+      ['store', T.store, T.storeSub],
+      ['delivery', T.delivery, T.deliverySub]
     ];
     const payOpts = payList.map(([k, label, sub]) => `
       <button type="button" class="pay-opt ${S.pay === k ? 'on' : ''}" role="radio" aria-checked="${S.pay === k}" data-action="pay" data-v="${k}">
@@ -732,6 +733,12 @@
       <div class="panel center">
         <div class="qr-band card">💳 CREDIT CARD PAYMENT</div>
         <p style="margin:10px 0 6px;">${esc(T.cardMsg)}</p>
+        <div>${esc(T.amount)}: <span class="price big num">${fixed(tot)}</span> THB</div>
+      </div>`;
+    else if (S.pay === 'delivery') payPanel = `
+      <div class="panel center">
+        <div class="qr-band">${esc(T.delivery)}</div>
+        <p style="margin:10px 0 6px;">${esc(T.deliveryMsg)}</p>
         <div>${esc(T.amount)}: <span class="price big num">${fixed(tot)}</span> THB</div>
       </div>`;
     else payPanel = `<div class="panel center"><p>${esc(T.storeMsg)}</p><div>${esc(T.amount)}: <span class="price big num">${fixed(tot)}</span> THB</div></div>`;
@@ -842,26 +849,88 @@
         amount: fixed(i.price * i.qty)
       })),
       bill: r.subtotal == null ? null : { subtotal: r.subtotal, serviceCharge: r.serviceCharge, serviceChargePercent: r.serviceChargePercent, vat: r.vat, total: r.total },
-      total: fixed(r.total), totalLabel: (r.pay === 'store' || r.pay === 'card' || r.pay === 'alipay') ? T.dueLabel : T.totalLabel,
-      payText: r.pay === 'card' ? T.payCard : r.pay === 'store' ? T.payStore : r.pay === 'alipay' ? T.payAli : T.payQr,
-      foot: r.pay === 'card' ? T.footCard : r.pay === 'store' ? T.footStore : r.pay === 'alipay' ? T.footAli : (r.slipFailed ? T.footQrShowSlip : T.footQr),
+      queueNo: r.queueNo || '',
+      liveStatus: r.liveStatus || 'Pending',
+      cancelReason: r.cancelReason || '',
+      total: fixed(r.total), totalLabel: (r.pay === 'store' || r.pay === 'card' || r.pay === 'alipay' || r.pay === 'delivery') ? T.dueLabel : T.totalLabel,
+      payText: r.pay === 'delivery' ? T.payDelivery : r.pay === 'card' ? T.payCard : r.pay === 'store' ? T.payStore : r.pay === 'alipay' ? T.payAli : T.payQr,
+      foot: r.pay === 'delivery' ? T.footDelivery : r.pay === 'card' ? T.footCard : r.pay === 'store' ? T.footStore : r.pay === 'alipay' ? T.footAli : (r.slipFailed ? T.footQrShowSlip : T.footQr),
       stationSlips,
       totalSlips
     };
   }
 
+  let statusPollTimer = null;
+  function stopOrderStatusPoll() {
+    if (statusPollTimer) { clearInterval(statusPollTimer); statusPollTimer = null; }
+  }
+  async function refreshLiveOrderStatus() {
+    if (S.screen !== 'receipt' || !S.rc || !S.rc.orderId || C.orderBackend === 'supabase') return;
+    try {
+      const url = C.appsScriptUrl + '?action=getOrderStatus&orderId=' + encodeURIComponent(S.rc.orderId) + '&_=' + Date.now();
+      const res = await fetch(url, { cache: 'no-store' });
+      const j = await res.json();
+      if (!j || j.status !== 'success' || !j.order || !S.rc || S.rc.orderId !== j.order.orderId) return;
+      const changed = S.rc.liveStatus !== j.order.status || S.rc.queueNo !== (j.order.queueNo || '') || S.rc.cancelReason !== (j.order.cancelReason || '');
+      S.rc.liveStatus = j.order.status || 'Pending';
+      S.rc.queueNo = j.order.queueNo || '';
+      S.rc.acceptedAt = j.order.acceptedAt || '';
+      S.rc.cancelReason = j.order.cancelReason || '';
+      if (changed) {
+        saveOrderHistory(S.rc);
+        renderReceipt();
+      }
+      const low = String(S.rc.liveStatus || '').toLowerCase();
+      if (low === 'completed' || low === 'cancelled') stopOrderStatusPoll();
+    } catch (e) { /* keep polling silently */ }
+  }
+  function syncOrderStatusPoll() {
+    if (S.screen !== 'receipt' || !S.rc || !S.rc.orderId) { stopOrderStatusPoll(); return; }
+    const low = String(S.rc.liveStatus || 'pending').toLowerCase();
+    if (low === 'completed' || low === 'cancelled') { stopOrderStatusPoll(); return; }
+    if (!statusPollTimer) {
+      refreshLiveOrderStatus();
+      statusPollTimer = setInterval(refreshLiveOrderStatus, 10000);
+    }
+  }
+
   function renderReceipt() {
     const box = $('#receipt');
     box.hidden = !(S.screen === 'receipt' && S.rc);
-    if (box.hidden) return;
+    if (box.hidden) { stopOrderStatusPoll(); return; }
+    syncOrderStatusPoll();
     const T = t(), d = receiptData();
     box.classList.toggle('has-station-slips', d.stationSlips.length > 0);
     const labels = T.steps.slice();
     if (S.rc.pay === 'store' || S.rc.pay === 'card') labels[1] = T.stepStore;
     else if (S.rc.pay === 'alipay') labels[1] = T.stepEdc;
+    else if (S.rc.pay === 'delivery') labels[1] = T.stepDelivery;
     const rcTime = S.rc.time instanceof Date ? S.rc.time : new Date(S.rc.time);
-    const steps = labels.map((label, k) => `<li class="${k === 0 ? 'done current' : ''}"><span class="dot"></span><span class="step-label">${esc(label)}</span>
-      <span class="sub num">${k === 0 ? esc(rcTime.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })) : ''}</span></li>`).join('');
+    const stLow = String(d.liveStatus || 'Pending').toLowerCase();
+    const activeIdx = stLow === 'completed' ? 4 : stLow === 'ready' ? 3 : stLow === 'preparing' ? 2 : stLow === 'scheduled' ? 1 : 0;
+    const steps = labels.map((label, k) => {
+      const cls = stLow === 'cancelled' ? (k === 0 ? 'done' : '')
+        : (k < activeIdx ? 'done' : k === activeIdx ? 'done current' : '');
+      return `<li class="${cls}"><span class="dot"></span><span class="step-label">${esc(label)}</span>
+      <span class="sub num">${k === 0 ? esc(rcTime.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })) : ''}</span></li>`;
+    }).join('');
+
+    const liveBannerHtml = stLow === 'cancelled'
+      ? `<div class="panel rc-live-box cancelled">
+          <div class="rc-live-title">✕ ${esc(T.statusCancelled)}</div>
+          ${d.cancelReason ? `<div class="sub small">${esc(T.cancelReasonLbl)}: ${esc(d.cancelReason)}</div>` : ''}
+          <a href="tel:${esc(C.storePhone || '0958577819')}" class="btn outline sm" style="margin-top:8px">📞 ${esc(C.storePhoneDisplay || C.storePhone)}</a>
+        </div>`
+      : (d.queueNo || stLow === 'preparing' || stLow === 'ready' || stLow === 'completed')
+        ? `<div class="panel rc-live-box ok">
+            <div class="rc-live-title">✓ ${esc(d.queueNo ? T.confirmedQueue(d.queueNo) : labels[activeIdx])}</div>
+            ${d.queueNo ? `<div class="rc-queue-pill num">${esc(T.queueLabel)} ${esc(d.queueNo)}</div>` : ''}
+            ${stLow !== 'completed' ? `<button type="button" class="btn outline sm" data-action="refresh-status">↻ ${esc(T.refreshStatus)}</button>` : ''}
+          </div>`
+        : `<div class="panel rc-live-box waiting">
+            <div class="rc-live-title">⏳ ${esc(T.waitingConfirm)}</div>
+            <button type="button" class="btn outline sm" data-action="refresh-status">↻ ${esc(T.refreshStatus)}</button>
+          </div>`;
 
     const stationHtml = d.stationSlips.map(st => `
       <div class="panel slip-receipt print-slip station-slip" data-slip="${esc(st.id)}">
@@ -906,6 +975,7 @@
       </div>
       <div class="rc-hero"><div class="rc-check">${ICON.check}</div><h1 class="rc-title">${esc(T.received)}</h1>
         <div class="sub">${esc(T.orderNo)} <strong class="num">${esc(d.orderId)}</strong> · ${esc(T.room)} ${esc(d.room)}</div></div>
+      ${liveBannerHtml}
       <ol class="panel steps">${steps}</ol>
       <p class="sub small center rc-step-hint">${esc(T.stepHint)}</p>
       <div class="panel slip-receipt print-slip customer-slip" data-slip="customer">
@@ -917,6 +987,7 @@
           <div class="rc-brand-name">MANA RATCHAYOTHIN</div>
           <div class="sub small">${esc(T.customerSlip)}</div>
         </div>
+        ${d.queueNo ? `<div class="kv rc-key-row"><span>${esc(T.queueLabel)}</span><span class="num rc-room-val">${esc(d.queueNo)}</span></div>` : ''}
         <div class="kv rc-key-row"><span>${esc(T.orderNo)}</span><span class="num rc-order-id">${esc(d.orderId)}</span></div>
         <div class="kv"><span>${esc(T.date)}</span><span>${esc(d.timeStr)}</span></div>
         <div class="kv rc-key-row"><span>${esc(T.roomL.replace(/\s*\*$/, ''))}</span><span class="rc-room-val">${esc(d.room)}</span></div>
@@ -1477,6 +1548,7 @@
 
     // 100% compatible with live OrderSystem.gs v26: embeds phone inside `name` so Sheet, KDS & printed slips show Phone immediately!
     const payload = {
+      source: 'HOTEL',
       room: room,
       roomNumber: room,
       name: phone ? `${name} (${phone})` : name,
@@ -1514,7 +1586,7 @@
     store.set('localStorage', LOCAL_SALES_KEY, localSales);
 
     if (S.slip) URL.revokeObjectURL(S.slip.url);
-    S.rc = { orderId, room, name, phone, items, total: tot, subtotal: b.subtotal, serviceCharge: b.serviceCharge, serviceChargePercent: b.serviceChargePercent, vat: b.vat, time: new Date(), pay: S.pay, slipFailed: result.slip === 'failed' };
+    S.rc = { orderId, room, name, phone, items, total: tot, subtotal: b.subtotal, serviceCharge: b.serviceCharge, serviceChargePercent: b.serviceChargePercent, vat: b.vat, time: new Date(), pay: S.pay, slipFailed: result.slip === 'failed', liveStatus: 'Pending', queueNo: '', cancelReason: '' };
     saveOrderHistory(S.rc);
     S.cart = {}; S.slip = null; S.slipInfo = null; S.pendingOrderId = null; S.err = '';
     picksKey = '';
@@ -1759,6 +1831,7 @@
         break;
       }
       case 'place': placeOrder(); break;
+      case 'refresh-status': refreshLiveOrderStatus(); break;
       case 'save-receipt': saveReceiptImage(); break;
       case 'print-receipt': printReceiptSlips('all'); break;
       case 'print-one': printReceiptSlips(b.dataset.slip); break;
