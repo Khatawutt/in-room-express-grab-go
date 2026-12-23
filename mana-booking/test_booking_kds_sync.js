@@ -6,6 +6,8 @@ const path = require('path');
 class SimRange {
   constructor(sheet, r, c, nr, nc) { this.sheet = sheet; this.r = r; this.c = c; this.nr = nr; this.nc = nc; }
   setNumberFormat() { return this; }
+  getDataValidation() { return this.sheet.validations && this.sheet.validations[this.c - 1] || null; }
+  getDisplayValues() { return this.getValues().map(row => row.map(v => v == null ? '' : String(v))); }
   getValues() {
     const out = [];
     for (let i = 0; i < this.nr; i++) {
@@ -34,8 +36,14 @@ class SimRange {
 }
 
 class SimSheet {
-  constructor(cols) { this.rows = [new Array(cols).fill('H')]; }
+  constructor(cols, headers, validations) {
+    this.rows = [headers ? headers.slice() : new Array(cols).fill('H')];
+    this.validations = validations || {};
+  }
   getLastRow() { return this.rows.length; }
+  getLastColumn() { return this.rows[0] ? this.rows[0].length : 0; }
+  getMaxRows() { return Math.max(this.rows.length + 10, 50); }
+  insertRowsAfter() { return this; }
   getRange(r, c, nr = 1, nc = 1) { return new SimRange(this, r, c, nr, nc); }
 }
 
@@ -162,5 +170,62 @@ assert.strictEqual(statusRes.ok, true);
 assert.strictEqual(statusRes.queueNo, 'R-001');
 assert.strictEqual(statusRes.assignedTable, 'T05');
 assert.strictEqual(statusRes.phone, undefined, 'no phone leaked');
+
+// 6. Real 25-column production Master Database layout + strict Data Validation dropdowns
+const makeListValidation = (items) => ({
+  getCriteriaType: () => 'VALUE_IN_LIST',
+  getCriteriaValues: () => [items, true],
+  getAllowInvalid: () => false
+});
+const prod25Headers = [
+  'เวลาที่จอง', 'รหัสจอง', 'เลขคิว', 'สาขา', 'ช่องทางการจอง', 'พนักงานที่รับ', 'วันที่', 'รอบเวลา',
+  'โซนที่นั่ง', 'ชื่อ', 'เบอร์โทร', 'LINE ID', 'จำนวนท่าน', 'โต๊ะที่ใช้', 'ความต้องการพิเศษ', 'สั่งล่วงหน้า',
+  'สถานะการมัดจำ', 'จำนวนเงินมัดจำ (บาท)', 'อ้างอิงการโอน', 'สถานะการจอง', 'หมายเลขโต๊ะ', 'บันทึกของพนักงาน',
+  'ผู้ลงข้อมูล', 'ยอดอาหารรวม (บาท)', 'รายการอาหารที่สั่ง'
+];
+const prod25Sheet = new SimSheet(25, prod25Headers, {
+  3: makeListValidation(['รัชโยธิน', 'การ์เด้น']),
+  4: makeListValidation(['เว็บไซต์', 'LINE', 'โทรศัพท์']),
+  15: makeListValidation(['สั่งอาหารล่วงหน้า', 'ไม่ได้สั่ง']),
+  16: makeListValidation(['ไม่ต้องมัดจำ', 'รอตรวจสอบสลิป', 'มัดจำแล้ว']),
+  19: makeListValidation(['รอยืนยัน', 'ยืนยันแล้ว', 'ยกเลิก'])
+});
+sheetsById['RT-ID'] = prod25Sheet;
+
+const rt25 = webSubmitBooking({
+  branch: 'ratch', name: 'คุณลูกค้าทดสอบ', phone: '0891234567',
+  iso: tomorrowIso, slot: '17:00 - 19:00', guests: 2,
+  special: 'เอาโต๊ะปกติได้เลย แค่มากินข้าวกันเฉยๆ เวลาประมาณ 18.00-19.00',
+  preorder: false
+});
+assert.strictEqual(rt25.ok, true, '25-col table-only booking succeeds cleanly');
+const written25 = prod25Sheet.rows[1];
+assert.strictEqual(written25.length, 25, 'writes all 25 columns');
+assert.strictEqual(written25[1], rt25.code, 'col B (1) gets booking code RT-..., NOT เว็บ Web');
+assert.strictEqual(written25[3], 'รัชโยธิน', 'col D (3) fits strict branch dropdown automatically');
+assert.strictEqual(written25[4], 'เว็บไซต์', 'col E (4) fits strict channel dropdown automatically');
+assert.strictEqual(written25[7], '17:00 - 19:00', 'col H (7) gets time slot');
+assert.strictEqual(written25[9], 'คุณลูกค้าทดสอบ', 'col J (9) gets guest name');
+assert.strictEqual(written25[10], '0891234567', 'col K (10) gets phone with leading zero');
+assert.strictEqual(written25[12], 2, 'col M (12) gets guests count');
+assert.strictEqual(written25[13], 1, 'col N (13) gets tables count');
+assert.strictEqual(written25[15], 'ไม่ได้สั่ง', 'col P (15) fits strict preorder dropdown');
+assert.strictEqual(written25[19], 'รอยืนยัน', 'col T (19) gets status รอยืนยัน');
+
+// Availability now accurately counts bookings from 25-column Master Database!
+const av25 = webGetAvailability('ratch', tomorrowIso, 2);
+const slot17 = av25.slots.find(s => s.slot === '17:00 - 19:00');
+assert.strictEqual(slot17.zones[0].used, 1, '25-col availability accurately counts 1 used table');
+
+// KDS decision callback on 25-column sheet writes queueNo->col 2, status->col 19, tableNo->col 20, kdsNote->col 21
+const cb25 = webHandleKdsDecision_({ syncToken: 'sync-secret', code: rt25.code, decision: 'confirmed', queueNo: 'R-003', assignedTable: 'T12' });
+assert.strictEqual(cb25.ok, true, 'KDS decision callback works on 25-col sheet');
+assert.strictEqual(prod25Sheet.rows[1][2], 'R-003', 'writes queueNo to col C (2)');
+assert.strictEqual(prod25Sheet.rows[1][19], 'ยืนยันแล้ว', 'writes status to col T (19)');
+assert.strictEqual(prod25Sheet.rows[1][20], 'T12', 'writes tableNo to col U (20)');
+assert(String(prod25Sheet.rows[1][21]).includes('R-003'), 'writes staff note to col V (21)');
+
+const st25 = webGetBookingStatus_('ratch', rt25.code);
+assert.strictEqual(st25.sheetStatus, 'ยืนยันแล้ว', 'bookingStatus finds code in col B (1) and reads col T (19)');
 
 console.log('Booking KDS sync tests passed');

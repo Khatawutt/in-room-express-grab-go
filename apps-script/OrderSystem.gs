@@ -1222,6 +1222,10 @@ function syncReservationSheet_(sheet, options) {
     const name = cellVal(row, disp, 'name');
     const phone = cellVal(row, disp, 'phone');
     if (!codeRaw && !name && !phone) continue;
+    // ข้ามแถวผิดรูปแบบที่เขียนคำว่า "เว็บ Web" ลงช่องรหัสจองโดยไม่มีชื่อและเบอร์โทร (จาก WebApp.gs เวอร์ชัน 21 คอลัมน์เก่า)
+    if (/^(เว็บ\s*web|web|เว็บ)$/i.test(codeRaw) && !name && !phone) {
+      skipped++; continue;
+    }
 
     // แยกสาขาชัดเจน: ข้ามแถวที่ระบุว่าเป็น Mana Garden
     const branchText = cellVal(row, disp, 'branch');
