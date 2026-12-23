@@ -747,50 +747,64 @@ function getReservationSheet_() {
 
 function reservationHeaderMap_(headers) {
   const map = {};
+  const usedCols = Object.create(null);
   const matchers = [
-    ['timestamp', /(timestamp|ประทับเวลา|เวลาที่บันทึก|วันที่บันทึก)/i],
-    ['channel', /(channel|ช่องทาง|source)/i],
+    ['timestamp', /(timestamp|ประทับเวลา|เวลาที่บันทึก|วันที่บันทึก|^เวลาที่จอง$)/i],
     ['code', /(bookingcode|รหัสการจอง|รหัสจอง|เลขที่จอง|orderid|^code$|^รหัส$)/i],
+    ['queueNo', /(queueno|เลขคิว|หมายเลขคิว|^คิว$)/i],
+    ['branch', /(สาขา|branch)/i],
+    ['channel', /(channel|ช่องทางการจอง|ช่องทาง|source)/i],
+    ['date', /(bookingdate|วันที่จอง|วันที่ใช้บริการ|วันที่มารับประทาน|วันจอง|วันเดือนปี|^date$|^วันที่$)/i],
+    ['slot', /(timeslot|รอบเวลา|ช่วงเวลา|เวลาจอง|เวลาที่มารับประทาน|^slot$|^รอบ$|^เวลา$)/i],
+    ['zone', /(โซนที่นั่ง|โซน|zone|area)/i],
     ['name', /(ชื่อลูกค้า|ชื่อผู้จอง|ชื่อนามสกุล|customer|guest|^name$|^ชื่อ$)/i],
     ['phone', /(เบอร์โทรศัพท์|เบอร์โทร|เบอร์มือถือ|เบอร์ติดต่อ|หมายเลขโทรศัพท์|telephone|mobile|phone|^tel$|^เบอร์$|^โทร$)/i],
     ['line', /(lineid|^line$|ไลน์)/i],
-    ['date', /(bookingdate|วันที่จอง|วันที่ใช้บริการ|วันที่มารับประทาน|วันจอง|วันเดือนปี|^date$|^วันที่$)/i],
-    ['slot', /(timeslot|รอบเวลา|ช่วงเวลา|เวลาจอง|เวลาที่จอง|เวลาที่มารับประทาน|^slot$|^รอบ$|^เวลา$)/i],
     ['guests', /(จำนวนท่าน|จำนวนคน|จำนวนผู้ใช้บริการ|จำนวนแขก|guests|pax|party|^จำนวน$)/i],
-    ['tables', /(จำนวนโต๊ะ|tables|^โต๊ะ$)/i],
-    ['zone', /(โซนที่นั่ง|โซน|zone|area)/i],
+    ['tables', /(จำนวนโต๊ะ|โต๊ะที่ใช้|tables|^โต๊ะ$)/i],
     ['special', /(ความต้องการพิเศษ|หมายเหตุพิเศษ|special|request)/i],
-    ['depositStatus', /(สถานะมัดจำ|depositstatus)/i],
-    ['depositAmount', /(ยอดมัดจำ|ยอดโอน|depositamount|deposit|^มัดจำ$|^amount$)/i],
+    ['preorderFlag', /(^สั่งล่วงหน้า$|การสั่งล่วงหน้า|สั่งอาหารล่วงหน้าหรือไม่|preorderflag)/i],
+    ['depositStatus', /(สถานะการมัดจำ|สถานะมัดจำ|depositstatus)/i],
+    ['depositAmount', /(จำนวนเงินมัดจำ|ยอดมัดจำ|ยอดโอน|depositamount|deposit|^มัดจำ$|^amount$)/i],
     ['reference', /(เลขอ้างอิง|อ้างอิงการโอน|reference|^อ้างอิง$|^ref$)/i],
     ['status', /(สถานะการจอง|^status$|^สถานะ$)/i],
-    ['kdsNote', /(kdsnote|หมายเหตุร้าน|โต๊ะที่จัด|เลขโต๊ะ|คิวร้าน|^kds$)/i],
+    ['tableNo', /(หมายเลขโต๊ะ|โต๊ะที่จัด|เลขโต๊ะ|assignedtable)/i],
+    ['kdsNote', /(kdsnote|หมายเหตุร้าน|บันทึกของพนักงาน|คิวร้าน|^kds$)/i],
     ['note', /(รายละเอียดเพิ่มเติม|^หมายเหตุ$|^note$|^notes$)/i],
-    ['recorder', /(ผู้บันทึก|recorder)/i],
-    ['foodTotal', /(ยอดอาหารล่วงหน้า|ยอดอาหาร|ราคาอาหาร|foodtotal|^ยอดรวม$|^price$|^total$)/i],
-    ['menu', /(รายการอาหารล่วงหน้า|อาหารที่สั่งล่วงหน้า|สั่งอาหารล่วงหน้า|รายการอาหารที่สั่ง|รายละเอียดอาหาร|รายการสั่งอาหาร|รายการอาหาร|อาหารล่วงหน้า|การสั่งล่วงหน้า|preorder|^เมนู$|^menu$|^items$)/i],
-    ['slip', /(สลิปโอนเงิน|หลักฐานการโอน|slipurl|^สลิป$|^slip$)/i],
-    ['branch', /(สาขา|branch)/i]
+    ['recorder', /(ผู้บันทึก|ผู้ลงข้อมูล|recorder)/i],
+    ['foodTotal', /(ยอดอาหารรวม|ยอดอาหารล่วงหน้า|ยอดอาหาร|ราคาอาหาร|foodtotal|^ยอดรวม$|^price$|^total$)/i],
+    ['menu', /(รายการอาหารที่สั่ง|รายการอาหารล่วงหน้า|อาหารที่สั่งล่วงหน้า|สั่งอาหารล่วงหน้า|รายละเอียดอาหาร|รายการสั่งอาหาร|รายการอาหาร|อาหารล่วงหน้า|preorder|^เมนู$|^menu$|^items$)/i],
+    ['slip', /(สลิปโอนเงิน|หลักฐานการโอน|slipurl|^สลิป$|^slip$)/i]
   ];
   (headers || []).forEach((raw, idx) => {
     const compact = String(raw || '').trim().toLowerCase().replace(/[\s_\-/.()]/g, '');
     if (!compact) return;
     for (let m = 0; m < matchers.length; m++) {
       const key = matchers[m][0], rx = matchers[m][1];
-      if (map[key] == null && rx.test(compact)) { map[key] = idx; break; }
+      if (map[key] == null && rx.test(compact)) {
+        map[key] = idx;
+        usedCols[idx] = true;
+        break;
+      }
     }
   });
-  // Positional fallback for the standard 21-column Ratchayothin Master Database layout
-  const defaults = {
-    timestamp: 0, channel: 1, code: 2, name: 3, phone: 4, line: 5,
-    date: 6, slot: 7, guests: 8, tables: 9, zone: 10, special: 11,
-    depositStatus: 12, depositAmount: 13, reference: 14, status: 15,
-    kdsNote: 16, note: 17, recorder: 18, foodTotal: 19, menu: 20
-  };
-  const width = (headers || []).length;
-  Object.keys(defaults).forEach(key => {
-    if (map[key] == null && defaults[key] < width) map[key] = defaults[key];
-  });
+  // Positional fallback เฉพาะชีตที่ไม่มีหัวตาราง (ป้องกันทับคอลัมน์จริงใน Master Database 25 คอลัมน์)
+  if (Object.keys(map).length < 5) {
+    const defaults = {
+      timestamp: 0, channel: 1, code: 2, name: 3, phone: 4, line: 5,
+      date: 6, slot: 7, guests: 8, tables: 9, zone: 10, special: 11,
+      depositStatus: 12, depositAmount: 13, reference: 14, status: 15,
+      kdsNote: 16, note: 17, recorder: 18, foodTotal: 19, menu: 20
+    };
+    const width = (headers || []).length;
+    Object.keys(defaults).forEach(key => {
+      const col = defaults[key];
+      if (map[key] == null && col < width && !usedCols[col]) {
+        map[key] = col;
+        usedCols[col] = true;
+      }
+    });
+  }
   return map;
 }
 
@@ -961,10 +975,14 @@ function syncReservationSheet_(sheet, options) {
     const tablesNum = tablesRaw > 0 ? tablesRaw : Math.max(1, Math.ceil(guestsNum / 4));
     const zone = cellVal(row, disp, 'zone') || 'ห้องแอร์';
     const special = cellVal(row, disp, 'special');
+    const depositStatus = cellVal(row, disp, 'depositStatus');
     const depositAmount = moneyNumber_(cellVal(row, disp, 'depositAmount')) || 0;
     const reference = cellVal(row, disp, 'reference');
     const noteText = cellVal(row, disp, 'note');
     const kdsNoteText = cellVal(row, disp, 'kdsNote');
+    const tableNoText = cellVal(row, disp, 'tableNo');
+    const sheetQueueText = cellVal(row, disp, 'queueNo');
+    const preorderFlagText = cellVal(row, disp, 'preorderFlag');
     const foodTotal = moneyNumber_(cellVal(row, disp, 'foodTotal')) || 0;
     const menuRaw = cellVal(row, disp, 'menu');
     let items = parseReservationMenuItems_(menuRaw);
@@ -972,8 +990,11 @@ function syncReservationSheet_(sheet, options) {
       const noteMenuPart = noteText.split('|')[0];
       items = parseReservationMenuItems_(noteMenuPart);
     }
-    const preorder = items.length > 0 || foodTotal > 0;
-    const slipUrl = extractDriveSlipUrl_([cellVal(row, disp, 'slip'), noteText, reference, kdsNoteText]);
+    const preorderFlagYes = Boolean(preorderFlagText)
+      && /^(ใช่|yes|true|สั่ง|สั่งล่วงหน้า|สั่งอาหาร|มี)/i.test(preorderFlagText)
+      && !/^(ไม่|no|false|ไม่มี|ไม่ได้)/i.test(preorderFlagText);
+    const preorder = items.length > 0 || foodTotal > 0 || preorderFlagYes;
+    const slipUrl = extractDriveSlipUrl_([cellVal(row, disp, 'slip'), noteText, reference, kdsNoteText, depositStatus]);
 
     if (existingRowIndexes[bookingCode]) {
       const rowIdxs = existingRowIndexes[bookingCode];
@@ -1002,6 +1023,7 @@ function syncReservationSheet_(sheet, options) {
           depositAmount: depositAmount,
           reference: reference,
           minSpend: minSpend,
+          assignedTable: existingMeta.assignedTable || tableNoText || '',
           sheetRow: i + 1,
           syncedFromSheet: true
         });
@@ -1037,7 +1059,7 @@ function syncReservationSheet_(sheet, options) {
     let initialAcceptedAt = '';
     if (alreadyConfirmed) {
       initialStatus = 'Scheduled';
-      const qMatch = kdsNoteText.match(/\b(R-\d{3,})\b/i);
+      const qMatch = (sheetQueueText + ' ' + kdsNoteText).match(/\b(R-\d{3,})\b/i);
       const currentRows = sheet.getDataRange().getValues();
       initialQueueNo = qMatch ? qMatch[1].toUpperCase() : nextQueueNo_(currentRows, orderMap, 'RESERVATION', today);
       initialAcceptedAt = Utilities.formatDate(new Date(), DAILY_SALES_TIMEZONE, 'yyyy-MM-dd HH:mm:ss');
@@ -1058,6 +1080,7 @@ function syncReservationSheet_(sheet, options) {
       tables: tablesNum,
       zone: zone,
       special: special,
+      assignedTable: tableNoText,
       preorder: preorder,
       foodTotal: foodTotal,
       depositAmount: depositAmount,
@@ -1109,11 +1132,18 @@ function updateReservationSheetRow_(bookingCode, decision, extra) {
         const rowNum = i + 1;
         const nextStatus = decision === 'confirmed' ? 'ยืนยันแล้ว' : 'ยกเลิก';
         rsvSheet.getRange(rowNum, rMap.status + 1).setValue(nextStatus);
-        if (rMap.kdsNote != null) {
+        if (decision === 'confirmed' && rMap.queueNo != null && extra && extra.queueNo) {
+          rsvSheet.getRange(rowNum, rMap.queueNo + 1).setValue(extra.queueNo);
+        }
+        if (decision === 'confirmed' && rMap.tableNo != null && extra && extra.assignedTable) {
+          rsvSheet.getRange(rowNum, rMap.tableNo + 1).setValue(extra.assignedTable);
+        }
+        const noteCol = rMap.kdsNote != null ? rMap.kdsNote : rMap.tableNo;
+        if (noteCol != null) {
           const info = decision === 'confirmed'
             ? ('KDS ยืนยันรับ' + (extra && extra.queueNo ? ' · คิว ' + extra.queueNo : '') + (extra && extra.assignedTable ? ' · โต๊ะ ' + extra.assignedTable : ''))
             : ('KDS ยกเลิก' + (extra && extra.reason ? ': ' + extra.reason : ''));
-          rsvSheet.getRange(rowNum, rMap.kdsNote + 1).setValue(info);
+          rsvSheet.getRange(rowNum, noteCol + 1).setValue(info);
         }
         return true;
       }
@@ -1351,7 +1381,7 @@ function createReservationOrder_(sheet, data, appendOptions) {
     depositAmount: depositAmount,
     reference: reference,
     minSpend: minSpend,
-    assignedTable: '',
+    assignedTable: String(data.assignedTable || '').trim(),
     sheetRow: data.sheetRow || null,
     syncedFromSheet: !!data.syncedFromSheet
   };

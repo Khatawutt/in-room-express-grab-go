@@ -720,6 +720,37 @@ assert(done102.status==='success','12g2: Scheduled reservation can transition di
 // Supervisor cancel on RT-261223-101 writes 'ยกเลิก' directly back to booking sheet
 const rej101 = doPostQuiet({ postData:{ contents:JSON.stringify({ action:'rejectOrder', orderId:'RT-261223-101', reason:'ลูกค้าขอยกเลิกเอง', supervisorName:'ผจก.บีม', supervisorAcknowledged:true, supervisorCode:'sup-9999' }) } });
 assert(rej101.status==='success'&&rsvSheetMock.data[1][15]==='ยกเลิก'&&String(rsvSheetMock.data[1][16]).includes('ผจก.บีม'),'12h: supervisor cancel writes cancellation back to booking sheet');
+
+// 12i: Exact 25-column production Master Database header layout (เวลาที่จอง != รอบเวลา, เลขคิว, โต๊ะที่ใช้, สั่งล่วงหน้า, สถานะการมัดจำ, จำนวนเงินมัดจำ, หมายเลขโต๊ะ, บันทึกของพนักงาน)
+const prod25Headers = [
+  'เวลาที่จอง','รหัสจอง','เลขคิว','สาขา','ช่องทางการจอง','พนักงานที่รับ','วันที่','รอบเวลา',
+  'โซนที่นั่ง','ชื่อ','เบอร์โทร','LINE ID','จำนวนท่าน','โต๊ะที่ใช้','ความต้องการพิเศษ','สั่งล่วงหน้า',
+  'สถานะการมัดจำ','จำนวนเงินมัดจำ (บาท)','อ้างอิงการโอน','สถานะการจอง','หมายเลขโต๊ะ','บันทึกของพนักงาน',
+  'ผู้ลงข้อมูล','ยอดอาหารรวม (บาท)','รายการอาหารที่สั่ง'
+];
+const prod25Map = reservationHeaderMap_(prod25Headers);
+assert(prod25Map.timestamp===0&&prod25Map.code===1&&prod25Map.queueNo===2&&prod25Map.branch===3,'12i: prod 25-col maps timestamp/code/queueNo/branch accurately');
+assert(prod25Map.date===6&&prod25Map.slot===7&&prod25Map.zone===8&&prod25Map.name===9&&prod25Map.phone===10,'12i: prod 25-col maps date=6, slot=7 (รอบเวลา, NOT เวลาที่จอง), zone=8, name=9, phone=10');
+assert(prod25Map.guests===12&&prod25Map.tables===13&&prod25Map.preorderFlag===15&&prod25Map.depositStatus===16&&prod25Map.depositAmount===17,'12i: prod 25-col maps guests/tables/preorderFlag/depositStatus/depositAmount without fallback collisions');
+assert(prod25Map.status===19&&prod25Map.tableNo===20&&prod25Map.kdsNote===21&&prod25Map.recorder===22&&prod25Map.foodTotal===23&&prod25Map.menu===24,'12i: prod 25-col maps status/tableNo/kdsNote/recorder/foodTotal/menu accurately');
+const prod25Sheet = new SimulatedSheet('Master Database', [
+  prod25Headers,
+  [new Date(), 'RT-261221-002', '', 'รัชโยธิน', 'เว็บ', '', '2026-12-23', '19:00 - 21:00', 'ห้องแอร์', 'คุณ ทิว', '0812345678', '', 2, 1, 'มุมเงียบ', 'ไม่สั่ง', 'ไม่ต้องมัดจำ', 0, '', 'รอยืนยัน', '', '', 'Web', 0, '']
+], 0);
+prod25Sheet.getType = () => 'GRID';
+const sheet12i = new SimulatedSheet('Orders', [], 1306309405);
+global._testSpreadsheet = new SimulatedSpreadsheet([sheet12i]);
+ensureOrderColumns_(sheet12i);
+SpreadsheetApp.openById = () => new SimulatedSpreadsheet([prod25Sheet]);
+const sync25 = doGet({ parameter: { action: 'syncReservations', refresh: '1' } });
+assert(sync25.status==='success'&&sync25.imported===1,'12i: syncs real 25-column Master Database row');
+const o25 = getOrders_(sheet12i).orders[0];
+assert(o25.name==='คุณ ทิว · โทร 0812345678'&&o25.phone==='0812345678','12i: 25-col guest name & phone accurate');
+assert(o25.bookingMeta.dmy==='23/12/2026'&&o25.bookingMeta.slot==='19:00 - 21:00'&&o25.bookingMeta.tables===1&&o25.bookingMeta.preorder===false,'12i: 25-col date, slot (19:00 - 21:00), tables=1, preorder=false accurate');
+const acc25 = doPostQuiet({ postData:{ contents:JSON.stringify({ action:'acceptOrder', orderId:'RT-261221-002', targetStatus:'Scheduled', assignedTable:'T05', token:'test-kds-token' }) } });
+assert(acc25.status==='success'&&acc25.queueNo==='R-001','12i: acceptOrder assigns R-001');
+assert(prod25Sheet.data[1][2]==='R-001'&&prod25Sheet.data[1][19]==='ยืนยันแล้ว'&&prod25Sheet.data[1][20]==='T05'&&String(prod25Sheet.data[1][21]).includes('R-001'),'12i: writes queueNo->col2, status->col19, tableNo->col20, kdsNote->col21');
+
 SpreadsheetApp.openById = origOpenById;
 console.log('TEST 12 done. passed='+passed+' failed='+failed);
 
