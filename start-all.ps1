@@ -29,7 +29,7 @@ $systems = @(
   @{ Name = "in-room-express-grab-go"; Port = 8080; Root = $root }
   @{ Name = "Mana-Pos";               Port = 8081; Root = Join-Path $root "Mana-Pos" }
   @{ Name = "restaurant-kds";         Port = 8082; Root = Join-Path $root "restaurant-kds" }
-  @{ Name = "Chismas-cookie";         Port = 8083; Root = Join-Path $root "Chismas-cookie" "public" }
+  @{ Name = "Chismas-cookie";         Port = 8083; Root = Join-Path $root "Chismas-cookie\public" }
   @{ Name = "mana-booking";           Port = 8084; Root = Join-Path $root "mana-booking" }
 )
 
@@ -41,7 +41,7 @@ function Start-OneSystem([hashtable]$sys) {
   $dir   = $sys.Root
 
   if (-not (Test-Path -LiteralPath $dir -PathType Container)) {
-    Write-Warning "[SKIP] $name: folder not found ($dir)"
+    Write-Warning "[SKIP] ${name}: folder not found ($dir)"
     return $null
   }
 
@@ -52,7 +52,7 @@ function Start-OneSystem([hashtable]$sys) {
   $job = Start-Job -Name "start-all-$name" -ScriptBlock {
     param($listener, $dir, $types)
     $types = @{}
-    foreach ($kv in $using:types.GetEnumerator()) { $types[$kv.Key] = $kv.Value }
+    $uTypes = $using:types; foreach ($kv in $uTypes.GetEnumerator()) { $types[$kv.Key] = $kv.Value }
 
     while ($listener.IsListening) {
       try {
