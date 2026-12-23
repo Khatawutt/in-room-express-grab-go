@@ -710,7 +710,20 @@ function notifyBookingSystem_(bookingCode, decision, extra) {
   }
 }
 
-// ===== ซิงก์คิวจองโต๊ะจาก Google Sheet รัชโยธิน (1T-gB3TEeho61NTtK35bBNTmsML5DL8dm7s956yqu1n8, gid=149730846) =====
+// ===== ซิงก์คิวจองโต๊ะจาก Google Sheet รัชโยธิน (1T-gB3TEeho61NTtK35bBNTmsML5DL8dm7s956yqu1n8) =====
+function isGridSheet_(sheet) {
+  if (!sheet) return false;
+  if (typeof sheet.getType === 'function') {
+    try {
+      const sheetType = String(sheet.getType() || '').toUpperCase();
+      if (sheetType && sheetType !== 'GRID') return false;
+    } catch (error) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function getReservationSheet_() {
   if (typeof SpreadsheetApp === 'undefined' || typeof SpreadsheetApp.openById !== 'function') return null;
   const props = PropertiesService.getScriptProperties();
@@ -719,11 +732,17 @@ function getReservationSheet_() {
   const gid = rawGid != null && rawGid !== '' ? Number(rawGid) : RESERVATION_SHEET_GID_DEFAULT;
   if (!sheetId) return null;
   const ss = SpreadsheetApp.openById(sheetId);
-  const sheets = ss.getSheets();
-  return sheets.find(s => s.getSheetId() === gid)
-    || ss.getSheetByName('Master Database')
-    || sheets[0]
-    || null;
+  // ข้ามชีตประเภท OBJECT (แท็บกราฟ/ชาร์ต) หรือ DATASOURCE เพื่อไม่ให้เกิด Exception: ชีต OBJECT ไม่รองรับการดำเนินการนี้
+  const gridSheets = ss.getSheets().filter(isGridSheet_);
+  if (!gridSheets.length) return null;
+  const byGid = gridSheets.find(s => s.getSheetId() === gid);
+  if (byGid) return byGid;
+  const byMaster = gridSheets.find(s => /^master\s*database$/i.test(String(s.getName() || '').trim()));
+  if (byMaster) return byMaster;
+  const byBookingName = gridSheets.find(s => /(booking|reserv|queue|จอง|คิว|database|response|การตอบ)/i.test(String(s.getName() || '')));
+  if (byBookingName) return byBookingName;
+  return gridSheets.find(s => { try { return s.getLastRow() >= 2; } catch (e) { return false; } })
+    || gridSheets[0];
 }
 
 function reservationHeaderMap_(headers) {
@@ -838,8 +857,13 @@ function extractDriveSlipUrl_(values) {
 
 function syncReservationSheet_(sheet) {
   const rsvSheet = getReservationSheet_();
-  if (!rsvSheet || rsvSheet.getLastRow() < 2) {
-    return { status: 'success', imported: 0, skipped: 0, totalRows: 0, importedCodes: [] };
+  if (!rsvSheet) {
+    return { status: 'success', sheetName: '', sheetGid: null, imported: 0, skipped: 0, totalRows: 0, importedCodes: [] };
+  }
+  const sheetName = typeof rsvSheet.getName === 'function' ? rsvSheet.getName() : '';
+  const sheetGid = typeof rsvSheet.getSheetId === 'function' ? rsvSheet.getSheetId() : null;
+  if (rsvSheet.getLastRow() < 2) {
+    return { status: 'success', sheetName: sheetName, sheetGid: sheetGid, imported: 0, skipped: 0, totalRows: 0, importedCodes: [] };
   }
   ensureOrderColumns_(sheet);
   const orderRange = sheet.getDataRange();
@@ -960,6 +984,8 @@ function syncReservationSheet_(sheet) {
   }
   return {
     status: 'success',
+    sheetName: sheetName,
+    sheetGid: sheetGid,
     imported: imported,
     skipped: skipped,
     totalRows: Math.max(0, rsvValues.length - 1),
@@ -1025,6 +1051,16 @@ function maybeSyncReservationSheet_(sheet) {
 function syncReservationsNow() {
   const sheet = getSheet();
   ensureOrderColumns_(sheet);
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const id = String(props.getProperty(RESERVATION_SHEET_ID_PROPERTY) || RESERVATION_SHEET_ID_DEFAULT).trim();
+    const tabs = SpreadsheetApp.openById(id).getSheets().map(s => ({
+      name: s.getName(),
+      gid: s.getSheetId(),
+      type: typeof s.getType === 'function' ? String(s.getType()) : 'GRID'
+    }));
+    console.log('Available tabs in reservation spreadsheet: ' + JSON.stringify(tabs));
+  } catch (e) { /* ignore tab listing error */ }
   const res = syncReservationSheet_(sheet);
   SpreadsheetApp.flush();
   console.log('Reservation sync result: ' + JSON.stringify(res));

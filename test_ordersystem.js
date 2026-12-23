@@ -676,12 +676,22 @@ const rsvSheetMock = new SimulatedSheet('Master Database', [
   [new Date('2025-01-01T05:00:00Z'), 'เว็บ Web', 'RT-250101-001', 'ลูกค้าเก่า', '0844445555', '', '2025-01-01', '19:00 - 21:00', 2, 1, 'ห้องแอร์', '', 'ไม่ต้องมัดจำ', 0, '', 'ยืนยันแล้ว', '', '', 'Web', 0, '']
 ], 149730846);
 const origOpenById = SpreadsheetApp.openById;
+// Include a Chart/OBJECT sheet with gid=149730846 to prove OBJECT sheets are skipped safely in favor of Master Database (GRID)
+const objectChartSheet = {
+  getName: () => 'Chart Dashboard',
+  getSheetId: () => 149730846,
+  getType: () => 'OBJECT',
+  getLastRow: () => { throw new Error('Exception: ชีต OBJECT ไม่รองรับการดำเนินการนี้'); },
+  getDataRange: () => { throw new Error('Exception: ชีต OBJECT ไม่รองรับการดำเนินการนี้'); }
+};
+rsvSheetMock.getType = () => 'GRID';
+rsvSheetMock.sheetId = 999001;
 SpreadsheetApp.openById = (id) => {
   assert(id === '1T-gB3TEeho61NTtK35bBNTmsML5DL8dm7s956yqu1n8', '12a: opens configured Ratchayothin booking spreadsheet');
-  return new SimulatedSpreadsheet([rsvSheetMock]);
+  return new SimulatedSpreadsheet([objectChartSheet, rsvSheetMock]);
 };
 const syncRes = doGet({ parameter: { action: 'syncReservations' } });
-assert(syncRes.status==='success'&&syncRes.imported===2&&syncRes.skipped===2,'12b: imports 2 active bookings and skips cancelled/past rows');
+assert(syncRes.status==='success'&&syncRes.sheetName==='Master Database'&&syncRes.imported===2&&syncRes.skipped===2,'12b: skips OBJECT sheet, falls back to Master Database GRID, imports 2 active bookings');
 const syncAgain = doGet({ parameter: { action: 'syncReservations' } });
 assert(syncAgain.status==='success'&&syncAgain.imported===0,'12c: repeated sync is idempotent (zero duplicates)');
 const orders12 = getOrders_(sheet12).orders;
