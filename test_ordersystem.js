@@ -19,6 +19,7 @@ class SimulatedRange {
   getDisplayValues() { return this.values.map(row => row.map(String)); }
   setValue(v) { const r=this.row-1, c=this.col-1; const s=this.sheet; while(s.data.length<=r)s.data.push([]); while(s.data[r].length<=c)s.data[r].push(''); s.data[r][c]=v; s.lastRow=Math.max(s.lastRow,r+1); s.lastCol=Math.max(s.lastCol,c+1); return this; }
   setValues(vs) { const s=this.sheet; for (let i=0;i<vs.length;i++) { const r=this.row-1+i; while(s.data.length<=r)s.data.push([]); for (let j=0;j<vs[i].length;j++) { const c=this.col-1+j; while(s.data[r].length<=c)s.data[r].push(''); s.data[r][c]=vs[i][j]; } } s.lastRow=s.data.length; s.lastCol=s.data[0]?s.data[0].length:0; return this; }
+  setNumberFormat(fmt) { this.numberFormat = fmt; return this; }
 }
 
 class SimulatedSheet {
@@ -29,6 +30,7 @@ class SimulatedSheet {
   }
   getMaxRows() { return Math.max(this.maxRows, this.data.length); }
   insertRowsAfter(after, count) { this.maxRows = this.getMaxRows() + count; this.insertedRows += count; return this; }
+  deleteRow(rowNum) { if (rowNum >= 1 && rowNum <= this.data.length) { this.data.splice(rowNum - 1, 1); this.lastRow = this.data.length; } return this; }
   getName() { return this.name; }
   getSheetId() { return this.sheetId; }
   getLastRow() { return this.lastRow; }
@@ -82,12 +84,14 @@ global.UrlFetchApp={
 };
 global._devUser='test-dev-user';
 global._devPass='test-dev-pass';
+global._extraOrderSourcesJson=null;
 global.PropertiesService={
   getScriptProperties:()=>({getProperty:key=>({
     KDS_ACTION_TOKEN:global._kdsActionToken,
     SUPERVISOR_CANCEL_CODE:global._supervisorCancelCode,
     BOOKING_SYNC_TOKEN:global._bookingSyncToken,
     BOOKING_API_URL:global._bookingApiUrl,
+    EXTRA_ORDER_SOURCES_JSON:global._extraOrderSourcesJson,
     DEV_USER:global._devUser,
     DEV_PASS:global._devPass
   })[key]||null})
@@ -753,6 +757,77 @@ assert(prod25Sheet.data[1][2]==='R-001'&&prod25Sheet.data[1][19]==='ยืนย
 
 SpreadsheetApp.openById = origOpenById;
 console.log('TEST 12 done. passed='+passed+' failed='+failed);
+
+// ====== TEST 13: Separate Channel Sheets (Orders, Reservation Queue, Cookie Orders, + Future Custom Channels) & Migration ======
+console.log('--- TEST 13: multi-tab channel separation & auto-migration ---');
+const ordersTab13 = new SimulatedSheet('Orders', [], 1306309405);
+global._testSpreadsheet = new SimulatedSpreadsheet([ordersTab13]);
+ensureOrderColumns_(ordersTab13);
+// Register a future custom channel via EXTRA_ORDER_SOURCES_JSON (zero code changes needed)
+global._extraOrderSourcesJson = JSON.stringify({
+  CATERING: { sheetName: 'Catering Orders', queuePrefix: 'K', label: 'Catering' }
+});
+
+// 13a: Simulate a misplaced legacy reservation row sitting inside Orders (like row 106 RT-261221-002)
+ordersTab13.appendRow([
+  new Date(), '13:33', '2405', 'Hotel Guest', '0800000001', 'Pad Thai', 1, 220, 'Pending', 'Cash', 'MN-HOTEL-13', '', '', '', 'KITCHEN', 220, 0, 0, 'HOTEL', '', '', '', ''
+]);
+ordersTab13.appendRow([
+  new Date(), '13:33', 'จอง RT-261221-002', 'ทิว · โทร 0910387292', '0910387292', '📅 วันที่ 31/12/2026 เวลา 19:00 - 21:00', 1, 0, 'Pending', 'จองโต๊ะล่วงหน้า', 'RT-261221-002', '', '', '', 'BAR', 0, 0, 0, 'RESERVATION', '', '2026-12-31 19:00', '{"bookingCode":"RT-261221-002","preorder":false}', ''
+]);
+
+// setupChannelSheets creates Reservation Queue, Cookie Orders, Catering Orders AND moves RT-261221-002 out of Orders
+const setup13 = setupChannelSheets();
+assert(setup13.status==='success'&&setup13.migrated.moved===1,'13a: setupChannelSheets migrates misplaced reservation row out of Orders');
+assert(ordersTab13.getLastRow()===2,'13a: Orders tab now holds ONLY the Hotel order (1 data row)');
+const rsvTab13 = global._testSpreadsheet.getSheetByName('Reservation Queue');
+const cookieTab13 = global._testSpreadsheet.getSheetByName('Cookie Orders');
+const cateringTab13 = global._testSpreadsheet.getSheetByName('Catering Orders');
+assert(rsvTab13&&rsvTab13.getLastRow()===2,'13a: Reservation Queue tab created with migrated RT-261221-002');
+assert(cookieTab13&&cookieTab13.getLastRow()===1,'13a: Cookie Orders tab created with headers');
+assert(cateringTab13&&cateringTab13.getLastRow()===1,'13a: Future Catering Orders tab created from EXTRA_ORDER_SOURCES_JSON');
+
+// 13b: Create Cookie order -> lands ONLY in Cookie Orders tab, NOT Orders
+const cookieRes = doPostQuiet({ postData:{ contents:JSON.stringify({
+  action:'createCookieOrder', syncToken:'sync-secret', orderId:'CK-261223-001',
+  name:'คุณฟ้า', phone:'0851112222', pickupDate:'2026-12-25', pickupSlot:'14:00 - 16:00',
+  branch:'ratch', price:650, payment:'PromptPay (slip attached)',
+  items:[{ name:'Christmas Cookie Set A', quantity:2, price:325 }]
+}) } });
+assert(cookieRes.status==='success'&&cookieRes.source==='COOKIE'&&cookieRes.sheetName==='Cookie Orders','13b: createCookieOrder writes to Cookie Orders tab');
+assert(cookieTab13.getLastRow()===2&&ordersTab13.getLastRow()===2,'13b: Orders tab remains untouched by Cookie order');
+
+// 13c: Create future custom channel (CATERING) order -> lands ONLY in Catering Orders tab
+const catRes = doPostQuiet({ postData:{ contents:JSON.stringify({
+  action:'createChannelOrder', syncToken:'sync-secret', source:'CATERING', orderId:'CAT-001',
+  name:'บจก.มานา', phone:'0863334444', pickupDate:'2026-12-28', pickupSlot:'10:00',
+  price:4500, payment:'โอนมัดจำ',
+  items:[{ name:'Coffee Break Set', quantity:30, price:150, station:'BAR' }]
+}) } });
+assert(catRes.status==='success'&&catRes.source==='CATERING'&&catRes.sheetName==='Catering Orders','13c: createChannelOrder writes to future Catering Orders tab');
+assert(cateringTab13.getLastRow()===2,'13c: Catering Orders tab holds the catering order');
+
+// 13d: getOrders merges all channel tabs; filtering by ?source=COOKIE isolates Cookie Orders
+const all13 = doGet({ parameter:{ action:'getOrders', skipSync:'1' } });
+assert(all13.status==='success'&&all13.orders.length===4&&Array.isArray(all13.channels)&&all13.channels.length===4,'13d: getOrders aggregates all 4 channel tabs and returns channel list');
+const onlyCookie13 = doGet({ parameter:{ action:'getOrders', skipSync:'1', source:'COOKIE' } });
+assert(onlyCookie13.orders.length===1&&onlyCookie13.orders[0].orderId==='CK-261223-001','13d: getOrders supports source filter');
+
+// 13e: acceptOrder across separate tabs assigns H-001, R-001, C-001, K-001 independently and updates each tab cleanly
+const aH = doPostQuiet({ postData:{ contents:JSON.stringify({ action:'acceptOrder', orderId:'MN-HOTEL-13', token:'test-kds-token' }) } });
+const aR = doPostQuiet({ postData:{ contents:JSON.stringify({ action:'acceptOrder', orderId:'RT-261221-002', targetStatus:'Scheduled', token:'test-kds-token' }) } });
+const aC = doPostQuiet({ postData:{ contents:JSON.stringify({ action:'acceptOrder', orderId:'CK-261223-001', targetStatus:'Scheduled', token:'test-kds-token' }) } });
+const aK = doPostQuiet({ postData:{ contents:JSON.stringify({ action:'acceptOrder', orderId:'CAT-001', targetStatus:'Scheduled', token:'test-kds-token' }) } });
+assert(aH.queueNo==='H-001'&&aH.sheetName==='Orders','13e: Hotel order gets H-001 in Orders');
+assert(aR.queueNo==='R-001'&&aR.sheetName==='Reservation Queue','13e: Reservation gets R-001 in Reservation Queue');
+assert(aC.queueNo==='C-001'&&aC.sheetName==='Cookie Orders','13e: Cookie order gets C-001 in Cookie Orders');
+assert(aK.queueNo==='K-001'&&aK.sheetName==='Catering Orders','13e: Future Catering order gets K-001 in Catering Orders');
+const stC = doGet({ parameter:{ action:'getOrderStatus', orderId:'CK-261223-001' } });
+assert(stC.status==='success'&&stC.order.queueNo==='C-001'&&stC.order.sheetName==='Cookie Orders','13e: getOrderStatus resolves order across separate tabs');
+const mpC = doPostQuiet({ postData:{ contents:JSON.stringify({ action:'markPrinted', orderId:'CK-261223-001', route:'BAR', token:'test-kds-token' }) } });
+assert(mpC.status==='success'&&mpC.sheetName==='Cookie Orders','13e: markPrinted updates the exact channel tab');
+global._extraOrderSourcesJson = null;
+console.log('TEST 13 done. passed='+passed+' failed='+failed);
 
 console.log('TOTAL: passed='+passed+' failed='+failed);
 if (failed) process.exitCode = 1;

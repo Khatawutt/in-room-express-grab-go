@@ -10,8 +10,33 @@ const HEADERS = [
 ];
 const VALID_STATIONS = ['KITCHEN', 'PIZZA', 'BAR'];
 const VALID_PRINT_ROUTES = ['KITCHEN', 'PIZZA', 'BAR', 'RECEIPT'];
-const VALID_SOURCES = ['HOTEL', 'RESERVATION'];
-const QUEUE_PREFIX_BY_SOURCE = { HOTEL: 'H', RESERVATION: 'R' };
+// แยกแผ่นงาน (Tab) ตามช่องทางออเดอร์อย่างชัดเจน และรองรับเพิ่มช่องทางในอนาคตผ่าน ORDER_SOURCE_REGISTRY หรือ Script Property EXTRA_ORDER_SOURCES_JSON
+const EXTRA_ORDER_SOURCES_PROPERTY = 'EXTRA_ORDER_SOURCES_JSON';
+const ORDER_SOURCE_REGISTRY = {
+  HOTEL: {
+    source: 'HOTEL',
+    queuePrefix: 'H',
+    sheetName: 'Orders',
+    sheetGid: SHEET_GID,
+    label: 'In-Room Dining (Hotel)'
+  },
+  RESERVATION: {
+    source: 'RESERVATION',
+    queuePrefix: 'R',
+    sheetName: 'Reservation Queue',
+    sheetGid: null,
+    label: 'จองคิว / จองโต๊ะ'
+  },
+  COOKIE: {
+    source: 'COOKIE',
+    queuePrefix: 'C',
+    sheetName: 'Cookie Orders',
+    sheetGid: null,
+    label: 'Cookie Orders'
+  }
+};
+const VALID_SOURCES = ['HOTEL', 'RESERVATION', 'COOKIE'];
+const QUEUE_PREFIX_BY_SOURCE = { HOTEL: 'H', RESERVATION: 'R', COOKIE: 'C' };
 const ORDER_WORKFLOW_STATUSES = ['Pending', 'Scheduled', 'Preparing', 'Ready', 'Completed', 'Cancelled'];
 // สลิปโอนเงินเก็บใน Google Drive ของเจ้าของสคริปต์ (ไฟล์ส่วนตัว ไม่แชร์สาธารณะ)
 const SLIP_FOLDER_NAME = 'MANA In-Room Slips';
@@ -156,6 +181,221 @@ function getSheet() {
   return sheet;
 }
 
+// คืนทะเบียนช่องทางทั้งหมด (รวมช่องทางใหม่ในอนาคตที่ตั้งใน Script Property EXTRA_ORDER_SOURCES_JSON)
+function getOrderSourceRegistry_() {
+  const reg = {};
+  Object.keys(ORDER_SOURCE_REGISTRY).forEach(key => {
+    reg[key] = Object.assign({}, ORDER_SOURCE_REGISTRY[key]);
+  });
+  try {
+    if (typeof PropertiesService !== 'undefined') {
+      const raw = PropertiesService.getScriptProperties().getProperty(EXTRA_ORDER_SOURCES_PROPERTY);
+      if (raw) {
+        const extra = JSON.parse(raw);
+        if (extra && typeof extra === 'object') {
+          Object.keys(extra).forEach(k => {
+            const code = String(k || '').trim().toUpperCase();
+            const item = extra[k];
+            if (!/^[A-Z0-9_]{2,24}$/.test(code) || !item || typeof item !== 'object') return;
+            const sheetName = String(item.sheetName || '').trim();
+            if (!sheetName) return;
+            const prefix = String(item.queuePrefix || code.charAt(0)).trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3) || 'X';
+            reg[code] = {
+              source: code,
+              queuePrefix: prefix,
+              sheetName: sheetName,
+              sheetGid: item.sheetGid != null ? Number(item.sheetGid) : null,
+              label: String(item.label || sheetName).trim()
+            };
+          });
+        }
+      }
+    }
+  } catch (error) {
+    console.error('Invalid EXTRA_ORDER_SOURCES_JSON: ' + error.message);
+  }
+  return reg;
+}
+
+// คืนแผ่นงานของแต่ละช่องทาง (Orders = โรงแรม, Reservation Queue = จองคิว, Cookie Orders = คุกกี้, และแผ่นงานอนาคต)
+function getSourceSheet_(source, createIfMissing, fallbackSheet) {
+  const reg = getOrderSourceRegistry_();
+  const norm = normalizeSource_(source);
+  const cfg = reg[norm] || reg.HOTEL;
+  if (norm === 'HOTEL') {
+    const hotelSheet = fallbackSheet || getSheet();
+    if (createIfMissing && hotelSheet) ensureOrderColumns_(hotelSheet);
+    return hotelSheet;
+  }
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (!ss) return fallbackSheet || null;
+  let tab = cfg.sheetGid != null ? ss.getSheets().find(s => s.getSheetId() === cfg.sheetGid) : null;
+  if (!tab && typeof ss.getSheetByName === 'function') tab = ss.getSheetByName(cfg.sheetName);
+  if (!tab && createIfMissing && typeof ss.insertSheet === 'function') {
+    tab = ss.insertSheet(cfg.sheetName);
+  }
+  if (tab && createIfMissing) ensureOrderColumns_(tab);
+  return tab || null;
+}
+
+// คืนรายการแผ่นงานออเดอร์ทุกแท็บที่มีอยู่ใน Spreadsheet (เรียงจาก Orders → Reservation Queue → Cookie Orders → แผ่นงานอื่นๆ)
+function getAllOrderSheets_(primarySheet) {
+  const sheets = [];
+  const seen = Object.create(null);
+  const addSheet = (s, sourceHint) => {
+    if (!s || !isGridSheet_(s)) return;
+    const key = String(typeof s.getSheetId === 'function' ? s.getSheetId() : '') + '|' + String(typeof s.getName === 'function' ? s.getName() : '');
+    if (seen[key]) return;
+    seen[key] = true;
+    sheets.push({ sheet: s, defaultSource: sourceHint || 'HOTEL' });
+  };
+  if (primarySheet) {
+    addSheet(primarySheet, 'HOTEL');
+  } else {
+    try { addSheet(getSheet(), 'HOTEL'); } catch (e) { /* ignore if not available */ }
+  }
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    if (ss) {
+      const reg = getOrderSourceRegistry_();
+      Object.keys(reg).forEach(code => {
+        if (code === 'HOTEL') return;
+        const cfg = reg[code];
+        const tab = (cfg.sheetGid != null ? ss.getSheets().find(s => s.getSheetId() === cfg.sheetGid) : null)
+          || (typeof ss.getSheetByName === 'function' ? ss.getSheetByName(cfg.sheetName) : null);
+        if (tab) addSheet(tab, code);
+      });
+    }
+  } catch (e) { /* ignore */ }
+  return sheets;
+}
+
+function listChannelsInfo_() {
+  const reg = getOrderSourceRegistry_();
+  const ss = typeof SpreadsheetApp !== 'undefined' ? SpreadsheetApp.getActiveSpreadsheet() : null;
+  return Object.keys(reg).map(code => {
+    const cfg = reg[code];
+    let tab = null;
+    if (ss) {
+      if (code === 'HOTEL') tab = ss.getSheets().find(s => s.getSheetId() === SHEET_GID) || null;
+      else tab = (cfg.sheetGid != null ? ss.getSheets().find(s => s.getSheetId() === cfg.sheetGid) : null)
+        || (typeof ss.getSheetByName === 'function' ? ss.getSheetByName(cfg.sheetName) : null);
+    }
+    return {
+      source: code,
+      queuePrefix: cfg.queuePrefix,
+      sheetName: cfg.sheetName,
+      label: cfg.label,
+      exists: !!tab,
+      sheetGid: tab && typeof tab.getSheetId === 'function' ? tab.getSheetId() : cfg.sheetGid
+    };
+  });
+}
+
+// ย้ายแถวที่เคยปนอยู่ในชีต Orders (เช่น จอง RT-261221-002 หรือ Cookie) ไปยังแผ่นงานของช่องทางนั้นอย่างปลอดภัย
+function migrateMisplacedChannelRows_(ordersSheet) {
+  const sheet = ordersSheet || getSheet();
+  if (!sheet || sheet.getLastRow() < 2) return { moved: 0, movedBySource: {} };
+  ensureOrderColumns_(sheet);
+  const range = sheet.getDataRange();
+  const values = range.getValues();
+  const display = range.getDisplayValues();
+  const map = mapHeaders_(display[0] || []);
+  const reg = getOrderSourceRegistry_();
+
+  const toMove = [];
+  for (let i = 1; i < values.length; i++) {
+    const row = values[i];
+    const disp = display[i];
+    if (!String(disp[map.menu] || '').trim()) continue;
+    const rawSource = map.source != null ? String(row[map.source] || '').trim().toUpperCase() : '';
+    const room = map.room != null ? String(disp[map.room] || '').trim() : '';
+    const orderId = map.orderId != null ? String(disp[map.orderId] || '').trim() : '';
+    let targetSource = rawSource && reg[rawSource] ? rawSource : 'HOTEL';
+    if (targetSource === 'HOTEL' && (/^จอง\s+/i.test(room) || /^(?:RT|RSV)-/i.test(orderId))) {
+      targetSource = 'RESERVATION';
+    }
+    if (targetSource === 'HOTEL') continue;
+    toMove.push({ rowIndex: i + 1, targetSource: targetSource, values: row, display: disp });
+  }
+  if (!toMove.length) return { moved: 0, movedBySource: {} };
+
+  const movedBySource = {};
+  const bySource = Object.create(null);
+  toMove.forEach(item => {
+    if (!bySource[item.targetSource]) bySource[item.targetSource] = [];
+    bySource[item.targetSource].push(item);
+  });
+
+  const movedRowIndexes = [];
+  Object.keys(bySource).forEach(src => {
+    const targetSheet = getSourceSheet_(src, true);
+    if (!targetSheet || targetSheet === sheet) return;
+    const tMap = headerMap_(targetSheet);
+    const tWidth = Math.max(targetSheet.getLastColumn(), HEADERS.length);
+    const existingRows = targetSheet.getLastRow() >= 2 ? targetSheet.getDataRange().getValues() : [HEADERS];
+    const existingIds = Object.create(null);
+    if (tMap.orderId != null) {
+      for (let r = 1; r < existingRows.length; r++) {
+        const id = String(existingRows[r][tMap.orderId] || '').trim();
+        if (id) existingIds[id] = true;
+      }
+    }
+
+    const rowsToAppend = [];
+    bySource[src].forEach(entry => {
+      const id = map.orderId != null ? String(entry.display[map.orderId] || '').trim() : '';
+      movedRowIndexes.push(entry.rowIndex);
+      if (id && existingIds[id]) return;
+      const outRow = new Array(tWidth).fill('');
+      Object.keys(tMap).forEach(key => {
+        if (map[key] != null) {
+          outRow[tMap[key]] = key === 'phone' ? String(entry.display[map[key]] || '') : entry.values[map[key]];
+        }
+      });
+      if (tMap.source != null) outRow[tMap.source] = src;
+      rowsToAppend.push(outRow);
+    });
+
+    if (rowsToAppend.length) {
+      const firstRow = targetSheet.getLastRow() + 1;
+      const maxRows = targetSheet.getMaxRows();
+      const extraRows = firstRow + rowsToAppend.length - 1 - maxRows;
+      if (extraRows > 0) targetSheet.insertRowsAfter(maxRows, extraRows);
+      const writeRange = targetSheet.getRange(firstRow, 1, rowsToAppend.length, tWidth);
+      if (tMap.phone != null) {
+        const phoneRange = targetSheet.getRange(firstRow, tMap.phone + 1, rowsToAppend.length, 1);
+        if (typeof phoneRange.setNumberFormat === 'function') phoneRange.setNumberFormat('@');
+      }
+      writeRange.setValues(rowsToAppend);
+      movedBySource[src] = (movedBySource[src] || 0) + rowsToAppend.length;
+    }
+  });
+
+  // ลบแถวที่ย้ายแล้วออกจาก Orders จากล่างขึ้นบน (เพื่อไม่ให้เลขแถวเลื่อน)
+  if (typeof sheet.deleteRow === 'function') {
+    movedRowIndexes.sort((a, b) => b - a).forEach(r => sheet.deleteRow(r));
+  }
+  return { moved: movedRowIndexes.length, movedBySource: movedBySource };
+}
+
+// รันฟังก์ชันนี้ 1 ครั้งจาก Apps Script Editor เพื่อสร้างแผ่นงานแยก (Reservation Queue, Cookie Orders) และย้ายคิวจองที่ค้างอยู่ใน Orders ไปยัง Reservation Queue
+function setupChannelSheets() {
+  const ordersSheet = getSheet();
+  ensureOrderColumns_(ordersSheet);
+  const reg = getOrderSourceRegistry_();
+  const created = [];
+  Object.keys(reg).forEach(code => {
+    const tab = getSourceSheet_(code, true, ordersSheet);
+    if (tab) created.push({ source: code, sheetName: tab.getName(), sheetGid: tab.getSheetId(), queuePrefix: reg[code].queuePrefix });
+  });
+  const migrated = migrateMisplacedChannelRows_(ordersSheet);
+  SpreadsheetApp.flush();
+  const summary = { status: 'success', channels: created, migrated: migrated };
+  console.log('Channel sheets setup complete: ' + JSON.stringify(summary));
+  return summary;
+}
+
 function getDailySalesClosingSheet_(create) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let sheet = ss.getSheetByName(DAILY_CLOSING_SHEET_NAME);
@@ -219,34 +459,44 @@ function moneyNumber_(value) {
   return isFinite(amount) ? amount : null;
 }
 
-function dailySalesSummary_(sheet, date) {
+function dailySalesSummary_(sheet, date, sourceFilter) {
   if (!validDateKey_(date)) throw new Error('Date must be YYYY-MM-DD');
-  const map = headerMap_(sheet);
-  const data = sheet.getDataRange().getValues();
   const timezone = DAILY_SALES_TIMEZONE;
   const grouped = Object.create(null);
+  const filterNorm = sourceFilter ? normalizeSource_(sourceFilter) : '';
+  const targets = filterNorm
+    ? [{ sheet: getSourceSheet_(filterNorm, false, sheet), defaultSource: filterNorm }].filter(t => t.sheet)
+    : getAllOrderSheets_(sheet);
 
-  for (let i = 1; i < data.length; i++) {
-    const row = data[i];
-    if (!String(row[map.menu] || '').trim() || dateKey_(row[map.timestamp], timezone) !== date) continue;
-    const orderId = map.orderId == null ? '' : String(row[map.orderId] || '');
-    const key = orderId || 'legacy-row-' + (i + 1);
-    let order = grouped[key];
-    if (!order) {
-      order = grouped[key] = { statuses: [], price: null, payment: '', subtotal: null, serviceCharge: null, vat: null, scheduledFor: '' };
+  targets.forEach(entry => {
+    const targetSheet = entry.sheet;
+    if (!targetSheet || targetSheet.getLastRow() < 2) return;
+    const map = headerMap_(targetSheet);
+    if (map.menu == null || map.timestamp == null) return;
+    const data = targetSheet.getDataRange().getValues();
+    for (let i = 1; i < data.length; i++) {
+      const row = data[i];
+      if (!String(row[map.menu] || '').trim() || dateKey_(row[map.timestamp], timezone) !== date) continue;
+      const orderId = map.orderId == null ? '' : String(row[map.orderId] || '');
+      const rowSource = map.source != null && row[map.source] ? normalizeSource_(row[map.source]) : entry.defaultSource;
+      const key = orderId ? (rowSource + '|' + orderId) : (targetSheet.getName() + '|legacy-row-' + (i + 1));
+      let order = grouped[key];
+      if (!order) {
+        order = grouped[key] = { source: rowSource, statuses: [], price: null, payment: '', subtotal: null, serviceCharge: null, vat: null, scheduledFor: '' };
+      }
+      order.statuses.push(String(row[map.status] || '').trim().toLowerCase());
+      if (!order.scheduledFor && map.scheduledFor != null && row[map.scheduledFor]) {
+        order.scheduledFor = String(row[map.scheduledFor] || '').trim();
+      }
+      if (order.price == null && map.price != null && row[map.price] !== '') {
+        order.price = toSatang_(row[map.price]);
+      }
+      ['subtotal', 'serviceCharge', 'vat'].forEach(field => {
+        if (order[field] == null && map[field] != null && row[map[field]] !== '') order[field] = toSatang_(row[map[field]]);
+      });
+      if (!order.payment && map.payment != null) order.payment = String(row[map.payment] || '').trim();
     }
-    order.statuses.push(String(row[map.status] || '').trim().toLowerCase());
-    if (!order.scheduledFor && map.scheduledFor != null && row[map.scheduledFor]) {
-      order.scheduledFor = String(row[map.scheduledFor] || '').trim();
-    }
-    if (order.price == null && map.price != null && row[map.price] !== '') {
-      order.price = toSatang_(row[map.price]);
-    }
-    ['subtotal', 'serviceCharge', 'vat'].forEach(field => {
-      if (order[field] == null && map[field] != null && row[map[field]] !== '') order[field] = toSatang_(row[map[field]]);
-    });
-    if (!order.payment && map.payment != null) order.payment = String(row[map.payment] || '').trim();
-  }
+  });
 
   const summary = {
     date: date,
@@ -260,6 +510,7 @@ function dailySalesSummary_(sheet, date) {
     serviceChargeTotal: 0,
     vatTotal: 0,
     paymentTotals: {},
+    sourceTotals: {},
     closed: false,
     closedAt: ''
   };
@@ -293,12 +544,16 @@ function dailySalesSummary_(sheet, date) {
     summary.vatTotal += hasBill ? (order.vat || 0) : 0;
     const payment = order.payment || 'ไม่ระบุ';
     summary.paymentTotals[payment] = (summary.paymentTotals[payment] || 0) + order.price;
+    summary.sourceTotals[order.source] = (summary.sourceTotals[order.source] || 0) + order.price;
   });
   ['totalSales', 'subtotalTotal', 'serviceChargeTotal', 'vatTotal'].forEach(field => {
     summary[field] = satangToBaht_(summary[field]);
   });
   Object.keys(summary.paymentTotals).forEach(payment => {
     summary.paymentTotals[payment] = satangToBaht_(summary.paymentTotals[payment]);
+  });
+  Object.keys(summary.sourceTotals).forEach(src => {
+    summary.sourceTotals[src] = satangToBaht_(summary.sourceTotals[src]);
   });
 
   const record = dailyClosingRecord_(date);
@@ -399,33 +654,43 @@ function monthlyClosingRecord_(monthKey) {
   return null;
 }
 
-function monthlySalesSummary_(sheet, year, month) {
+function monthlySalesSummary_(sheet, year, month, sourceFilter) {
   const monthKey = formatMonthKey_(year, month);
   const y = parseInt(year, 10), m = parseInt(month, 10);
-  const map = headerMap_(sheet);
-  const data = sheet.getDataRange().getValues();
   const grouped = Object.create(null);
+  const filterNorm = sourceFilter ? normalizeSource_(sourceFilter) : '';
+  const targets = filterNorm
+    ? [{ sheet: getSourceSheet_(filterNorm, false, sheet), defaultSource: filterNorm }].filter(t => t.sheet)
+    : getAllOrderSheets_(sheet);
 
-  for (let i = 1; i < data.length; i++) {
-    const row = data[i];
-    const rowDate = dateKey_(row[map.timestamp], DAILY_SALES_TIMEZONE);
-    if (!String(row[map.menu] || '').trim() || rowDate.slice(0, 7) !== monthKey) continue;
-    const orderId = map.orderId == null ? '' : String(row[map.orderId] || '');
-    const key = orderId || 'legacy-row-' + (i + 1);
-    let order = grouped[key];
-    if (!order) {
-      order = grouped[key] = { day: rowDate.slice(8, 10), statuses: [], price: null, payment: '', subtotal: null, serviceCharge: null, vat: null, scheduledFor: '' };
+  targets.forEach(entry => {
+    const targetSheet = entry.sheet;
+    if (!targetSheet || targetSheet.getLastRow() < 2) return;
+    const map = headerMap_(targetSheet);
+    if (map.menu == null || map.timestamp == null) return;
+    const data = targetSheet.getDataRange().getValues();
+    for (let i = 1; i < data.length; i++) {
+      const row = data[i];
+      const rowDate = dateKey_(row[map.timestamp], DAILY_SALES_TIMEZONE);
+      if (!String(row[map.menu] || '').trim() || rowDate.slice(0, 7) !== monthKey) continue;
+      const orderId = map.orderId == null ? '' : String(row[map.orderId] || '');
+      const rowSource = map.source != null && row[map.source] ? normalizeSource_(row[map.source]) : entry.defaultSource;
+      const key = orderId ? (rowSource + '|' + orderId) : (targetSheet.getName() + '|legacy-row-' + (i + 1));
+      let order = grouped[key];
+      if (!order) {
+        order = grouped[key] = { source: rowSource, day: rowDate.slice(8, 10), statuses: [], price: null, payment: '', subtotal: null, serviceCharge: null, vat: null, scheduledFor: '' };
+      }
+      order.statuses.push(String(row[map.status] || '').trim().toLowerCase());
+      if (!order.scheduledFor && map.scheduledFor != null && row[map.scheduledFor]) {
+        order.scheduledFor = String(row[map.scheduledFor] || '').trim();
+      }
+      if (order.price == null && map.price != null && row[map.price] !== '') order.price = toSatang_(row[map.price]);
+      ['subtotal', 'serviceCharge', 'vat'].forEach(field => {
+        if (order[field] == null && map[field] != null && row[map[field]] !== '') order[field] = toSatang_(row[map[field]]);
+      });
+      if (!order.payment && map.payment != null) order.payment = String(row[map.payment] || '').trim();
     }
-    order.statuses.push(String(row[map.status] || '').trim().toLowerCase());
-    if (!order.scheduledFor && map.scheduledFor != null && row[map.scheduledFor]) {
-      order.scheduledFor = String(row[map.scheduledFor] || '').trim();
-    }
-    if (order.price == null && map.price != null && row[map.price] !== '') order.price = toSatang_(row[map.price]);
-    ['subtotal', 'serviceCharge', 'vat'].forEach(field => {
-      if (order[field] == null && map[field] != null && row[map[field]] !== '') order[field] = toSatang_(row[map[field]]);
-    });
-    if (!order.payment && map.payment != null) order.payment = String(row[map.payment] || '').trim();
-  }
+  });
 
   const daily = Object.create(null);
   const summary = {
@@ -641,7 +906,14 @@ function normalizeStation_(value) {
 
 function normalizeSource_(value) {
   const source = String(value || '').trim().toUpperCase();
-  return VALID_SOURCES.indexOf(source) >= 0 ? source : 'HOTEL';
+  const reg = getOrderSourceRegistry_();
+  return reg[source] ? source : 'HOTEL';
+}
+
+function queuePrefixForSource_(source) {
+  const norm = normalizeSource_(source);
+  const reg = getOrderSourceRegistry_();
+  return (reg[norm] && reg[norm].queuePrefix) || QUEUE_PREFIX_BY_SOURCE[norm] || 'H';
 }
 
 function safeDriveSlipUrl_(value) {
@@ -664,10 +936,9 @@ function parseBookingMeta_(value) {
   }
 }
 
-// รันเลขคิวรายวันแยกตามหมวดอักษร (H-001 = โรงแรม, R-001 = จองคิว/จองโต๊ะ) ภายใต้ LockService
+// รันเลขคิวรายวันแยกตามหมวดอักษร (H-001 = โรงแรม, R-001 = จองคิว/จองโต๊ะ, C-001 = Cookie, และช่องทางอื่นๆ) ภายใต้ LockService
 function nextQueueNo_(rows, map, source, dateKey) {
-  const normSource = normalizeSource_(source);
-  const prefix = (QUEUE_PREFIX_BY_SOURCE[normSource] || 'H') + '-';
+  const prefix = queuePrefixForSource_(source) + '-';
   let max = 0;
   if (map.queueNo != null) {
     for (let i = 1; i < rows.length; i++) {
@@ -907,15 +1178,18 @@ function syncReservationSheet_(sheet, options) {
   const refreshPending = opts.refreshPending === true;
   const rsvSheet = getReservationSheet_();
   if (!rsvSheet) {
-    return { status: 'success', sheetName: '', sheetGid: null, imported: 0, updated: 0, skipped: 0, totalRows: 0, importedCodes: [], updatedCodes: [] };
+    return { status: 'success', sheetName: '', sheetGid: null, targetSheetName: 'Reservation Queue', imported: 0, updated: 0, skipped: 0, totalRows: 0, importedCodes: [], updatedCodes: [] };
   }
   const sheetName = typeof rsvSheet.getName === 'function' ? rsvSheet.getName() : '';
   const sheetGid = typeof rsvSheet.getSheetId === 'function' ? rsvSheet.getSheetId() : null;
   if (rsvSheet.getLastRow() < 2) {
-    return { status: 'success', sheetName: sheetName, sheetGid: sheetGid, imported: 0, updated: 0, skipped: 0, totalRows: 0, importedCodes: [], updatedCodes: [] };
+    return { status: 'success', sheetName: sheetName, sheetGid: sheetGid, targetSheetName: 'Reservation Queue', imported: 0, updated: 0, skipped: 0, totalRows: 0, importedCodes: [], updatedCodes: [] };
   }
-  ensureOrderColumns_(sheet);
-  const orderRange = sheet.getDataRange();
+  // ย้ายคิวจองที่อาจเคยอยู่ในชีต Orders ไปยังชีต Reservation Queue ก่อนซิงก์
+  const migrated = migrateMisplacedChannelRows_(sheet);
+  const targetSheet = getSourceSheet_('RESERVATION', true, sheet) || sheet;
+  ensureOrderColumns_(targetSheet);
+  const orderRange = targetSheet.getDataRange();
   const orderRows = orderRange.getValues();
   const orderMap = mapHeaders_(orderRange.getDisplayValues()[0] || []);
   const existingRowIndexes = Object.create(null);
@@ -1032,17 +1306,23 @@ function syncReservationSheet_(sheet, options) {
         const paymentText = preorder
           ? ('จองโต๊ะ + สั่งล่วงหน้า · มัดจำ ฿' + depositAmount + (reference ? ' (' + reference + ')' : ''))
           : ('จองโต๊ะล่วงหน้า · ชำระที่ร้าน (ขั้นต่ำ ฿' + minSpend + ')');
-        if (orderMap.name != null) writeColumn_(sheet, orderMap.name, rowIdxs.map(r => [r, formattedName]));
-        if (orderMap.phone != null) writeColumn_(sheet, orderMap.phone, rowIdxs.map(r => [r, phone]));
-        if (orderMap.payment != null) writeColumn_(sheet, orderMap.payment, rowIdxs.map(r => [r, paymentText]));
-        if (orderMap.scheduledFor != null) writeColumn_(sheet, orderMap.scheduledFor, rowIdxs.map(r => [r, scheduledFor]));
-        if (orderMap.bookingMeta != null) writeColumn_(sheet, orderMap.bookingMeta, [[firstIdx, JSON.stringify(refreshedMeta)]]);
-        if (orderMap.slip != null && slipUrl) writeColumn_(sheet, orderMap.slip, [[firstIdx, slipUrl]]);
+        if (orderMap.name != null) writeColumn_(targetSheet, orderMap.name, rowIdxs.map(r => [r, formattedName]));
+        if (orderMap.phone != null) {
+          rowIdxs.forEach(r => {
+            const pCell = targetSheet.getRange(r, orderMap.phone + 1);
+            if (typeof pCell.setNumberFormat === 'function') pCell.setNumberFormat('@');
+          });
+          writeColumn_(targetSheet, orderMap.phone, rowIdxs.map(r => [r, phone]));
+        }
+        if (orderMap.payment != null) writeColumn_(targetSheet, orderMap.payment, rowIdxs.map(r => [r, paymentText]));
+        if (orderMap.scheduledFor != null) writeColumn_(targetSheet, orderMap.scheduledFor, rowIdxs.map(r => [r, scheduledFor]));
+        if (orderMap.bookingMeta != null) writeColumn_(targetSheet, orderMap.bookingMeta, [[firstIdx, JSON.stringify(refreshedMeta)]]);
+        if (orderMap.slip != null && slipUrl) writeColumn_(targetSheet, orderMap.slip, [[firstIdx, slipUrl]]);
         if (orderMap.menu != null) {
           const curFirstMenu = String(orderRows[firstIdx - 1][orderMap.menu] || '');
           if (curFirstMenu.indexOf('📅 ') === 0 || /^จองโต๊ะล่วงหน้า\s*\(/.test(curFirstMenu)) {
-            writeColumn_(sheet, orderMap.menu, [[firstIdx, summaryLine]]);
-            if (orderMap.station != null) writeColumn_(sheet, orderMap.station, [[firstIdx, 'BAR']]);
+            writeColumn_(targetSheet, orderMap.menu, [[firstIdx, summaryLine]]);
+            if (orderMap.station != null) writeColumn_(targetSheet, orderMap.station, [[firstIdx, 'BAR']]);
           }
         }
         updated++;
@@ -1060,7 +1340,7 @@ function syncReservationSheet_(sheet, options) {
     if (alreadyConfirmed) {
       initialStatus = 'Scheduled';
       const qMatch = (sheetQueueText + ' ' + kdsNoteText).match(/\b(R-\d{3,})\b/i);
-      const currentRows = sheet.getDataRange().getValues();
+      const currentRows = targetSheet.getDataRange().getValues();
       initialQueueNo = qMatch ? qMatch[1].toUpperCase() : nextQueueNo_(currentRows, orderMap, 'RESERVATION', today);
       initialAcceptedAt = Utilities.formatDate(new Date(), DAILY_SALES_TIMEZONE, 'yyyy-MM-dd HH:mm:ss');
     }
@@ -1068,7 +1348,7 @@ function syncReservationSheet_(sheet, options) {
     const rawTs = rMap.timestamp != null ? row[rMap.timestamp] : null;
     const rowTs = rawTs instanceof Date && !isNaN(rawTs.getTime()) ? rawTs : new Date();
 
-    createReservationOrder_(sheet, {
+    createReservationOrder_(targetSheet, {
       branch: 'ratch',
       bookingCode: bookingCode,
       name: name || 'ลูกค้าจองโต๊ะ',
@@ -1096,7 +1376,7 @@ function syncReservationSheet_(sheet, options) {
       timestamp: rowTs
     });
 
-    existingRowIndexes[bookingCode] = [sheet.getLastRow()];
+    existingRowIndexes[bookingCode] = [targetSheet.getLastRow()];
     imported++;
     importedCodes.push(bookingCode);
   }
@@ -1104,6 +1384,8 @@ function syncReservationSheet_(sheet, options) {
     status: 'success',
     sheetName: sheetName,
     sheetGid: sheetGid,
+    targetSheetName: targetSheet.getName(),
+    migrated: migrated.moved,
     imported: imported,
     updated: updated,
     skipped: skipped,
@@ -1176,10 +1458,10 @@ function maybeSyncReservationSheet_(sheet) {
   }
 }
 
-// รันฟังก์ชันนี้ 1 ครั้งจาก Apps Script Editor เพื่ออนุญาตสิทธิ์อ่าน/เขียนชีตคิวจองโต๊ะและนำเข้า/อัปเดตคิวที่มีอยู่ทันที
+// รันฟังก์ชันนี้ 1 ครั้งจาก Apps Script Editor เพื่อสร้างแผ่นงานแยก (Reservation Queue, Cookie Orders), ย้ายคิวจองออกจาก Orders และซิงก์ข้อมูลล่าสุด
 function syncReservationsNow() {
+  const setupRes = setupChannelSheets();
   const sheet = getSheet();
-  ensureOrderColumns_(sheet);
   try {
     const props = PropertiesService.getScriptProperties();
     const id = String(props.getProperty(RESERVATION_SHEET_ID_PROPERTY) || RESERVATION_SHEET_ID_DEFAULT).trim();
@@ -1191,6 +1473,7 @@ function syncReservationsNow() {
     console.log('Available tabs in reservation spreadsheet: ' + JSON.stringify(tabs));
   } catch (e) { /* ignore tab listing error */ }
   const res = syncReservationSheet_(sheet, { refreshPending: true });
+  res.channels = setupRes.channels;
   SpreadsheetApp.flush();
   console.log('Reservation sync result: ' + JSON.stringify(res));
   return res;
@@ -1253,17 +1536,19 @@ function saveSlip_(slip, orderId) {
 function appendOrder_(sheet, data, options) {
   const config = options || {};
   const source = normalizeSource_(config.source || data.source || 'HOTEL');
+  // แยกแผ่นงานอัตโนมัติตาม Source: HOTEL -> Orders, RESERVATION -> Reservation Queue, COOKIE -> Cookie Orders, ฯลฯ
+  const targetSheet = source === 'HOTEL' ? sheet : (getSourceSheet_(source, true, sheet) || sheet);
   const scheduledFor = String(config.scheduledFor != null ? config.scheduledFor : (data.scheduledFor || '')).trim();
   const scheduledDate = scheduledFor.slice(0, 10);
-  const isFutureBooking = source === 'RESERVATION' && validDateKey_(scheduledDate) && scheduledDate > todayDateKey_();
+  const isFutureBooking = (source === 'RESERVATION' || source === 'COOKIE') && validDateKey_(scheduledDate) && scheduledDate > todayDateKey_();
   if (!config.historical && !isFutureBooking && dailyClosingRecord_(todayDateKey_())) {
     throw new Error('Sales for today are closed; new orders are not being accepted');
   }
   const items = orderItems_(data);
-  const map = headerMap_(sheet);
+  const map = headerMap_(targetSheet);
   const orderId = String(data.orderId || Utilities.getUuid());
-  if (map.orderId != null && columnValues_(sheet, map.orderId).some(value => String(value || '') === orderId)) {
-    return json({ status: 'success', orderId: orderId, source: source, duplicate: true });
+  if (map.orderId != null && columnValues_(targetSheet, map.orderId).some(value => String(value || '') === orderId)) {
+    return json({ status: 'success', orderId: orderId, source: source, sheetName: targetSheet.getName(), duplicate: true });
   }
 
   const now = config.timestamp || new Date();
@@ -1284,7 +1569,7 @@ function appendOrder_(sheet, data, options) {
   const initialQueueNo = String(config.queueNo || '').trim();
   const initialAcceptedAt = String(config.acceptedAt || '').trim();
 
-  const width = sheet.getLastColumn();
+  const width = targetSheet.getLastColumn();
   const rows = items.map((item, index) => {
     const row = new Array(width).fill('');
     row[map.timestamp] = now;
@@ -1311,13 +1596,18 @@ function appendOrder_(sheet, data, options) {
     if (map.acceptedAt != null) row[map.acceptedAt] = initialAcceptedAt;
     return row;
   });
-  const firstRow = sheet.getLastRow() + 1;
-  const maxRows = sheet.getMaxRows();
+  const firstRow = targetSheet.getLastRow() + 1;
+  const maxRows = targetSheet.getMaxRows();
   const extraRows = firstRow + rows.length - 1 - maxRows;
-  if (extraRows > 0) sheet.insertRowsAfter(maxRows, extraRows);
-  sheet.getRange(firstRow, 1, rows.length, width).setValues(rows);
+  if (extraRows > 0) targetSheet.insertRowsAfter(maxRows, extraRows);
+  // คงเลข 0 นำหน้าเบอร์โทร (เช่น 0910387292) ไม่ให้ Google Sheets ตัดศูนย์ทิ้ง
+  if (map.phone != null) {
+    const phoneRange = targetSheet.getRange(firstRow, map.phone + 1, rows.length, 1);
+    if (typeof phoneRange.setNumberFormat === 'function') phoneRange.setNumberFormat('@');
+  }
+  targetSheet.getRange(firstRow, 1, rows.length, width).setValues(rows);
   return json({
-    status: 'success', orderId: orderId, source: source, slip: slipState,
+    status: 'success', orderId: orderId, source: source, sheetName: targetSheet.getName(), slip: slipState,
     bill: bill ? {
       subtotal: satangToBaht_(bill.subtotal), serviceCharge: satangToBaht_(bill.serviceCharge),
       vat: satangToBaht_(bill.vat), total: satangToBaht_(bill.total),
@@ -1417,6 +1707,66 @@ function createReservationOrder_(sheet, data, appendOptions) {
   }, appendOptions || {}));
 }
 
+// รับออเดอร์ Cookie (แผ่นงาน Cookie Orders) หรือช่องทางใหม่อื่นๆ ในอนาคตที่ลงทะเบียนใน ORDER_SOURCE_REGISTRY / EXTRA_ORDER_SOURCES_JSON
+function createChannelOrder_(sheet, data, appendOptions) {
+  const reg = getOrderSourceRegistry_();
+  const rawSource = String((appendOptions && appendOptions.source) || data.source || 'COOKIE').trim().toUpperCase();
+  if (!reg[rawSource]) {
+    throw new Error('Unknown order channel source: ' + rawSource);
+  }
+  const cfg = reg[rawSource];
+  const orderId = String(data.orderId || data.code || (cfg.queuePrefix + '-' + Date.now())).trim();
+  const guestName = String(data.name || '').trim();
+  const guestPhone = String(data.phone || '').trim();
+  const pickupDate = String(data.pickupDate || data.iso || '').trim();
+  const pickupSlot = String(data.pickupSlot || data.slot || '').trim();
+  const scheduledFor = String(data.scheduledFor || (pickupDate ? (pickupDate + (pickupSlot ? ' ' + pickupSlot : '')) : pickupSlot)).trim();
+  const defaultStation = rawSource === 'COOKIE' ? 'BAR' : '';
+  const items = Array.isArray(data.items) && data.items.length
+    ? data.items.map(it => ({
+      name: String(it && (it.name || it.menu) || '').trim(),
+      quantity: Math.max(1, parseInt(it && (it.quantity == null ? it.qty : it.quantity), 10) || 1),
+      price: Number(it && it.price) || 0,
+      note: String(it && it.note || '').trim(),
+      station: normalizeStation_(it && it.station) || defaultStation
+    })).filter(it => it.name)
+    : [];
+  if (!items.length && !String(data.menu || '').trim()) {
+    throw new Error('Channel order needs at least one item');
+  }
+  const meta = Object.assign({
+    channel: rawSource,
+    branch: String(data.branch || data.branchId || 'ratch').trim(),
+    pickupDate: pickupDate,
+    pickupSlot: pickupSlot,
+    fulfillment: String(data.fulfillment || 'pickup').trim(),
+    line: String(data.line || '').trim(),
+    note: String(data.note || '').trim()
+  }, data.bookingMeta && typeof data.bookingMeta === 'object' ? data.bookingMeta : {});
+  const roomLabel = String(data.roomNumber || data.room || ((rawSource === 'COOKIE' ? 'Cookie ' : (cfg.label + ' ')) + orderId)).trim();
+  const total = data.price != null ? data.price : (data.total != null ? data.total : items.reduce((s, i) => s + i.price * i.quantity, 0));
+
+  return appendOrder_(sheet, {
+    orderId: orderId,
+    roomNumber: roomLabel,
+    name: formatReservationGuestName_(guestName, guestPhone),
+    phone: guestPhone,
+    items: items.length ? items : undefined,
+    menu: items.length ? undefined : data.menu,
+    price: total,
+    payment: String(data.payment || data.paymentMethod || (rawSource === 'COOKIE' ? 'Cookie Pre-order' : cfg.label)),
+    slip: data.slip || null,
+    slipUrl: data.slipUrl || '',
+    source: rawSource,
+    scheduledFor: scheduledFor,
+    bookingMeta: meta
+  }, Object.assign({
+    source: rawSource,
+    scheduledFor: scheduledFor,
+    bookingMeta: meta
+  }, appendOptions || {}));
+}
+
 function requireDeveloperCredentials_(data) {
   const properties = PropertiesService.getScriptProperties();
   const user = properties.getProperty('DEV_USER');
@@ -1469,83 +1819,95 @@ function appendHistoricalOrder_(sheet, data) {
   });
 }
 
-function getOrders_(sheet) {
-  const range = sheet.getDataRange();
-  const data = range.getValues();
-  const display = range.getDisplayValues();
-  const map = mapHeaders_(display[0] || []);
+function getOrders_(sheet, options) {
+  const opts = options || {};
+  const filterSource = opts.source ? normalizeSource_(opts.source) : '';
   const timezone = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone();
   const nowMs = Date.now();
   const grouped = {};
+  const targets = filterSource
+    ? [{ sheet: getSourceSheet_(filterSource, false, sheet), defaultSource: filterSource }].filter(t => t.sheet)
+    : getAllOrderSheets_(sheet);
 
-  for (let i = 1; i < data.length; i++) {
-    const row = data[i], shown = display[i];
-    if (!String(shown[map.menu] || '').trim()) continue;
-    const orderId = map.orderId == null ? '' : String(row[map.orderId] || '');
-    const key = orderId || 'legacy-row-' + (i + 1);
-    let order = grouped[key];
-    if (!order) {
-      const timestamp = row[map.timestamp];
-      const source = map.source == null ? 'HOTEL' : normalizeSource_(row[map.source]);
-      const bookingMeta = map.bookingMeta == null ? null : parseBookingMeta_(row[map.bookingMeta]);
-      order = grouped[key] = {
-        orderId: orderId,
-        timestamp: shown[map.timestamp] || '',
-        createdAt: timestampMs_(timestamp) == null ? '' : new Date(timestampMs_(timestamp)).toISOString(),
-        time: map.time == null ? formatTime_(timestamp, timezone) : shown[map.time],
-        room: shown[map.room] || '',
-        name: map.name == null ? '' : shown[map.name],
-        phone: map.phone == null ? '' : shown[map.phone],
-        price: shown[map.price] || '',
-        status: shown[map.status] || '',
-        payment: map.payment == null ? '' : shown[map.payment],
-        cancelReason: map.cancelReason == null ? '' : shown[map.cancelReason],
-        slip: map.slip == null ? '' : String(row[map.slip] || ''),
-        printed: map.printed == null ? '' : String(row[map.printed] || ''),
-        subtotal: map.subtotal == null ? '' : shown[map.subtotal],
-        serviceCharge: map.serviceCharge == null ? '' : shown[map.serviceCharge],
-        vat: map.vat == null ? '' : shown[map.vat],
-        source: source,
-        queueNo: map.queueNo == null ? '' : String(row[map.queueNo] || '').trim(),
-        scheduledFor: map.scheduledFor == null ? '' : String(row[map.scheduledFor] || '').trim(),
-        bookingMeta: bookingMeta,
-        acceptedAt: map.acceptedAt == null ? '' : String(shown[map.acceptedAt] || '').trim(),
+  targets.forEach(entry => {
+    const tab = entry.sheet;
+    if (!tab || tab.getLastRow() < 2) return;
+    const tabName = typeof tab.getName === 'function' ? tab.getName() : '';
+    const range = tab.getDataRange();
+    const data = range.getValues();
+    const display = range.getDisplayValues();
+    const map = mapHeaders_(display[0] || []);
+    if (map.menu == null) return;
+
+    for (let i = 1; i < data.length; i++) {
+      const row = data[i], shown = display[i];
+      if (!String(shown[map.menu] || '').trim()) continue;
+      const orderId = map.orderId == null ? '' : String(row[map.orderId] || '');
+      const key = orderId ? (tabName + '|' + orderId) : (tabName + '|legacy-row-' + (i + 1));
+      let order = grouped[key];
+      if (!order) {
+        const timestamp = row[map.timestamp];
+        const source = map.source == null || !row[map.source] ? entry.defaultSource : normalizeSource_(row[map.source]);
+        const bookingMeta = map.bookingMeta == null ? null : parseBookingMeta_(row[map.bookingMeta]);
+        order = grouped[key] = {
+          orderId: orderId,
+          sheetName: tabName,
+          timestamp: shown[map.timestamp] || '',
+          createdAt: timestampMs_(timestamp) == null ? '' : new Date(timestampMs_(timestamp)).toISOString(),
+          time: map.time == null ? formatTime_(timestamp, timezone) : shown[map.time],
+          room: shown[map.room] || '',
+          name: map.name == null ? '' : shown[map.name],
+          phone: map.phone == null ? '' : shown[map.phone],
+          price: shown[map.price] || '',
+          status: shown[map.status] || '',
+          payment: map.payment == null ? '' : shown[map.payment],
+          cancelReason: map.cancelReason == null ? '' : shown[map.cancelReason],
+          slip: map.slip == null ? '' : String(row[map.slip] || ''),
+          printed: map.printed == null ? '' : String(row[map.printed] || ''),
+          subtotal: map.subtotal == null ? '' : shown[map.subtotal],
+          serviceCharge: map.serviceCharge == null ? '' : shown[map.serviceCharge],
+          vat: map.vat == null ? '' : shown[map.vat],
+          source: source,
+          queueNo: map.queueNo == null ? '' : String(row[map.queueNo] || '').trim(),
+          scheduledFor: map.scheduledFor == null ? '' : String(row[map.scheduledFor] || '').trim(),
+          bookingMeta: bookingMeta,
+          acceptedAt: map.acceptedAt == null ? '' : String(shown[map.acceptedAt] || '').trim(),
+          rowIndex: i + 1,
+          rowIndexes: [],
+          items: []
+        };
+      }
+      const rawQuantity = map.quantity == null ? '' : row[map.quantity];
+      const quantity = rawQuantity === '' ? '' : Number(rawQuantity);
+      const item = {
+        name: shown[map.menu],
+        quantity: quantity,
         rowIndex: i + 1,
-        rowIndexes: [],
-        items: []
+        status: String(row[map.status] || '').trim(),
+        cancelReason: map.cancelReason == null ? '' : String(row[map.cancelReason] || ''),
+        station: map.station == null ? '' : normalizeStation_(row[map.station])
       };
+      order.items.push(item);
+      order.rowIndexes.push(i + 1);
+      order.menu = order.items.map(itemEntry =>
+        itemEntry.name + (itemEntry.quantity ? ' (x' + itemEntry.quantity + ')' : '')
+      ).join('\n');
+      if (!order.price && shown[map.price]) order.price = shown[map.price];
+      if (!order.payment && map.payment != null) order.payment = shown[map.payment] || '';
+      if (!order.slip && map.slip != null) order.slip = String(row[map.slip] || '');
+      if (!order.subtotal && map.subtotal != null) order.subtotal = shown[map.subtotal] || '';
+      if (!order.serviceCharge && map.serviceCharge != null) order.serviceCharge = shown[map.serviceCharge] || '';
+      if (!order.vat && map.vat != null) order.vat = shown[map.vat] || '';
+      if (!order.queueNo && map.queueNo != null && row[map.queueNo]) order.queueNo = String(row[map.queueNo]).trim();
+      if (!order.scheduledFor && map.scheduledFor != null && row[map.scheduledFor]) order.scheduledFor = String(row[map.scheduledFor]).trim();
+      if (!order.bookingMeta && map.bookingMeta != null && row[map.bookingMeta]) order.bookingMeta = parseBookingMeta_(row[map.bookingMeta]);
+      if (!order.acceptedAt && map.acceptedAt != null && shown[map.acceptedAt]) order.acceptedAt = String(shown[map.acceptedAt]).trim();
     }
-    const rawQuantity = map.quantity == null ? '' : row[map.quantity];
-    const quantity = rawQuantity === '' ? '' : Number(rawQuantity);
-    const item = {
-      name: shown[map.menu],
-      quantity: quantity,
-      rowIndex: i + 1,
-      status: String(row[map.status] || '').trim(),
-      cancelReason: map.cancelReason == null ? '' : String(row[map.cancelReason] || ''),
-      station: map.station == null ? '' : normalizeStation_(row[map.station])
-    };
-    order.items.push(item);
-    order.rowIndexes.push(i + 1);
-    order.menu = order.items.map(entry =>
-      entry.name + (entry.quantity ? ' (x' + entry.quantity + ')' : '')
-    ).join('\n');
-    if (!order.price && shown[map.price]) order.price = shown[map.price];
-    if (!order.payment && map.payment != null) order.payment = shown[map.payment] || '';
-    if (!order.slip && map.slip != null) order.slip = String(row[map.slip] || '');
-    if (!order.subtotal && map.subtotal != null) order.subtotal = shown[map.subtotal] || '';
-    if (!order.serviceCharge && map.serviceCharge != null) order.serviceCharge = shown[map.serviceCharge] || '';
-    if (!order.vat && map.vat != null) order.vat = shown[map.vat] || '';
-    if (!order.queueNo && map.queueNo != null && row[map.queueNo]) order.queueNo = String(row[map.queueNo]).trim();
-    if (!order.scheduledFor && map.scheduledFor != null && row[map.scheduledFor]) order.scheduledFor = String(row[map.scheduledFor]).trim();
-    if (!order.bookingMeta && map.bookingMeta != null && row[map.bookingMeta]) order.bookingMeta = parseBookingMeta_(row[map.bookingMeta]);
-    if (!order.acceptedAt && map.acceptedAt != null && shown[map.acceptedAt]) order.acceptedAt = String(shown[map.acceptedAt]).trim();
-  }
+  });
 
   const orders = Object.keys(grouped).map(key => {
     const order = grouped[key];
     // ให้ทุกหน้า KDS (รวม mana-smart-crm) แสดงข้อมูลการจองครบทั้ง ชื่อ + เบอร์โทร + วันที่/เวลา + การสั่งล่วงหน้า
-    // แม้จะเป็นแถวที่นำเข้าไว้ก่อนหน้าการอัปเดตนี้ (เช่น RT-261221-002)
     if (order.source === 'RESERVATION') {
       order.name = formatReservationGuestName_(order.name, order.phone);
       if (order.bookingMeta && order.items.length) {
@@ -1586,20 +1948,56 @@ function getOrders_(sheet) {
   return json({
     status: 'success',
     orders: orders,
+    channels: listChannelsInfo_(),
     cancelReasonOptions: CANCEL_REASON_OPTIONS,
     supervisorCancelReasonOptions: SUPERVISOR_CANCEL_REASON_OPTIONS
   });
 }
 
+// ค้นหาออเดอร์ข้ามแผ่นงานทุกช่องทาง (Orders, Reservation Queue, Cookie Orders, ฯลฯ)
+function findOrderSheetAndRows_(primarySheet, data) {
+  const allSheets = getAllOrderSheets_(primarySheet);
+  const reqSheetName = String((data && data.sheetName) || '').trim();
+  const reqSource = String((data && data.source) || '').trim().toUpperCase();
+  const ordered = allSheets.slice().sort((a, b) => {
+    const aMatch = (reqSheetName && a.sheet.getName() === reqSheetName) || (reqSource && a.defaultSource === reqSource) ? 0 : 1;
+    const bMatch = (reqSheetName && b.sheet.getName() === reqSheetName) || (reqSource && b.defaultSource === reqSource) ? 0 : 1;
+    return aMatch - bMatch;
+  });
+  const orderId = String((data && data.orderId) || '').trim();
+  if (orderId) {
+    for (let s = 0; s < ordered.length; s++) {
+      const entry = ordered[s];
+      if (!entry.sheet || entry.sheet.getLastRow() < 2) continue;
+      const range = entry.sheet.getDataRange();
+      const rows = range.getValues();
+      const display = range.getDisplayValues();
+      const map = mapHeaders_(display[0] || []);
+      const rowIndexes = orderRowIndexes_(rows, map, orderId);
+      if (rowIndexes.length) {
+        return { sheet: entry.sheet, rows: rows, display: display, map: map, orderId: orderId, rowIndexes: rowIndexes, defaultSource: entry.defaultSource };
+      }
+    }
+    return { sheet: primarySheet, rows: [], display: [], map: {}, orderId: orderId, rowIndexes: [], defaultSource: 'HOTEL' };
+  }
+  const fallback = ordered[0] || { sheet: primarySheet, defaultSource: 'HOTEL' };
+  if (!fallback.sheet || fallback.sheet.getLastRow() < 2) {
+    return { sheet: fallback.sheet, rows: [], display: [], map: {}, orderId: '', rowIndexes: [], defaultSource: fallback.defaultSource };
+  }
+  const range = fallback.sheet.getDataRange();
+  const rows = range.getValues();
+  const display = range.getDisplayValues();
+  const map = mapHeaders_(display[0] || []);
+  const found = findOrderRows_(rows, map, data || {});
+  return { sheet: fallback.sheet, rows: rows, display: display, map: map, orderId: found.orderId, rowIndexes: found.rowIndexes, defaultSource: fallback.defaultSource };
+}
+
 function getOrderStatus_(sheet, orderId) {
   const id = String(orderId || '').trim();
   if (!id) throw new Error('Order ID is required');
-  const range = sheet.getDataRange();
-  const data = range.getValues();
-  const display = range.getDisplayValues();
-  const map = mapHeaders_(display[0] || []);
-  const rowIndexes = orderRowIndexes_(data, map, id);
-  if (!rowIndexes.length) return json({ status: 'error', message: 'Order was not found' });
+  const loc = findOrderSheetAndRows_(sheet, { orderId: id });
+  if (!loc.rowIndexes.length) return json({ status: 'error', message: 'Order was not found' });
+  const data = loc.rows, display = loc.display, map = loc.map, rowIndexes = loc.rowIndexes;
 
   const statuses = rowIndexes.map(r => String(data[r - 1][map.status] || '').trim());
   const active = statuses.filter(s => s.toLowerCase() !== 'cancelled');
@@ -1611,8 +2009,9 @@ function getOrderStatus_(sheet, orderId) {
     status: 'success',
     order: {
       orderId: id,
+      sheetName: loc.sheet.getName(),
       status: active.length ? active[0] : 'Cancelled',
-      source: map.source == null ? 'HOTEL' : normalizeSource_(firstRow[map.source]),
+      source: map.source == null || !firstRow[map.source] ? loc.defaultSource : normalizeSource_(firstRow[map.source]),
       queueNo: map.queueNo == null ? '' : String(firstRow[map.queueNo] || '').trim(),
       acceptedAt: map.acceptedAt == null ? '' : String(firstShown[map.acceptedAt] || '').trim(),
       scheduledFor: map.scheduledFor == null ? '' : String(firstRow[map.scheduledFor] || '').trim(),
@@ -1638,12 +2037,11 @@ function findOrderRows_(rows, map, data) {
   return { orderId: resolvedOrderId, rowIndexes: rowIndexes };
 }
 
-// พนักงานกดยืนยันรับออเดอร์ / การจองคิว → ออกเลขคิว (H-xxx / R-xxx) และลงคิว (Preparing หรือ Scheduled)
+// พนักงานกดยืนยันรับออเดอร์ / การจองคิว → ออกเลขคิว (H-xxx / R-xxx / C-xxx) และลงคิว (Preparing หรือ Scheduled)
 function acceptOrder_(sheet, data) {
-  const rows = sheet.getDataRange().getValues();
-  const map = mapHeaders_(rows[0] || []);
-  const found = findOrderRows_(rows, map, data);
+  const found = findOrderSheetAndRows_(sheet, data);
   if (!found.rowIndexes.length) throw new Error('Order was not found');
+  const targetSheet = found.sheet, rows = found.rows, map = found.map;
 
   const activeRowIndexes = found.rowIndexes.filter(rowIndex =>
     String(rows[rowIndex - 1][map.status] || '').trim().toLowerCase() !== 'cancelled'
@@ -1656,22 +2054,22 @@ function acceptOrder_(sheet, data) {
 
   const targetStatus = String(data.targetStatus || 'Preparing').trim() === 'Scheduled' ? 'Scheduled' : 'Preparing';
   const firstRow = rows[activeRowIndexes[0] - 1];
-  const source = map.source == null ? 'HOTEL' : normalizeSource_(firstRow[map.source]);
+  const source = map.source == null || !firstRow[map.source] ? found.defaultSource : normalizeSource_(firstRow[map.source]);
   const existingQueue = map.queueNo == null ? '' : String(firstRow[map.queueNo] || '').trim();
   const queueNo = existingQueue || nextQueueNo_(rows, map, source, todayDateKey_());
   const acceptedAt = Utilities.formatDate(new Date(), DAILY_SALES_TIMEZONE, 'yyyy-MM-dd HH:mm:ss');
   const assignedTable = String(data.assignedTable || '').trim();
   const kitchenNote = String(data.kitchenNote || '').trim();
 
-  writeColumn_(sheet, map.status, activeRowIndexes.map(r => [r, targetStatus]));
-  if (map.queueNo != null) writeColumn_(sheet, map.queueNo, activeRowIndexes.map(r => [r, queueNo]));
-  if (map.acceptedAt != null) writeColumn_(sheet, map.acceptedAt, activeRowIndexes.map(r => [r, acceptedAt]));
+  writeColumn_(targetSheet, map.status, activeRowIndexes.map(r => [r, targetStatus]));
+  if (map.queueNo != null) writeColumn_(targetSheet, map.queueNo, activeRowIndexes.map(r => [r, queueNo]));
+  if (map.acceptedAt != null) writeColumn_(targetSheet, map.acceptedAt, activeRowIndexes.map(r => [r, acceptedAt]));
 
   if ((assignedTable || kitchenNote) && map.bookingMeta != null) {
     const meta = parseBookingMeta_(firstRow[map.bookingMeta]) || {};
     if (assignedTable) meta.assignedTable = assignedTable;
     if (kitchenNote) meta.kitchenNote = kitchenNote;
-    writeColumn_(sheet, map.bookingMeta, [[activeRowIndexes[0], JSON.stringify(meta)]]);
+    writeColumn_(targetSheet, map.bookingMeta, [[activeRowIndexes[0], JSON.stringify(meta)]]);
   }
 
   if (source === 'RESERVATION' && found.orderId) {
@@ -1685,6 +2083,7 @@ function acceptOrder_(sheet, data) {
   return json({
     status: 'success',
     orderId: found.orderId,
+    sheetName: targetSheet.getName(),
     source: source,
     queueNo: queueNo,
     orderStatus: targetStatus,
@@ -1696,10 +2095,9 @@ function acceptOrder_(sheet, data) {
 
 // ยกเลิกออเดอร์/การจองพร้อมระบุสาเหตุและรหัสหัวหน้างานรับทราบ
 function rejectOrder_(sheet, data) {
-  const rows = sheet.getDataRange().getValues();
-  const map = mapHeaders_(rows[0] || []);
-  const found = findOrderRows_(rows, map, data);
+  const found = findOrderSheetAndRows_(sheet, data);
   if (!found.rowIndexes.length) throw new Error('Order was not found');
+  const targetSheet = found.sheet, rows = found.rows, map = found.map;
 
   const reason = String(data.reason || data.cancelReason || '').trim();
   if (reason.length < 2) throw new Error('Cancellation reason is required');
@@ -1719,10 +2117,10 @@ function rejectOrder_(sheet, data) {
   }
 
   const firstRow = rows[activeRowIndexes[0] - 1];
-  const source = map.source == null ? 'HOTEL' : normalizeSource_(firstRow[map.source]);
+  const source = map.source == null || !firstRow[map.source] ? found.defaultSource : normalizeSource_(firstRow[map.source]);
 
-  writeColumn_(sheet, map.cancelReason, activeRowIndexes.map(r => [r, fullReason]));
-  writeColumn_(sheet, map.status, activeRowIndexes.map(r => [r, 'Cancelled']));
+  writeColumn_(targetSheet, map.cancelReason, activeRowIndexes.map(r => [r, fullReason]));
+  writeColumn_(targetSheet, map.status, activeRowIndexes.map(r => [r, 'Cancelled']));
 
   if (source === 'RESERVATION' && found.orderId) {
     notifyBookingSystem_(found.orderId, 'cancelled', { reason: fullReason });
@@ -1731,6 +2129,7 @@ function rejectOrder_(sheet, data) {
   return json({
     status: 'success',
     orderId: found.orderId,
+    sheetName: targetSheet.getName(),
     source: source,
     orderStatus: 'Cancelled',
     reason: fullReason,
@@ -1739,12 +2138,11 @@ function rejectOrder_(sheet, data) {
 }
 
 function updateStatus_(sheet, data) {
-  const rows = sheet.getDataRange().getValues();
-  const map = mapHeaders_(rows[0] || []);
-  const found = findOrderRows_(rows, map, data);
+  const found = findOrderSheetAndRows_(sheet, data);
   const orderId = found.orderId;
   const rowIndexes = found.rowIndexes;
   if (!rowIndexes.length) throw new Error('Order was not found');
+  const targetSheet = found.sheet, rows = found.rows, map = found.map;
 
   const status = String(data.status || '').trim();
   if (!status) throw new Error('Status is required');
@@ -1762,20 +2160,20 @@ function updateStatus_(sheet, data) {
     if (!isOverduePending_(first[map.status], first[map.timestamp], Date.now())) {
       throw new Error('Only Pending orders older than one hour can be cancelled');
     }
-    writeColumn_(sheet, map.cancelReason, activeRowIndexes.map(rowIndex => [rowIndex, reason]));
-    writeColumn_(sheet, map.status, activeRowIndexes.map(rowIndex => [rowIndex, status]));
-    return json({ status: 'success', orderId: orderId, rowIndexes: activeRowIndexes });
+    writeColumn_(targetSheet, map.cancelReason, activeRowIndexes.map(rowIndex => [rowIndex, reason]));
+    writeColumn_(targetSheet, map.status, activeRowIndexes.map(rowIndex => [rowIndex, status]));
+    return json({ status: 'success', orderId: orderId, sheetName: targetSheet.getName(), rowIndexes: activeRowIndexes });
   }
   if (!activeRowIndexes.length) throw new Error('Order has no active items');
 
   const activeStatuses = activeRowIndexes.map(rowIndex =>
     String(rows[rowIndex - 1][map.status] || '').trim()
   );
-  const source = map.source == null ? 'HOTEL' : normalizeSource_(rows[activeRowIndexes[0] - 1][map.source]);
+  const source = map.source == null || !rows[activeRowIndexes[0] - 1][map.source] ? found.defaultSource : normalizeSource_(rows[activeRowIndexes[0] - 1][map.source]);
   const allowedPrevious = status === 'Scheduled' ? ['Pending']
     : status === 'Preparing' ? ['Pending', 'Scheduled']
       : status === 'Ready' ? ['Preparing']
-        : status === 'Completed' ? (source === 'RESERVATION' ? ['Ready', 'Preparing', 'Scheduled'] : ['Ready', 'Preparing']) : [];
+        : status === 'Completed' ? (source !== 'HOTEL' ? ['Ready', 'Preparing', 'Scheduled'] : ['Ready', 'Preparing']) : [];
   if (!allowedPrevious.length) throw new Error('Choose a valid next order status');
   if (activeStatuses.some(current => allowedPrevious.indexOf(current) < 0)) {
     throw new Error('Order status has changed; refresh the queue and try again');
@@ -1785,21 +2183,28 @@ function updateStatus_(sheet, data) {
   if ((status === 'Preparing' || status === 'Scheduled') && !queueNo) {
     queueNo = nextQueueNo_(rows, map, source, todayDateKey_());
     const acceptedAt = Utilities.formatDate(new Date(), DAILY_SALES_TIMEZONE, 'yyyy-MM-dd HH:mm:ss');
-    if (map.queueNo != null) writeColumn_(sheet, map.queueNo, activeRowIndexes.map(r => [r, queueNo]));
-    if (map.acceptedAt != null) writeColumn_(sheet, map.acceptedAt, activeRowIndexes.map(r => [r, acceptedAt]));
+    if (map.queueNo != null) writeColumn_(targetSheet, map.queueNo, activeRowIndexes.map(r => [r, queueNo]));
+    if (map.acceptedAt != null) writeColumn_(targetSheet, map.acceptedAt, activeRowIndexes.map(r => [r, acceptedAt]));
   }
 
-  writeColumn_(sheet, map.status, activeRowIndexes.map(rowIndex => [rowIndex, status]));
-  return json({ status: 'success', orderId: orderId, queueNo: queueNo, rowIndexes: activeRowIndexes });
+  writeColumn_(targetSheet, map.status, activeRowIndexes.map(rowIndex => [rowIndex, status]));
+  return json({ status: 'success', orderId: orderId, sheetName: targetSheet.getName(), queueNo: queueNo, rowIndexes: activeRowIndexes });
 }
 
 function cancelItem_(sheet, data) {
-  const map = headerMap_(sheet);
+  let targetSheet = sheet;
+  if (data.orderId) {
+    const found = findOrderSheetAndRows_(sheet, { orderId: data.orderId, sheetName: data.sheetName, source: data.source });
+    if (found.rowIndexes.length && found.sheet) targetSheet = found.sheet;
+  } else if (data.sheetName || data.source) {
+    targetSheet = getSourceSheet_(data.source || 'HOTEL', false, sheet) || sheet;
+  }
+  const map = headerMap_(targetSheet);
   const rowIndex = Number(data.rowIndex);
-  if (!Number.isInteger(rowIndex) || rowIndex < 2 || rowIndex > sheet.getLastRow()) {
+  if (!Number.isInteger(rowIndex) || rowIndex < 2 || rowIndex > targetSheet.getLastRow()) {
     throw new Error('Menu item was not found');
   }
-  const row = sheet.getRange(rowIndex, 1, 1, sheet.getLastColumn()).getValues()[0];
+  const row = targetSheet.getRange(rowIndex, 1, 1, targetSheet.getLastColumn()).getValues()[0];
   const orderId = String(row[map.orderId] || '');
   if (data.orderId && String(data.orderId) !== orderId) {
     throw new Error('Menu item no longer belongs to this order');
@@ -1807,23 +2212,23 @@ function cancelItem_(sheet, data) {
   if (String(row[map.status] || '').trim().toLowerCase() !== 'pending') {
     throw new Error('Only pending menu items can be cancelled');
   }
-  sheet.getRange(rowIndex, map.status + 1).setValue('Cancelled');
-  sheet.getRange(rowIndex, map.cancelReason + 1).setValue(KDS_ITEM_CANCEL_REASON);
-  return json({ status: 'success', orderId: orderId, rowIndex: rowIndex });
+  targetSheet.getRange(rowIndex, map.status + 1).setValue('Cancelled');
+  targetSheet.getRange(rowIndex, map.cancelReason + 1).setValue(KDS_ITEM_CANCEL_REASON);
+  return json({ status: 'success', orderId: orderId, sheetName: targetSheet.getName(), rowIndex: rowIndex });
 }
 
 function markPrinted_(sheet, data) {
-  const map = headerMap_(sheet);
   const orderId = String(data.orderId || '').trim();
   const route = String(data.route || '').trim().toUpperCase();
   if (!orderId) throw new Error('Order ID is required');
   if (VALID_PRINT_ROUTES.indexOf(route) < 0) throw new Error('Print route must be KITCHEN, PIZZA, BAR or RECEIPT');
+  const found = findOrderSheetAndRows_(sheet, { orderId: orderId, sheetName: data.sheetName, source: data.source });
+  const targetSheet = found.sheet || sheet;
+  const map = found.rowIndexes.length ? found.map : headerMap_(targetSheet);
   if (map.orderId == null) throw new Error('Order ID column was not found');
   if (map.printed == null) throw new Error('Printed column was not found');
-
-  const rows = sheet.getDataRange().getValues();
-  const rowIndexes = orderRowIndexes_(rows, map, orderId);
-  if (!rowIndexes.length) throw new Error('Order was not found');
+  if (!found.rowIndexes.length) throw new Error('Order was not found');
+  const rows = found.rows, rowIndexes = found.rowIndexes;
 
   const stamp = Utilities.formatDate(new Date(), DAILY_SALES_TIMEZONE, 'yyyy-MM-dd HH:mm:ss') + ' ' + route;
   const updates = [];
@@ -1835,8 +2240,8 @@ function markPrinted_(sheet, data) {
       updates.push([rowIndex, routes.join(',')]);
     }
   });
-  writeColumn_(sheet, map.printed, updates);
-  return json({ status: 'success', orderId: orderId, route: route, printedAt: stamp, rowIndexes: rowIndexes });
+  writeColumn_(targetSheet, map.printed, updates);
+  return json({ status: 'success', orderId: orderId, sheetName: targetSheet.getName(), route: route, printedAt: stamp, rowIndexes: rowIndexes });
 }
 
 function requireKdsActionToken_(data) {
@@ -1866,12 +2271,15 @@ function doGet(e) {
     if (e && e.parameter && e.parameter.action === 'images') {
       return handleImages_();
     }
+    if (e && e.parameter && e.parameter.action === 'getChannels') {
+      return json({ status: 'success', channels: listChannelsInfo_() });
+    }
     if (e && e.parameter && e.parameter.action === 'getOrders') {
       const sheet = getSheet();
       if (String(e.parameter.skipSync || '') !== '1') {
         maybeSyncReservationSheet_(sheet);
       }
-      return getOrders_(sheet);
+      return getOrders_(sheet, { source: e.parameter.source || '' });
     }
     if (e && e.parameter && e.parameter.action === 'syncReservations') {
       const refreshPending = String(e.parameter.refresh || '') === '1';
@@ -1889,12 +2297,12 @@ function doGet(e) {
     }
     if (e && e.parameter && e.parameter.action === 'getDailySalesSummary') {
       const date = String(e.parameter.date || todayDateKey_());
-      return json({ status: 'success', summary: dailySalesSummary_(getSheet(), date) });
+      return json({ status: 'success', summary: dailySalesSummary_(getSheet(), date, e.parameter.source || '') });
     }
     if (e && e.parameter && e.parameter.action === 'getMonthlySalesSummary') {
       const year = parseInt(e.parameter.year, 10);
       const month = parseInt(e.parameter.month, 10);
-      return json({ status: 'success', summary: monthlySalesSummary_(getSheet(), year, month) });
+      return json({ status: 'success', summary: monthlySalesSummary_(getSheet(), year, month, e.parameter.source || '') });
     }
     return json({ status: 'error', message: 'unknown action' });
   } catch (error) {
@@ -1908,10 +2316,10 @@ function doPost(e) {
     const data = JSON.parse(e.postData.contents);
     if (data.action === 'uploadImage') return handleImageUpload_(data);
     if (data.action === 'addMenuItem') return handleAddMenuItem_(data);
-    const staffActions = ['updateStatus', 'acceptOrder', 'cancelItem', 'markPrinted', 'closeDailySales', 'closeMonthlySales', 'syncReservations'];
+    const staffActions = ['updateStatus', 'acceptOrder', 'cancelItem', 'markPrinted', 'closeDailySales', 'closeMonthlySales', 'syncReservations', 'setupChannelSheets'];
     if (staffActions.includes(data.action)) requireKdsActionToken_(data);
     else if (data.action === 'rejectOrder') requireSupervisorCancelAuth_(data);
-    else if (data.action === 'createReservationOrder') requireBookingSyncToken_(data);
+    else if (['createReservationOrder', 'createCookieOrder', 'createChannelOrder'].includes(data.action)) requireBookingSyncToken_(data);
     else if (data.action && data.action !== 'historicalOrder') {
       return json({ status: 'error', message: 'unknown action' });
     }
@@ -1924,10 +2332,13 @@ function doPost(e) {
     try {
       const sheet = getSheet();
       ensureOrderColumns_(sheet);
-      if (data.action === 'syncReservations') return json(syncReservationSheet_(sheet));
+      if (data.action === 'setupChannelSheets') return json(setupChannelSheets());
+      if (data.action === 'syncReservations') return json(syncReservationSheet_(sheet, { refreshPending: data.refresh === true }));
       if (data.action === 'acceptOrder') return acceptOrder_(sheet, data);
       if (data.action === 'rejectOrder') return rejectOrder_(sheet, data);
       if (data.action === 'createReservationOrder') return createReservationOrder_(sheet, data);
+      if (data.action === 'createCookieOrder') return createChannelOrder_(sheet, data, { source: 'COOKIE' });
+      if (data.action === 'createChannelOrder') return createChannelOrder_(sheet, data);
       if (data.action === 'updateStatus') return updateStatus_(sheet, data);
       if (data.action === 'cancelItem') return cancelItem_(sheet, data);
       if (data.action === 'markPrinted') return markPrinted_(sheet, data);
