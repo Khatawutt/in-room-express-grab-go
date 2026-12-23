@@ -698,15 +698,28 @@ const orders12 = getOrders_(sheet12).orders;
 const r101 = orders12.find(o=>o.orderId==='RT-261223-101');
 const r102 = orders12.find(o=>o.orderId==='RT-261223-102');
 assert(r101&&r101.status==='Pending'&&r101.source==='RESERVATION'&&r101.slip.includes('SLIP101'),'12d: pending sheet booking enters KDS as Pending with Drive slip');
-assert(r101.items.length===2&&r101.items[0].station==='PIZZA'&&r101.items[1].station==='BAR','12d: pre-ordered food items parsed with stations');
+assert(r101.name.includes('คุณอารยา')&&r101.name.includes('0811112222'),'12d: booking includes name and phone for all KDS screens');
+assert(r101.items[0].name.includes('19:00 - 21:00')&&r101.items[0].name.includes('สั่งอาหารล่วงหน้า')&&r101.items[0].station==='BAR','12d: summary row includes booking date/time, pre-order status, and BAR station');
+assert(r101.items.length===3&&r101.items[1].station==='PIZZA'&&r101.items[2].station==='BAR','12d: pre-ordered food items parsed with stations after summary row');
 assert(r102&&r102.status==='Scheduled'&&r102.queueNo==='R-001','12e: pre-confirmed sheet booking gets Scheduled + R-001 queue');
+assert(r102.name.includes('คุณธนพล')&&r102.name.includes('0822223333')&&r102.items[0].name.includes('20/1/2027')&&r102.items[0].name.includes('17:00 - 19:00')&&r102.items[0].name.includes('ไม่ได้สั่งอาหารล่วงหน้า'),'12e: table-only booking shows name, phone, date/time and no-preorder status');
+// Refreshing Pending bookings updates existing sheet row in-place with updated phone/slot
+rsvSheetMock.data[1][4] = '0899998888';
+rsvSheetMock.data[1][7] = '20:00 - 22:00';
+const refreshRes = doGet({ parameter: { action: 'syncReservations', refresh: '1' } });
+assert(refreshRes.status==='success'&&refreshRes.updated===1&&refreshRes.updatedCodes[0]==='RT-261223-101','12e2: refresh=1 updates pending booking row in-place');
+const r101Refreshed = getOrders_(sheet12).orders.find(o=>o.orderId==='RT-261223-101');
+assert(r101Refreshed.name.includes('0899998888')&&r101Refreshed.items[0].name.includes('20:00 - 22:00'),'12e2: refreshed pending booking reflects updated phone and slot');
 // Confirming RT-261223-101 on KDS assigns R-002 and writes back directly to 1T-gB3TEeho61NTtK35bBNTmsML5DL8dm7s956yqu1n8
 const acc101 = doPostQuiet({ postData:{ contents:JSON.stringify({ action:'acceptOrder', orderId:'RT-261223-101', targetStatus:'Preparing', assignedTable:'T09', token:'test-kds-token' }) } });
 assert(acc101.status==='success'&&acc101.queueNo==='R-002','12f: confirming imported booking assigns next R-002 queue');
 assert(rsvSheetMock.data[1][15]==='ยืนยันแล้ว'&&String(rsvSheetMock.data[1][16]).includes('R-002')&&String(rsvSheetMock.data[1][16]).includes('T09'),'12g: KDS confirmation writes status, queue and table directly back to booking sheet');
-// Supervisor cancel on RT-261223-102 writes 'ยกเลิก' directly back to booking sheet
-const rej102 = doPostQuiet({ postData:{ contents:JSON.stringify({ action:'rejectOrder', orderId:'RT-261223-102', reason:'ลูกค้าขอยกเลิกเอง', supervisorName:'ผจก.บีม', supervisorAcknowledged:true, supervisorCode:'sup-9999' }) } });
-assert(rej102.status==='success'&&rsvSheetMock.data[2][15]==='ยกเลิก'&&String(rsvSheetMock.data[2][16]).includes('ผจก.บีม'),'12h: supervisor cancel writes cancellation back to booking sheet');
+// Table-only Scheduled reservation can also be marked Completed when guest arrives
+const done102 = updateStatus_(sheet12, { orderId:'RT-261223-102', status:'Completed' });
+assert(done102.status==='success','12g2: Scheduled reservation can transition directly to Completed upon arrival');
+// Supervisor cancel on RT-261223-101 writes 'ยกเลิก' directly back to booking sheet
+const rej101 = doPostQuiet({ postData:{ contents:JSON.stringify({ action:'rejectOrder', orderId:'RT-261223-101', reason:'ลูกค้าขอยกเลิกเอง', supervisorName:'ผจก.บีม', supervisorAcknowledged:true, supervisorCode:'sup-9999' }) } });
+assert(rej101.status==='success'&&rsvSheetMock.data[1][15]==='ยกเลิก'&&String(rsvSheetMock.data[1][16]).includes('ผจก.บีม'),'12h: supervisor cancel writes cancellation back to booking sheet');
 SpreadsheetApp.openById = origOpenById;
 console.log('TEST 12 done. passed='+passed+' failed='+failed);
 

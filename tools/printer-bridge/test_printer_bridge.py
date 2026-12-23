@@ -221,32 +221,76 @@ class PrinterBridgeTests(unittest.TestCase):
         self.assertEqual(res["printed"], 0)
         print_mock.assert_not_called()
 
-    def test_reservation_queue_ticket_and_table_only_routing(self):
+    def test_reservation_queue_ticket_and_bar_station_routing(self):
         table_only = {
             "orderId": "RT-261223-001",
             "room": "จอง RT-261223-001",
-            "name": "คุณสมหญิง",
+            "name": "คุณสมหญิง · โทร 0812345678",
+            "phone": "0812345678",
             "time": "12:30",
             "createdAt": self.future_iso,
-            "status": "Preparing",
+            "status": "Scheduled",
             "source": "RESERVATION",
             "queueNo": "R-001",
             "bookingMeta": {
                 "bookingCode": "RT-261223-001", "dmy": "23/12/2026", "slot": "19:00 - 21:00",
-                "guests": 4, "tables": 1, "preorder": False, "tableOnly": True, "assignedTable": "T05"
+                "guests": 4, "tables": 1, "zone": "ห้องแอร์", "preorder": False, "tableOnly": True, "assignedTable": "T05"
             },
-            "items": [{"name": "จองโต๊ะล่วงหน้า (4 ท่าน · ยังไม่สั่งอาหาร)", "quantity": 1, "status": "Preparing"}],
+            "items": [{"name": "📅 วันที่ 23/12/2026 เวลา 19:00 - 21:00 (4 ท่าน · ห้องแอร์) [การสั่งล่วงหน้า: ไม่ได้สั่งอาหารล่วงหน้า]", "quantity": 1, "status": "Scheduled", "station": "BAR"}],
             "payment": "จองโต๊ะล่วงหน้า · ชำระที่ร้าน (ขั้นต่ำ ฿500)",
             "price": "0",
         }
-        # Table-only reservation prints ONLY the RECEIPT slip (no fake kitchen food slip)
+        # Confirmed table-only reservation (Scheduled or Preparing) prints ONLY 1 queue slip at BAR station
+        self.assertTrue(bridge.order_is_printable_status(table_only))
         routes = bridge.split_order_routes(table_only)
-        self.assertEqual([r for r, _ in routes], ["RECEIPT"])
-        job = bridge.escpos_job(table_only, "RECEIPT")
+        self.assertEqual([r for r, _ in routes], ["BAR"])
+        job = bridge.escpos_job(table_only, "BAR")
         decoded = job.decode("cp874", "replace")
-        self.assertIn("คิว Queue: R-001", decoded)
+        self.assertIn("ใบคิวจองโต๊ะ (BAR STATION)", decoded)
+        self.assertIn("คิว: R-001", decoded)
         self.assertIn("T05", decoded)
-        self.assertIn("19:00 - 21:00", decoded)
+        self.assertIn("1. ชื่อ: คุณสมหญิง", decoded)
+        self.assertIn("2. โทร: 0812345678", decoded)
+        self.assertIn("3. วัน/เวลา: 23/12/2026 19:00 - 21:00", decoded)
+        self.assertIn("4. สั่งล่วงหน้า: ไม่ได้สั่งอาหารล่วงหน้า", decoded)
+        self.assertIn("ใบคิวออกที่ Bar Station (BAR)", decoded)
+
+        # Pre-order reservation with 📅 summary row + PIZZA item:
+        # - While Scheduled: prints BAR queue slip immediately (holds PIZZA/RECEIPT)
+        # - Once Preparing: routes PIZZA (no fake KITCHEN for 📅 summary row), BAR, and RECEIPT
+        preorder_res = {
+            "orderId": "RT-261223-002",
+            "room": "จอง RT-261223-002",
+            "name": "คุณอารยา · โทร 0899998888",
+            "phone": "0899998888",
+            "time": "13:00",
+            "createdAt": self.future_iso,
+            "status": "Scheduled",
+            "source": "RESERVATION",
+            "queueNo": "R-002",
+            "bookingMeta": {
+                "bookingCode": "RT-261223-002", "dmy": "23/12/2026", "slot": "20:00 - 22:00",
+                "guests": 4, "tables": 1, "zone": "ห้องแอร์", "preorder": True, "tableOnly": False,
+                "foodTotal": 780, "depositAmount": 500
+            },
+            "items": [
+                {"name": "📅 วันที่ 23/12/2026 เวลา 20:00 - 22:00 (4 ท่าน · ห้องแอร์) [สั่งอาหารล่วงหน้า 1 รายการ]", "quantity": 1, "status": "Scheduled", "station": "BAR"},
+                {"name": "พิซซ่ามาร์เกริต้า", "quantity": 1, "status": "Scheduled", "station": "PIZZA"},
+            ],
+            "payment": "จองโต๊ะ + สั่งล่วงหน้า · มัดจำ ฿500",
+            "price": "780",
+        }
+        self.assertEqual([r for r, _ in bridge.split_order_routes(preorder_res)], ["BAR"])
+        preorder_preparing = dict(preorder_res, status="Preparing")
+        prep_routes = dict(bridge.split_order_routes(preorder_preparing))
+        self.assertEqual(list(prep_routes.keys()), ["PIZZA", "BAR", "RECEIPT"])
+        self.assertEqual(len(prep_routes["PIZZA"]), 1)
+        self.assertEqual(prep_routes["PIZZA"][0]["name"], "พิซซ่ามาร์เกริต้า")
+        bar_pre_decoded = bridge.escpos_job(preorder_preparing, "BAR", items=prep_routes["BAR"]).decode("cp874", "replace")
+        bar_pre_flat = re.sub(r"\s+", " ", bar_pre_decoded)
+        self.assertIn("4. สั่งล่วงหน้า: สั่งอาหารล่วงหน้า (ยอด 780 THB) มัดจำ 500 THB", bar_pre_flat)
+        self.assertIn("1 x พิซซ่ามาร์เกริต้า", bar_pre_decoded)
+        self.assertNotIn("? ห้องแอร์", bar_pre_decoded)
 
         # Hotel order ticket includes Queue H-001
         hotel_job = bridge.escpos_job(self.order, "KITCHEN").decode("cp874", "replace")

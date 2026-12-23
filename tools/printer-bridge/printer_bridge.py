@@ -42,7 +42,7 @@ ZERO_WIDTH_RE = re.compile(r"[\u200b-\u200d\u2060\ufeff]")
 CHAR_FALLBACKS = {
     "\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"',
     "\u2013": "-", "\u2014": "-", "\u2212": "-", "\u00d7": "x", "\u2026": "...",
-    "\u00a0": " ", "\u3000": " ", "\uff08": "(", "\uff09": ")", "\u20ac": "EUR", "\u2022": "*",
+    "\u00a0": " ", "\u3000": " ", "\uff08": "(", "\uff09": ")", "\u20ac": "EUR", "\u2022": "*", "\u00b7": "-",
 }
 DEFAULT_CATEGORY_STATIONS = {
     "pizza": "PIZZA",
@@ -322,8 +322,18 @@ def order_is_printable_status(order):
     if CONFIG.get("printOnlyAccepted", True):
         raw = CONFIG.get("printOnStatuses")
         allowed = {str(s).strip().lower() for s in raw if str(s).strip()} if isinstance(raw, list) else DEFAULT_PRINT_STATUSES
+        # การจองคิวที่กด "ยืนยันรับคิว" แล้ว (ทั้ง Scheduled และ Preparing) ต้องพิมพ์ใบคิวที่ Bar Station ทันที
+        if is_reservation_order(order) and status == "scheduled":
+            return True
         return status in allowed
     return True
+
+
+def is_reservation_summary_item(item):
+    if not isinstance(item, dict):
+        return False
+    name = str(item.get("name", "")).strip()
+    return name.startswith("📅 ") or name.startswith("จองโต๊ะล่วงหน้า (")
 
 
 def split_order_routes(order):
@@ -331,11 +341,33 @@ def split_order_routes(order):
     active = active_order_items(order)
     if not active:
         return []
-    if is_table_only_reservation(order):
-        return [("RECEIPT", active)]
+    if is_reservation_order(order):
+        status = str((order or {}).get("status", "")).strip().lower()
+        # ใบคิวจองโต๊ะทุกประเภทออกที่ Bar Station (BAR) ทันทีเมื่อยืนยันรับคิว
+        if is_table_only_reservation(order) or status == "scheduled":
+            return [("BAR", active)]
+
+        grouped = {station: [] for station in STATION_ROUTES}
+        for item in active:
+            if is_reservation_summary_item(item):
+                continue
+            station = classify_item_station(item)
+            grouped[station].append(item)
+
+        routes = []
+        if grouped["KITCHEN"]:
+            routes.append(("KITCHEN", grouped["KITCHEN"]))
+        if grouped["PIZZA"]:
+            routes.append(("PIZZA", grouped["PIZZA"]))
+        # Bar Station ได้ใบคิวจองโต๊ะ (รวมรายการอาหาร/เครื่องดื่มล่วงหน้า) เสมอ
+        routes.append(("BAR", active))
+        routes.append(("RECEIPT", active))
+        return routes
 
     grouped = {station: [] for station in STATION_ROUTES}
     for item in active:
+        if is_reservation_summary_item(item):
+            continue
         station = classify_item_station(item)
         grouped[station].append(item)
 
@@ -684,14 +716,15 @@ def escpos_job(order, route, items=None):
     commands.line("MANA RATCHAYOTHIN", "  ")
     commands += b"\x1d\x21\x00\x1b\x45\x00"
     commands += b"\x1b\x61\x00"
-    commands += b"\x1b\x45\x01\x1d\x21\x01"
-    commands.line(STATION_HEADERS[route], "  ")
-    commands += b"\x1d\x21\x00\x1b\x45\x00"
-    commands.line(divider, "  ")
     receipt = route == "RECEIPT"
     is_res = is_reservation_order(order)
+    is_bar_queue = is_res and route == "BAR"
     meta = order_booking_meta(order)
     queue_no = str(order.get("queueNo", "") or "").strip()
+    commands += b"\x1b\x45\x01\x1d\x21\x01"
+    commands.line("ใบคิวจองโต๊ะ (BAR STATION)" if is_bar_queue else STATION_HEADERS[route], "  ")
+    commands += b"\x1d\x21\x00\x1b\x45\x00"
+    commands.line(divider, "  ")
     # ใบสั่งงาน Station เป็นภาษาไทยล้วนเหมือนใบต้นฉบับ ใบเสร็จลูกค้าเป็นไทยคู่อังกฤษ
     label = (lambda th, en: th + " " + en) if receipt else (lambda th, en: th)
     if queue_no:
@@ -705,27 +738,48 @@ def escpos_job(order, route, items=None):
     else:
         commands.line(label("ห้อง", "Room") + ": " + str(order.get("room", "")), "  ")
     commands += b"\x1d\x21\x00\x1b\x45\x00"
-    if is_res and meta:
-        slot_str = " ".join(x for x in [str(meta.get("dmy") or meta.get("iso") or ""), str(meta.get("slot") or "")] if x)
-        if slot_str:
-            commands.line(label("รอบจอง", "Slot") + ": " + slot_str, "  ")
-        if meta.get("guests"):
-            commands.line(label("จำนวน", "Party") + ": " + str(meta.get("guests")) + " ท่าน (" + str(meta.get("tables") or 1) + " โต๊ะ)", "  ")
-    commands.line(label("ออร์เดอร์", "Order") + ": " + str(order.get("orderId", "")), "  ")
-    commands.line(label("เวลา", "Time") + ": " + str(order.get("time", "")), "  ")
-    if order.get("name"):
+    clean_guest_name = str(order.get("name", "") or "").split(" · โทร ")[0].strip()
+    if is_res:
         commands += b"\x1b\x45\x01"
-        commands.line(label("ลูกค้า", "Guest") + ": " + str(order.get("name", "")), "  ")
+        commands.line("1. ชื่อ: " + (clean_guest_name or "-"), "  ")
+        commands.line("2. โทร: " + (str(order.get("phone", "") or "").strip() or "-"), "  ")
+        slot_str = " ".join(x for x in [str((meta or {}).get("dmy") or (meta or {}).get("iso") or ""), str((meta or {}).get("slot") or "")] if x)
+        commands.line("3. วัน/เวลา: " + (slot_str or "-"), "  ")
+        if meta and meta.get("preorder"):
+            pre_desc = "สั่งอาหารล่วงหน้า"
+            if meta.get("foodTotal"):
+                pre_desc += " (ยอด " + str(meta.get("foodTotal")) + " THB)"
+            if meta.get("depositAmount"):
+                pre_desc += " มัดจำ " + str(meta.get("depositAmount")) + " THB"
+        else:
+            pre_desc = "ไม่ได้สั่งอาหารล่วงหน้า (จองโต๊ะอย่างเดียว)"
+        commands.line("4. สั่งล่วงหน้า: " + pre_desc, "  ")
         commands += b"\x1b\x45\x00"
-    if order.get("phone"):
-        commands += b"\x1b\x45\x01"
-        commands.line(label("โทร", "Phone") + ": " + str(order.get("phone", "")), "  ")
-        commands += b"\x1b\x45\x00"
+        if meta and meta.get("guests"):
+            zone_part = (" · " + str(meta.get("zone"))) if meta.get("zone") else ""
+            commands.line(label("จำนวน", "Party") + ": " + str(meta.get("guests")) + " ท่าน (" + str(meta.get("tables") or 1) + " โต๊ะ" + zone_part + ")", "  ")
+        if meta and meta.get("special"):
+            commands.line("พิเศษ: " + str(meta.get("special")), "  ")
+        commands.line(label("ออร์เดอร์", "Order") + ": " + str(order.get("orderId", "")), "  ")
+        commands.line(label("เวลา", "Time") + ": " + str(order.get("time", "")), "  ")
+    else:
+        commands.line(label("ออร์เดอร์", "Order") + ": " + str(order.get("orderId", "")), "  ")
+        commands.line(label("เวลา", "Time") + ": " + str(order.get("time", "")), "  ")
+        if order.get("name"):
+            commands += b"\x1b\x45\x01"
+            commands.line(label("ลูกค้า", "Guest") + ": " + str(order.get("name", "")), "  ")
+            commands += b"\x1b\x45\x00"
+        if order.get("phone"):
+            commands += b"\x1b\x45\x01"
+            commands.line(label("โทร", "Phone") + ": " + str(order.get("phone", "")), "  ")
+            commands += b"\x1b\x45\x00"
     commands.line(divider, "  ")
 
     item_count = 0
     for item in selected_items:
         if str(item.get("status", "")).strip().lower() == "cancelled":
+            continue
+        if is_bar_queue and is_reservation_summary_item(item):
             continue
         quantity = item.get("quantity")
         if isinstance(quantity, (int, float)) or str(quantity).isdigit():
@@ -745,6 +799,8 @@ def escpos_job(order, route, items=None):
             commands += b"\x1b\x45\x01"
             commands.line("    " + label("หมายเหตุ", "Note") + ": " + note, "      ")
             commands += b"\x1b\x45\x00"
+    if is_bar_queue and item_count == 0:
+        commands.line("  (จองโต๊ะอย่างเดียว - ไม่มีรายการอาหารล่วงหน้า)", "  ")
     commands.line(divider, "  ")
 
     # แสดงวิธีชำระเงินทุกใบ (ใบเสร็จลูกค้าและใบสั่งงาน Station)
@@ -766,7 +822,10 @@ def escpos_job(order, route, items=None):
         commands += b"\x1d\x21\x00\x1b\x45\x00"
     else:
         station_name = STATION_NAMES_TH.get(route, route)
-        commands.line("สเตชัน " + station_name + " (" + route + ")  รวม " + str(item_count) + " รายการ", "  ")
+        if is_bar_queue:
+            commands.line("ใบคิวออกที่ Bar Station (" + route + ")" + ("  อาหารล่วงหน้า " + str(item_count) + " รายการ" if item_count else ""), "  ")
+        else:
+            commands.line("สเตชัน " + station_name + " (" + route + ")  รวม " + str(item_count) + " รายการ", "  ")
         commands += b"\x1b\x45\x01"
         if is_res:
             tbl = (" โต๊ะ " + str(meta.get("assignedTable"))) if (meta and meta.get("assignedTable")) else ""
@@ -1032,7 +1091,21 @@ class Handler(BaseHTTPRequestHandler):
         return self.send_json(404, {"status": "error", "message": "Not found"})
 
     def do_POST(self):
-        if urllib.parse.urlparse(self.path).path != "/test-print":
+        path = urllib.parse.urlparse(self.path).path
+        if path == "/print-queue":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length < 1 or length > 65536:
+                    return self.send_json(400, {"status": "error", "message": "Invalid queue print request size"})
+                data = json.loads(self.rfile.read(length).decode("utf-8"))
+                order = data.get("order") if isinstance(data.get("order"), dict) else data
+                if not isinstance(order, dict) or not (order.get("orderId") or order.get("room")):
+                    return self.send_json(400, {"status": "error", "message": "Order payload is required"})
+                print_route(order, "BAR")
+                return self.send_json(200, {"status": "success", "route": "BAR", "orderId": order.get("orderId", "")})
+            except (OSError, ValueError, KeyError) as exc:
+                return self.send_json(502, {"status": "error", "message": str(exc)})
+        if path != "/test-print":
             return self.send_json(404, {"status": "error", "message": "Not found"})
         try:
             length = int(self.headers.get("Content-Length", "0"))
