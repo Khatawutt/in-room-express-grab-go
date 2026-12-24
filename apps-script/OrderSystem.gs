@@ -79,6 +79,21 @@ const RESERVATION_SHEET_GID_PROPERTY = 'RESERVATION_SHEET_GID';
 const RESERVATION_SYNC_CACHE_KEY = 'mana_rsv_sheet_sync_v1';
 const RESERVATION_SYNC_INTERVAL_SEC = 15;
 const ORDER_LOCK_WAIT_MS = 20000;
+// ปุ่มเปิด/ปิดรับ Hotel Order บน KDS — เก็บที่นี่ที่เดียว ทุกจอ KDS และเว็บแขกอ่านจากค่าเดียวกัน
+// ปิดแล้วไม่เปิดเอง ต้องมี Supervisor/BOM กดเปิดเท่านั้น
+const HOTEL_INTAKE_PROPERTY = 'HOTEL_INTAKE_JSON';
+const HOTEL_INTAKE_CACHE_KEY = 'mana_hotel_intake_v1';
+const HOTEL_INTAKE_CACHE_SEC = 60;
+const HOTEL_INTAKE_GRACE_MS = 10 * 60 * 1000;
+const HOTEL_INTAKE_REASON_OPTIONS = [
+  'ครัวแน่น / ออเดอร์ล้น',
+  'วัตถุดิบ / เมนูหมด',
+  'พนักงานไม่พอ',
+  'อุปกรณ์ครัวขัดข้อง',
+  'อื่นๆ'
+];
+const HOTEL_INTAKE_LOG_SHEET_NAME = 'Hotel Intake Log';
+const HOTEL_INTAKE_LOG_HEADERS = ['Timestamp', 'Action', 'Reason', 'By', 'Screen'];
 
 // ===== กฎการคำนวณราคา (ประเทศไทย) — ราคาเมนูเป็นราคา ++ =====
 // subtotal → service_charge = subtotal × 10% → vat = (subtotal + service_charge) × 7% → total
@@ -904,9 +919,10 @@ function normalizeStation_(value) {
   return VALID_STATIONS.indexOf(station) >= 0 ? station : '';
 }
 
-function normalizeSource_(value) {
+// registry: ส่งเข้ามาเมื่อเรียกในลูป เพราะ getOrderSourceRegistry_ อ่าน Script Properties ซึ่งมีโควตาต่อวัน
+function normalizeSource_(value, registry) {
   const source = String(value || '').trim().toUpperCase();
-  const reg = getOrderSourceRegistry_();
+  const reg = registry || getOrderSourceRegistry_();
   return reg[source] ? source : 'HOTEL';
 }
 
@@ -1537,6 +1553,87 @@ function saveSlip_(slip, orderId) {
   }
 }
 
+// ===== เปิด/ปิดรับ Hotel Order =====
+function hotelIntakeCache_() {
+  return typeof CacheService === 'undefined' ? null : CacheService.getScriptCache();
+}
+
+// fresh = true: อ่านค่าจริงเสมอ (ใช้ตอนรับออเดอร์และตอนกดปุ่ม) ส่วนหน้าจอที่ถามบ่อยอ่านจาก cache
+// อ่านค่าไม่ได้ให้ถือว่าเปิดรับ เพราะ KDS ทั้งจอและการรับออเดอร์ต้องไม่ล่มเพราะปุ่มนี้
+function hotelIntakeState_(fresh) {
+  try {
+    const cache = hotelIntakeCache_();
+    let raw = cache && !fresh ? cache.get(HOTEL_INTAKE_CACHE_KEY) : null;
+    if (!raw) {
+      raw = PropertiesService.getScriptProperties().getProperty(HOTEL_INTAKE_PROPERTY) || '{"open":true}';
+      if (cache) cache.put(HOTEL_INTAKE_CACHE_KEY, raw, HOTEL_INTAKE_CACHE_SEC);
+    }
+    const saved = JSON.parse(raw);
+    const closedAtMs = Date.parse(String(saved && saved.closedAt || ''));
+    if (!saved || saved.open !== false || isNaN(closedAtMs)) return { open: true };
+    return { open: false, closedAtMs: closedAtMs, reason: String(saved.reason || ''), by: String(saved.by || '') };
+  } catch (error) {
+    console.error('Cannot read ' + HOTEL_INTAKE_PROPERTY + ': ' + error.message);
+    return { open: true };
+  }
+}
+
+// สำหรับเว็บแขก: ไม่ส่งเหตุผลและชื่อผู้ปิดออกไป และส่งเวลาที่เหลือแทนเวลาจริงเพราะนาฬิกามือถือแขกอาจไม่ตรง
+function hotelIntakeForGuest_() {
+  const state = hotelIntakeState_();
+  if (state.open) return { open: true, graceSecondsLeft: 0 };
+  const leftMs = state.closedAtMs + HOTEL_INTAKE_GRACE_MS - Date.now();
+  return { open: false, graceSecondsLeft: Math.max(0, Math.ceil(leftMs / 1000)) };
+}
+
+function hotelIntakeForKds_() {
+  const state = hotelIntakeState_();
+  return {
+    open: state.open,
+    closedAt: state.open ? '' : new Date(state.closedAtMs).toISOString(),
+    graceEndsAt: state.open ? '' : new Date(state.closedAtMs + HOTEL_INTAKE_GRACE_MS).toISOString(),
+    reason: state.open ? '' : state.reason,
+    by: state.open ? '' : state.by,
+    reasonOptions: HOTEL_INTAKE_REASON_OPTIONS
+  };
+}
+
+function logHotelIntake_(open, reason, by, screen) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName(HOTEL_INTAKE_LOG_SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(HOTEL_INTAKE_LOG_SHEET_NAME);
+    sheet.appendRow(HOTEL_INTAKE_LOG_HEADERS);
+  }
+  sheet.appendRow([new Date(), open ? 'เปิดรับ' : 'ปิดรับ', reason, by, screen]);
+}
+
+// ต้องผ่านรหัสหัวหน้างานใน doPost ก่อน และทำงานใต้ lock เดียวกับการรับออเดอร์
+function setHotelIntake_(data) {
+  if (typeof data.open !== 'boolean') throw new Error('Hotel intake "open" must be true or false');
+  const by = String(data.supervisorName || '').trim().slice(0, 80);
+  if (by.length < 2) throw new Error('Supervisor name is required');
+  const reason = data.open ? '' : String(data.reason || '').trim().slice(0, 200);
+  if (!data.open && reason.length < 2) throw new Error('Hotel intake pause reason is required');
+
+  // สองจอกดพร้อมกัน: จอที่สองไม่เปลี่ยนอะไร เวลาผ่อนผัน 10 นาทีจึงไม่ถูกยืดออก
+  const changed = hotelIntakeState_(true).open !== data.open;
+  if (changed) {
+    const next = JSON.stringify(
+      data.open ? { open: true } : { open: false, closedAt: new Date().toISOString(), reason: reason, by: by }
+    );
+    PropertiesService.getScriptProperties().setProperty(HOTEL_INTAKE_PROPERTY, next);
+    const cache = hotelIntakeCache_();
+    if (cache) cache.put(HOTEL_INTAKE_CACHE_KEY, next, HOTEL_INTAKE_CACHE_SEC);
+    try {
+      logHotelIntake_(data.open, reason, by, String(data.screen || '').trim().slice(0, 40));
+    } catch (error) {
+      console.error('Hotel intake log failed: ' + error.message);
+    }
+  }
+  return json({ status: 'success', changed: changed, hotelIntake: hotelIntakeForKds_() });
+}
+
 function appendOrder_(sheet, data, options) {
   const config = options || {};
   const source = normalizeSource_(config.source || data.source || 'HOTEL');
@@ -1555,6 +1652,23 @@ function appendOrder_(sheet, data, options) {
     return json({ status: 'success', orderId: orderId, source: source, sheetName: targetSheet.getName(), duplicate: true });
   }
 
+  // เช็กหลังตรวจออเดอร์ซ้ำ: ออเดอร์ที่รับไปแล้วแต่มือถือแขกส่งซ้ำต้องได้คำตอบว่าสำเร็จ แม้เพิ่งกดปิดรับ
+  let paidBeforePause = false;
+  if (source === 'HOTEL' && !config.historical) {
+    const intake = hotelIntakeState_(true);
+    if (!intake.open) {
+      const hasSlip = !!((data.slip && data.slip.data) || safeDriveSlipUrl_(data.slipUrl));
+      if (!hasSlip || Date.now() >= intake.closedAtMs + HOTEL_INTAKE_GRACE_MS) {
+        return json({
+          status: 'error', code: 'intake_closed',
+          message: 'พักรับออเดอร์ชั่วคราว / In-room ordering is paused',
+          hotelIntake: hotelIntakeForGuest_()
+        });
+      }
+      paidBeforePause = true;
+    }
+  }
+
   const now = config.timestamp || new Date();
   const timezone = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone();
   const room = String(data.roomNumber || data.room || '').trim();
@@ -1566,7 +1680,9 @@ function appendOrder_(sheet, data, options) {
   const externalSlipUrl = safeDriveSlipUrl_(data.slipUrl);
   const slipUrl = externalSlipUrl || saveSlip_(data.slip, orderId);
   const slipState = !slipUrl ? 'none' : (slipUrl === SLIP_SAVE_FAILED ? 'failed' : 'saved');
-  const bookingMetaRaw = config.bookingMeta != null ? config.bookingMeta : data.bookingMeta;
+  const bookingMetaRaw = paidBeforePause
+    ? { paidBeforePause: true }
+    : (config.bookingMeta != null ? config.bookingMeta : data.bookingMeta);
   const bookingMetaText = bookingMetaRaw
     ? (typeof bookingMetaRaw === 'string' ? bookingMetaRaw : JSON.stringify(bookingMetaRaw))
     : '';
@@ -1829,6 +1945,7 @@ function getOrders_(sheet, options) {
   const timezone = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone();
   const nowMs = Date.now();
   const grouped = {};
+  const registry = getOrderSourceRegistry_();
   const targets = filterSource
     ? [{ sheet: getSourceSheet_(filterSource, false, sheet), defaultSource: filterSource }].filter(t => t.sheet)
     : getAllOrderSheets_(sheet);
@@ -1851,7 +1968,7 @@ function getOrders_(sheet, options) {
       let order = grouped[key];
       if (!order) {
         const timestamp = row[map.timestamp];
-        const source = map.source == null || !row[map.source] ? entry.defaultSource : normalizeSource_(row[map.source]);
+        const source = map.source == null || !row[map.source] ? entry.defaultSource : normalizeSource_(row[map.source], registry);
         const bookingMeta = map.bookingMeta == null ? null : parseBookingMeta_(row[map.bookingMeta]);
         order = grouped[key] = {
           orderId: orderId,
@@ -1911,6 +2028,12 @@ function getOrders_(sheet, options) {
 
   const orders = Object.keys(grouped).map(key => {
     const order = grouped[key];
+    // ป้าย "จ่ายก่อนปิดรับ" แยกออกจาก bookingMeta เพราะ KDS ใช้ bookingMeta เป็นข้อมูลจองโต๊ะ
+    order.paidBeforePause = !!(order.source === 'HOTEL' && order.bookingMeta && order.bookingMeta.paidBeforePause);
+    if (order.paidBeforePause) {
+      delete order.bookingMeta.paidBeforePause;
+      if (!Object.keys(order.bookingMeta).length) order.bookingMeta = null;
+    }
     // ให้ทุกหน้า KDS (รวม mana-smart-crm) แสดงข้อมูลการจองครบทั้ง ชื่อ + เบอร์โทร + วันที่/เวลา + การสั่งล่วงหน้า
     if (order.source === 'RESERVATION') {
       order.name = formatReservationGuestName_(order.name, order.phone);
@@ -1953,6 +2076,7 @@ function getOrders_(sheet, options) {
     status: 'success',
     orders: orders,
     channels: listChannelsInfo_(),
+    hotelIntake: hotelIntakeForKds_(),
     cancelReasonOptions: CANCEL_REASON_OPTIONS,
     supervisorCancelReasonOptions: SUPERVISOR_CANCEL_REASON_OPTIONS
   });
@@ -2262,6 +2386,14 @@ function requireSupervisorCancelAuth_(data) {
   if (!provided || provided !== expected) throw new Error('Supervisor authorization failed');
 }
 
+// ปุ่มเปิด/ปิดรับโรงแรมใช้ได้เฉพาะ Supervisor/BOM: ต้องตั้งรหัสแยก ไม่ยอมให้รหัส KDS ของพนักงานใช้แทน
+function requireHotelIntakeAuth_(data) {
+  const props = PropertiesService.getScriptProperties();
+  const code = props.getProperty(SUPERVISOR_CANCEL_CODE_PROPERTY);
+  if (!code || code === props.getProperty(KDS_ACTION_TOKEN_PROPERTY)) throw new Error('Separate supervisor code is required for hotel intake');
+  requireSupervisorCancelAuth_(data);
+}
+
 function requireBookingSyncToken_(data) {
   const props = PropertiesService.getScriptProperties();
   const expected = props.getProperty(BOOKING_SYNC_TOKEN_PROPERTY) || props.getProperty(KDS_ACTION_TOKEN_PROPERTY);
@@ -2277,6 +2409,9 @@ function doGet(e) {
     }
     if (e && e.parameter && e.parameter.action === 'getChannels') {
       return json({ status: 'success', channels: listChannelsInfo_() });
+    }
+    if (e && e.parameter && e.parameter.action === 'getHotelIntake') {
+      return json({ status: 'success', hotelIntake: hotelIntakeForGuest_() });
     }
     if (e && e.parameter && e.parameter.action === 'getOrders') {
       const sheet = getSheet();
@@ -2323,6 +2458,7 @@ function doPost(e) {
     const staffActions = ['updateStatus', 'acceptOrder', 'cancelItem', 'markPrinted', 'closeDailySales', 'closeMonthlySales', 'syncReservations', 'setupChannelSheets'];
     if (staffActions.includes(data.action)) requireKdsActionToken_(data);
     else if (data.action === 'rejectOrder') requireSupervisorCancelAuth_(data);
+    else if (data.action === 'setHotelIntake') requireHotelIntakeAuth_(data);
     else if (['createReservationOrder', 'createCookieOrder', 'createChannelOrder'].includes(data.action)) requireBookingSyncToken_(data);
     else if (data.action && data.action !== 'historicalOrder') {
       return json({ status: 'error', message: 'unknown action' });
@@ -2334,6 +2470,7 @@ function doPost(e) {
       return json({ status: 'error', code: 'busy', message: 'Order system is busy. Please try again.' });
     }
     try {
+      if (data.action === 'setHotelIntake') return setHotelIntake_(data);
       const sheet = getSheet();
       ensureOrderColumns_(sheet);
       if (data.action === 'setupChannelSheets') return json(setupChannelSheets());

@@ -86,7 +86,7 @@ global._devUser='test-dev-user';
 global._devPass='test-dev-pass';
 global._extraOrderSourcesJson=null;
 global.PropertiesService={
-  getScriptProperties:()=>({getProperty:key=>({
+  getScriptProperties:()=>({setProperty:(key,value)=>{global._savedProps[key]=String(value);},getProperty:key=>{ global._propReads++; if(global._propsDown) throw new Error('Service invoked too many times for one day: properties'); return global._savedProps[key]||({
     KDS_ACTION_TOKEN:global._kdsActionToken,
     SUPERVISOR_CANCEL_CODE:global._supervisorCancelCode,
     BOOKING_SYNC_TOKEN:global._bookingSyncToken,
@@ -94,8 +94,9 @@ global.PropertiesService={
     EXTRA_ORDER_SOURCES_JSON:global._extraOrderSourcesJson,
     DEV_USER:global._devUser,
     DEV_PASS:global._devPass
-  })[key]||null})
+  })[key]||null;}})
 };
+global._savedProps={}; global._propReads=0; global._propsDown=false;
 global.ContentService={
   createTextOutput:(s)=>{ const o = typeof s==='string' ? JSON.parse(s) : s; o.getContent=()=>JSON.stringify(o||{}); o.setMimeType=()=>o; return o; },
   MimeType:{JSON:'application/json'}
@@ -828,6 +829,96 @@ const mpC = doPostQuiet({ postData:{ contents:JSON.stringify({ action:'markPrint
 assert(mpC.status==='success'&&mpC.sheetName==='Cookie Orders','13e: markPrinted updates the exact channel tab');
 global._extraOrderSourcesJson = null;
 console.log('TEST 13 done. passed='+passed+' failed='+failed);
+
+// ====== TEST 14: เปิด/ปิดรับ Hotel Order ======
+console.log('--- TEST 14: hotel intake pause ---');
+const orders14 = new SimulatedSheet('Orders', [], 1306309405);
+global._testSpreadsheet = new SimulatedSpreadsheet([orders14]);
+global._savedProps = {};
+const cache14 = {};
+global.CacheService = { getScriptCache:()=>({ get:k=>cache14[k]||null, put:(k,v)=>{ cache14[k]=v; } }) };
+const syncKey14 = 'mana_rsv_sheet_sync_v1';
+cache14[syncKey14] = '1';
+const realNow14 = Date.now, t14 = realNow14();
+const post14 = body => doPostQuiet({ postData:{ contents:JSON.stringify(body) } });
+const guest14 = (orderId, extra) => post14(Object.assign({ source:'HOTEL', roomNumber:'1201', name:'Guest', items:[{name:'Tea',quantity:1}], price:50, orderId:orderId, payment:'Cash' }, extra||{}));
+const slip14 = { data:Buffer.from('slip').toString('base64'), mime:'image/jpeg' };
+const pause14 = extra => post14(Object.assign({ action:'setHotelIntake', open:false, reason:'ครัวแน่น / ออเดอร์ล้น', supervisorName:'ผจก.แนน', supervisorCode:'sup-9999', screen:'Kitchen KDS' }, extra||{}));
+const kds14 = () => doGet({ parameter:{ action:'getOrders', skipSync:'1' } });
+const guestState14 = () => doGet({ parameter:{ action:'getHotelIntake' } }).hotelIntake;
+
+// 14a: ค่าเริ่มต้น (ยังไม่เคยกด) = เปิดรับ
+assert(guestState14().open===true&&kds14().hotelIntake.open===true,'14a: intake is open by default');
+assert(guest14('MN-14-OPEN').status==='success','14a: open intake accepts orders');
+
+// 14b: ต้องเป็นรหัสหัวหน้างานเท่านั้น รหัส KDS ของพนักงานใช้ไม่ได้
+assert(pause14({ supervisorCode:'' }).message==='Supervisor authorization failed','14b: pausing without the supervisor code is refused');
+assert(pause14({ supervisorCode:undefined, token:'test-kds-token' }).message==='Supervisor authorization failed','14b: the staff KDS token cannot pause');
+assert(pause14({ supervisorCode:'test-kds-token' }).message==='Supervisor authorization failed','14b: the KDS token is not a supervisor code');
+assert(pause14({ reason:'' }).status==='error'&&pause14({ supervisorName:'' }).status==='error'&&pause14({ open:'false' }).status==='error','14b: reason, name and a boolean are required');
+global._supervisorCancelCode = null;
+assert(/Separate supervisor code/.test(pause14({ supervisorCode:'test-kds-token' }).message),'14b: without a separate supervisor code the staff token cannot stand in');
+global._supervisorCancelCode = 'test-kds-token';
+assert(/Separate supervisor code/.test(pause14({ supervisorCode:'test-kds-token' }).message),'14b: a supervisor code equal to the staff token is refused');
+global._supervisorCancelCode = 'sup-9999';
+assert(guestState14().open===true,'14b: refused presses change nothing');
+
+// 14c: ปิดแล้วออเดอร์ที่ยิงตรงเข้าเซิร์ฟเวอร์ไม่ถูกบันทึก
+Date.now = () => t14;
+const paused14 = pause14();
+assert(paused14.status==='success'&&paused14.changed===true&&paused14.hotelIntake.open===false&&paused14.hotelIntake.by==='ผจก.แนน','14c: supervisor pauses intake');
+const closedAt14 = Date.parse(paused14.hotelIntake.closedAt);
+Date.now = () => closedAt14 + 1000;
+const rows14 = orders14.getLastRow();
+const blocked14 = guest14('MN-14-CASH');
+assert(blocked14.status==='error'&&blocked14.code==='intake_closed'&&blocked14.hotelIntake.open===false,'14c: unpaid order is refused with a code');
+assert(guest14('MN-14-NOSRC',{ source:undefined }).code==='intake_closed','14c: order without a source is still a hotel order');
+assert(orders14.getLastRow()===rows14,'14c: refused orders are not written to the sheet');
+assert(guest14('MN-14-OPEN').duplicate===true,'14c: resending an accepted order still succeeds');
+const pub14 = guestState14();
+assert(pub14.open===false&&pub14.graceSecondsLeft>590&&pub14.graceSecondsLeft<=600&&pub14.by===undefined&&pub14.reason===undefined,'14c: guests get only the state and remaining grace');
+assert(guest14('CK-14',{ action:'createCookieOrder', syncToken:'sync-secret', source:undefined }).status==='success','14c: cookie orders are unaffected');
+assert(post14({ action:'historicalOrder', user:global._devUser, pass:global._devPass, roomNumber:'1', phone:'0812345678', occurredAt:new Date(t14-60000).toISOString(), status:'Completed', payment:'Cash', price:80, orderId:'MN-14-HIST', items:[{name:'Cake',quantity:1,price:80}] }).status==='success','14c: staff can still record past orders');
+
+// 14d: ผ่อนผัน 10 นาทีเฉพาะออเดอร์ที่แนบสลิป พร้อมป้าย
+Date.now = () => closedAt14 + 9*60000 + 59000;
+assert(guest14('MN-14-PAID',{ slip:slip14, payment:'Thai QR' }).status==='success','14d: slip order inside 10 minutes is accepted');
+assert(guest14('MN-14-LATE-CASH').code==='intake_closed','14d: unpaid order inside 10 minutes is refused');
+const again14 = pause14({ supervisorName:'อีกจอ' });
+assert(again14.changed===false&&again14.hotelIntake.by==='ผจก.แนน'&&Date.parse(again14.hotelIntake.closedAt)===closedAt14,'14d: pausing twice does not extend the grace');
+Date.now = () => closedAt14 + 10*60000;
+assert(guest14('MN-14-PAID-LATE',{ slip:slip14, payment:'Thai QR' }).code==='intake_closed','14d: slip order at 10 minutes is refused');
+assert(guest14('MN-14-PAID',{ slip:slip14, payment:'Thai QR' }).duplicate===true,'14d: resending the accepted slip order still succeeds');
+const list14 = kds14().orders;
+const paidOrder14 = list14.find(o=>o.orderId==='MN-14-PAID');
+assert(paidOrder14.paidBeforePause===true&&paidOrder14.bookingMeta===null,'14d: KDS gets the badge flag without fake booking data');
+assert(list14.filter(o=>o.paidBeforePause).length===1,'14d: only that order carries the badge');
+post14({ action:'acceptOrder', orderId:'MN-14-PAID', kitchenNote:'รีบ', token:'test-kds-token' });
+const accepted14 = kds14().orders.find(o=>o.orderId==='MN-14-PAID');
+assert(accepted14.paidBeforePause===true&&accepted14.bookingMeta.kitchenNote==='รีบ','14d: the badge survives accepting with a kitchen note');
+
+// 14e: ไม่เปิดเอง แม้ข้ามวัน ต้องมีคนกดเปิด
+Date.now = () => closedAt14 + 3*24*3600000;
+assert(guestState14().open===false&&guest14('MN-14-3DAYS').code==='intake_closed','14e: intake stays closed until someone opens it');
+assert(post14({ action:'setHotelIntake', open:true, supervisorName:'ผจก.แนน', supervisorCode:'nope' }).status==='error','14e: reopening also needs the supervisor code');
+Date.now = realNow14;
+const reopened14 = post14({ action:'setHotelIntake', open:true, supervisorName:'ผจก.แนน', supervisorCode:'sup-9999', screen:'CRM KDS' });
+assert(reopened14.hotelIntake.open===true&&guestState14().open===true&&guest14('MN-14-AFTER').status==='success','14e: reopening accepts orders again');
+const log14 = global._testSpreadsheet.getSheetByName('Hotel Intake Log').getDataRange().getValues();
+assert(log14.length===3&&log14[1][1]==='ปิดรับ'&&log14[1][2]==='ครัวแน่น / ออเดอร์ล้น'&&log14[2][1]==='เปิดรับ'&&log14[2][4]==='CRM KDS','14e: only real changes are logged');
+
+// 14f: Script Properties ใช้ไม่ได้ (โควตาหมด) ต้องไม่ทำให้ KDS หรือการรับออเดอร์ล่ม
+Object.keys(cache14).forEach(k=>{ if(k!==syncKey14) delete cache14[k]; });
+global._propsDown = true;
+const err14 = console.error; console.error = () => {};
+assert(kds14().status==='success'&&guest14('MN-14-QUOTA').status==='success','14f: a properties outage does not stop the KDS or orders');
+console.error = err14; global._propsDown = false;
+const readsFor = () => { global._propReads=0; kds14(); return global._propReads; };
+const few14 = readsFor();
+for (let i=0;i<20;i++) guest14('MN-14-MANY-'+i);
+assert(readsFor()<=few14,'14f: getOrders property reads do not grow with the number of orders');
+delete global.CacheService;
+console.log('TEST 14 done. passed='+passed+' failed='+failed);
 
 console.log('TOTAL: passed='+passed+' failed='+failed);
 if (failed) process.exitCode = 1;
