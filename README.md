@@ -65,9 +65,16 @@ POST ไปที่ `CONFIG.appsScriptUrl` โดยส่ง `roomNumber`, `na
 
 `GET ?action=getDailySalesSummary&date=YYYY-MM-DD` สรุปออร์เดอร์ Completed ตามเวลาไทย (Asia/Bangkok) และแยกตามช่องทางชำระเงิน; `POST` `{action:"closeDailySales", date:"YYYY-MM-DD", token:"..."}` บันทึก snapshot ลงแท็บ `Daily Sales Closing` โดยปิดได้เฉพาะวันปัจจุบัน เมื่อมีออร์เดอร์ที่ยังไม่เสร็จหรือออร์เดอร์ Completed ที่ไม่มีราคาถูกต้อง ระบบจะปฏิเสธการปิดรอบ เมื่อปิดแล้วจะไม่รับออร์เดอร์ใหม่ของวันนั้น ยอดสรุปเป็นราคาทั้งออเดอร์ และไม่ลดตามการยกเลิกรายการเดี่ยว ทั้งการยกเลิกรายการและปิดรอบต้องส่งค่า Script Property `KDS_ACTION_TOKEN` ที่ตั้งไว้อย่างลับใน Apps Script; ห้ามบันทึก token ลงในซอร์สสาธารณะ
 
+**เปิด/ปิดรับ Hotel Order:** ปุ่มบนจอ KDS ทั้งสองจอส่ง `POST` `{action:"setHotelIntake", open, reason, supervisorName, supervisorCode}` และเก็บสถานะใน Script Property `HOTEL_INTAKE_JSON` ที่เดียว ทุกครั้งที่สถานะเปลี่ยนจะบันทึกลงแท็บ `Hotel Intake Log`
+
+- ใช้ได้เฉพาะ Supervisor/BOM: ต้องตั้ง Script Property `SUPERVISOR_CANCEL_CODE` และต้องต่างจาก `KDS_ACTION_TOKEN` ไม่เช่นนั้นระบบปฏิเสธ
+- ระหว่างปิดรับ เซิร์ฟเวอร์ปฏิเสธออร์เดอร์โรงแรมใหม่ด้วย `code:"intake_closed"` ยกเว้น 10 นาทีแรกที่รับเฉพาะออร์เดอร์ที่แนบสลิป และติดป้าย "จ่ายก่อนปิดรับ" (`paidBeforePause:true` ใน `getOrders`)
+- ระบบไม่เปิดเอง แม้ข้ามวัน ต้องมีคนกดเปิด ออร์เดอร์ที่รับไว้แล้ว คิวจอง และคุกกี้ไม่ได้รับผลกระทบ
+- เว็บแขกถาม `GET ?action=getHotelIntake` ซึ่งส่งเฉพาะ `open` และ `graceSecondsLeft`
+
 **สลิปโอนเงิน:** ออเดอร์ที่แนบ `slip: {data(base64), mime}` จะถูกบันทึกลง Google Drive โฟลเดอร์ `MANA In-Room Slips` (สร้างอัตโนมัติ ไฟล์เป็นส่วนตัว ไม่แชร์สาธารณะ) และเก็บลิงก์ในคอลัมน์ `Slip` ของแถวแรกของออเดอร์ — รับเฉพาะ JPEG/PNG/WebP ไม่เกิน 5 MB; `getOrders` ส่ง `slip` ให้ KDS แสดงปุ่ม "ดูสลิป"
 
-**ขั้นตอน Deploy (ต้องทำครบ):** วาง `OrderSystem.gs` และ `ImageUpload.gs` (2 ไฟล์) ใน Apps Script ของชีต → ตั้ง Script Property `KDS_ACTION_TOKEN` → Deploy → Manage deployments → Edit → New version (ครั้งแรกจะขออนุญาตสิทธิ์ Google Drive ให้กดอนุญาต)
+**ขั้นตอน Deploy (ต้องทำครบ):** วาง `OrderSystem.gs` และ `ImageUpload.gs` (2 ไฟล์) ใน Apps Script ของชีต → ตั้ง Script Property `KDS_ACTION_TOKEN` และ `SUPERVISOR_CANCEL_CODE` (ห้ามใช้ค่าเดียวกัน) → Deploy → Manage deployments → Edit → New version (ครั้งแรกจะขออนุญาตสิทธิ์ Google Drive ให้กดอนุญาต)
 
 หน้าจอ KDS ภายนอกไม่ได้อยู่ในซอร์สชุดนี้ แต่มี Printer Bridge ด้านล่างสำหรับส่งใบครัวและใบเสร็จไปยังเครื่องพิมพ์ LAN
 

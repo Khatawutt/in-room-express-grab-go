@@ -856,7 +856,7 @@ button, .card, .pick, .chip, .pay-opt, .slip-drop {
 .cp-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .cp-actions .btn { min-height: 42px; text-decoration: none; font-size: 13.5px; }
 .co-closed-note { font-size: 12.5px; text-align: center; padding: 8px 10px; border-radius: var(--a-ir); background: rgba(243, 156, 18, 0.14); border: 1px solid rgba(243, 156, 18, 0.45); color: var(--a-text); line-height: 1.4; }
-.co-closed-note a { color: var(--a-price); font-weight: 700; text-decoration: underline; }
+.co-closed-note a { color: var(--a-price); font-weight: 700; text-decoration: underline; white-space: nowrap; }
 
 /* Skeleton Loading */
 @keyframes shimmer { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
