@@ -432,6 +432,20 @@ function dateKey_(value, timezone) {
   return timestamp == null ? '' : Utilities.formatDate(new Date(timestamp), timezone, 'yyyy-MM-dd');
 }
 
+// Google Sheets แปลงข้อความ "2026-12-27 17:00" เป็นชนิดวันที่เอง getValues จึงคืน Date
+// คืนเป็น "yyyy-MM-dd HH:mm" (หรือ "yyyy-MM-dd" ถ้าไม่มีเวลา) เสมอ เพื่อให้เทียบวันนัดได้
+function scheduledText_(value) {
+  if (value instanceof Date) {
+    if (isNaN(value.getTime())) return '';
+    const day = Utilities.formatDate(value, DAILY_SALES_TIMEZONE, 'yyyy-MM-dd');
+    const time = Utilities.formatDate(value, DAILY_SALES_TIMEZONE, 'HH:mm');
+    return time === '00:00' ? day : day + ' ' + time;
+  }
+  const text = String(value || '').trim();
+  const dmy = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(.*)$/);
+  return dmy ? dmy[3] + '-' + dmy[2].padStart(2, '0') + '-' + dmy[1].padStart(2, '0') + dmy[4] : text;
+}
+
 function todayDateKey_() {
   return Utilities.formatDate(new Date(), DAILY_SALES_TIMEZONE, 'yyyy-MM-dd');
 }
@@ -501,7 +515,7 @@ function dailySalesSummary_(sheet, date, sourceFilter) {
       }
       order.statuses.push(String(row[map.status] || '').trim().toLowerCase());
       if (!order.scheduledFor && map.scheduledFor != null && row[map.scheduledFor]) {
-        order.scheduledFor = String(row[map.scheduledFor] || '').trim();
+        order.scheduledFor = scheduledText_(row[map.scheduledFor]);
       }
       if (order.price == null && map.price != null && row[map.price] !== '') {
         order.price = toSatang_(row[map.price]);
@@ -697,7 +711,7 @@ function monthlySalesSummary_(sheet, year, month, sourceFilter) {
       }
       order.statuses.push(String(row[map.status] || '').trim().toLowerCase());
       if (!order.scheduledFor && map.scheduledFor != null && row[map.scheduledFor]) {
-        order.scheduledFor = String(row[map.scheduledFor] || '').trim();
+        order.scheduledFor = scheduledText_(row[map.scheduledFor]);
       }
       if (order.price == null && map.price != null && row[map.price] !== '') order.price = toSatang_(row[map.price]);
       ['subtotal', 'serviceCharge', 'vat'].forEach(field => {
@@ -1990,7 +2004,7 @@ function getOrders_(sheet, options) {
           vat: map.vat == null ? '' : shown[map.vat],
           source: source,
           queueNo: map.queueNo == null ? '' : String(row[map.queueNo] || '').trim(),
-          scheduledFor: map.scheduledFor == null ? '' : String(row[map.scheduledFor] || '').trim(),
+          scheduledFor: map.scheduledFor == null ? '' : scheduledText_(row[map.scheduledFor]),
           bookingMeta: bookingMeta,
           acceptedAt: map.acceptedAt == null ? '' : String(shown[map.acceptedAt] || '').trim(),
           rowIndex: i + 1,
@@ -2020,7 +2034,7 @@ function getOrders_(sheet, options) {
       if (!order.serviceCharge && map.serviceCharge != null) order.serviceCharge = shown[map.serviceCharge] || '';
       if (!order.vat && map.vat != null) order.vat = shown[map.vat] || '';
       if (!order.queueNo && map.queueNo != null && row[map.queueNo]) order.queueNo = String(row[map.queueNo]).trim();
-      if (!order.scheduledFor && map.scheduledFor != null && row[map.scheduledFor]) order.scheduledFor = String(row[map.scheduledFor]).trim();
+      if (!order.scheduledFor && map.scheduledFor != null && row[map.scheduledFor]) order.scheduledFor = scheduledText_(row[map.scheduledFor]);
       if (!order.bookingMeta && map.bookingMeta != null && row[map.bookingMeta]) order.bookingMeta = parseBookingMeta_(row[map.bookingMeta]);
       if (!order.acceptedAt && map.acceptedAt != null && shown[map.acceptedAt]) order.acceptedAt = String(shown[map.acceptedAt]).trim();
     }
@@ -2142,7 +2156,7 @@ function getOrderStatus_(sheet, orderId) {
       source: map.source == null || !firstRow[map.source] ? loc.defaultSource : normalizeSource_(firstRow[map.source]),
       queueNo: map.queueNo == null ? '' : String(firstRow[map.queueNo] || '').trim(),
       acceptedAt: map.acceptedAt == null ? '' : String(firstShown[map.acceptedAt] || '').trim(),
-      scheduledFor: map.scheduledFor == null ? '' : String(firstRow[map.scheduledFor] || '').trim(),
+      scheduledFor: map.scheduledFor == null ? '' : scheduledText_(firstRow[map.scheduledFor]),
       assignedTable: meta && meta.assignedTable ? String(meta.assignedTable) : '',
       cancelReason: cancelReason
     }

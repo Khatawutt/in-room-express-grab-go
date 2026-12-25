@@ -647,6 +647,20 @@ updateStatus_(sheet11, { orderId:'MN-H2', status:'Completed' });
 updateStatus_(sheet11, { orderId:'RT-261223-001', status:'Completed' });
 const sum11 = dailySalesSummary_(sheet11, todayDateKey_());
 assert(sum11.pendingOrderCount===0&&sum11.scheduledOrderCount===1,'11h: future Scheduled booking does not block today closing');
+// Google Sheets เก็บวันนัดเป็น Date จริง ไม่ใช่ข้อความ
+const map11 = headerMap_(getSourceSheet_('RESERVATION', false, sheet11));
+const rsv11 = getSourceSheet_('RESERVATION', false, sheet11);
+const future11 = rsv11.data.find((r, i) => i > 0 && r[map11.status] === 'Scheduled');
+const original11 = future11[map11.scheduledFor];
+const day11 = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
+future11[map11.scheduledFor] = new Date(day11 + 'T17:00:00+07:00');
+const sumDate11 = dailySalesSummary_(sheet11, todayDateKey_());
+assert(sumDate11.pendingOrderCount===0&&sumDate11.scheduledOrderCount===1,'11h: booking date stored as a Date does not block closing');
+assert(getOrders_(sheet11).orders.some(o => o.scheduledFor === day11 + ' 17:00'),'11h: getOrders returns a Date as yyyy-MM-dd HH:mm');
+assert(scheduledText_('31/12/2026')==='2026-12-31'&&scheduledText_(new Date('2026-12-31T00:00:00+07:00'))==='2026-12-31','11h: d/M/yyyy text and date-only cells become ISO');
+future11[map11.scheduledFor] = new Date(todayDateKey_() + 'T17:00:00+07:00');
+assert(dailySalesSummary_(sheet11, todayDateKey_()).pendingOrderCount===1,'11h: a booking due today still blocks closing');
+future11[map11.scheduledFor] = original11;
 const close11 = closeDailySales_(sheet11, { date: todayDateKey_() });
 assert(close11.status==='success'&&close11.summary.closed,'11h: daily close succeeds while future booking is Scheduled');
 
