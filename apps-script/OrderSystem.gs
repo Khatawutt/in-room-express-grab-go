@@ -2486,7 +2486,7 @@ function doPost(e) {
       if (data.action === 'closeDailySales') return closeDailySales_(sheet, data);
       if (data.action === 'closeMonthlySales') return closeMonthlySales_(sheet, data);
       if (data.action === 'historicalOrder') return appendHistoricalOrder_(sheet, data);
-      return appendOrder_(sheet, data);
+      return appendOrder_(sheet, data, { source: 'HOTEL' });
     } finally {
       try {
         SpreadsheetApp.flush();

@@ -850,6 +850,8 @@ const guestState14 = () => doGet({ parameter:{ action:'getHotelIntake' } }).hote
 // 14a: ค่าเริ่มต้น (ยังไม่เคยกด) = เปิดรับ
 assert(guestState14().open===true&&kds14().hotelIntake.open===true,'14a: intake is open by default');
 assert(guest14('MN-14-OPEN').status==='success','14a: open intake accepts orders');
+const spoofOpen14 = guest14('MN-14-OPEN-SPOOF',{ source:'COOKIE' });
+assert(spoofOpen14.status==='success'&&spoofOpen14.source==='HOTEL'&&spoofOpen14.sheetName==='Orders','14a: direct guest POST without action always forces source=HOTEL');
 
 // 14b: ต้องเป็นรหัสหัวหน้างานเท่านั้น รหัส KDS ของพนักงานใช้ไม่ได้
 assert(pause14({ supervisorCode:'' }).message==='Supervisor authorization failed','14b: pausing without the supervisor code is refused');
@@ -873,6 +875,8 @@ const rows14 = orders14.getLastRow();
 const blocked14 = guest14('MN-14-CASH');
 assert(blocked14.status==='error'&&blocked14.code==='intake_closed'&&blocked14.hotelIntake.open===false,'14c: unpaid order is refused with a code');
 assert(guest14('MN-14-NOSRC',{ source:undefined }).code==='intake_closed','14c: order without a source is still a hotel order');
+assert(guest14('MN-14-SPOOF-COOKIE',{ source:'COOKIE' }).code==='intake_closed','14c: direct guest POST cannot spoof source=COOKIE to bypass hotel intake pause');
+assert(guest14('MN-14-SPOOF-RSV',{ source:'RESERVATION' }).code==='intake_closed','14c: direct guest POST cannot spoof source=RESERVATION to bypass hotel intake pause');
 assert(orders14.getLastRow()===rows14,'14c: refused orders are not written to the sheet');
 assert(guest14('MN-14-OPEN').duplicate===true,'14c: resending an accepted order still succeeds');
 const pub14 = guestState14();
