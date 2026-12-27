@@ -25,3 +25,14 @@ Use the staff photo editor in the app to crop and upload photos. The editor requ
 ## FoodStory exports
 
 The optional FoodStory scraper and its tests are under `tools/foodstory-scrape/`. Its scheduled GitHub Actions workflow is at `.github/workflows/scrape_foodstory_modal.yml`. Configure `FOODSTORY_USERNAME` and `FOODSTORY_PASSWORD` as repository Actions secrets; do not put account credentials in source files.
+
+## Hotel Order: เปิดขาย / งดขายจาก KDS (รุ่น Development)
+- เปิด KDS รัชโยธิน → **จัดการเมนู** → ค้นชื่อหรือรหัส → **งดขาย** / **เปิดขาย** → ยืนยันด้วยรหัส KDS เดิม
+- บันทึกเฉพาะคอลัมน์ Status ในแท็บต้นฉบับ MANA Ratchayothin Database - Menu_Master; ไม่แก้ชื่อ ราคา รูป หรือแท็บ Export; เมนูที่เลิกขายถาวรไม่สามารถเปิดผ่านปุ่มนี้
+- หน้า QR โรงแรมตรวจสถานะทุก 30 วินาทีและเมื่อกลับเข้าแอป โดยตรงจาก Apps Script; ระบบตรวจซ้ำตอนรับออเดอร์ที่มีรหัสเมนู
+- หากลูกค้าเลือกไว้ก่อนงดขาย ให้แสดงคำเตือนและซ่อน QR จนกว่าจะนำรายการออก หากโอนแล้วสามารถแนบสลิปได้: เก็บเป็น Pending พร้อมข้อความตรวจสอบเมนูก่อนรับ ห้ามถือว่าเป็นการคืนเงินหรือยืนยันว่าจะทำอาหารได้
+- ออเดอร์เดิมที่รับแล้วไม่แก้ไข; คิวจอง/คุกกี้ใช้ workflow เดิม
+- ระบบใดที่อ่านสถานะจาก Master เดียวกันอาจเห็นการเปลี่ยนแปลงด้วย; ไม่ได้แก้ FoodStory
+- ทดสอบจำลอง: `node test_menu_admin.js`, `node test_ordersystem.js`, `node test_hotel_menu_guest.js`, `node restaurant-kds/test_kds_print.js` และชุด cache/pricing/menu/source/SW
+- ก่อนปล่อยจริง: ยืนยัน QR host ที่แขกใช้อยู่และ KDS ที่ร้านเปิดจริง; ให้อนุมัติการ deploy; ติดตั้งทั้ง OrderSystem.gs และ ImageUpload.gs เป็นเวอร์ชันใหม่ของ Apps Script เดิม; จากนั้นปล่อย guest/KDS ผ่าน hosting เดิมในช่วงที่ปลอดภัย ตรวจเปิด/งดขายบนเมนูที่อนุมัติ และเปิดกลับทันที ตรวจด้วยมือถือหน้า QR และยืนยันว่าออเดอร์เดิมไม่เปลี่ยน ห้ามสร้างออเดอร์/ชำระเงินจริงเพื่อ QA
+- Rollback: คืน Apps Script deployment และ guest/KDS ไปเวอร์ชันก่อนหน้า; คืนเฉพาะสถานะเมนูทดสอบที่ได้รับอนุมัติ หากเปลี่ยนไว้

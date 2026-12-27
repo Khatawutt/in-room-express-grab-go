@@ -551,6 +551,7 @@
 
         <div class="actions">
             <button id="intake-btn" type="button" onclick="openIntakeModal()" class="tool-btn hidden"></button>
+            <button id="menu-status-btn" type="button" class="tool-btn" onclick="openMenuStatusModal()">🍽 จัดการเมนู</button>
             <button id="audio-btn" onclick="enableAudio()" class="tool-btn attention">
                 <span id="audio-icon">🔔</span> <span id="audio-status">เปิดเสียงเตือน</span>
             </button>
@@ -733,6 +734,25 @@
                 <button type="button" class="btn btn-print" onclick="closeSupervisorCancel()">กลับ</button>
                 <button type="button" id="sup-submit-btn" class="btn btn-cancel" onclick="submitSupervisorCancel()">ยืนยันยกเลิก (หัวหน้างาน)</button>
             </div>
+        </div>
+    </div>
+
+    <!-- Manage item-level availability, not already placed orders -->
+    <div id="menu-status-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="menu-status-title">
+        <div class="modal-backdrop" onclick="closeMenuStatusModal()"></div>
+        <div class="modal-panel">
+            <div class="modal-head"><div><div class="room-label">HOTEL ORDER · RATCHAYOTHIN</div>
+                <h2 id="menu-status-title">เปิดขาย / งดขายรายเมนู</h2>
+                <p>เปลี่ยนเฉพาะสถานะเมนู ไม่ยกเลิกออเดอร์ที่รับแล้ว</p></div>
+                <button type="button" class="icon-x" onclick="closeMenuStatusModal()" aria-label="ปิด">✕</button>
+            </div>
+            <div style="padding:12px;display:flex;gap:8px">
+                <input id="menu-status-search" type="search" placeholder="ค้นหาชื่อเมนู / รหัส" aria-label="ค้นหาเมนู" oninput="renderMenuStatusList()" style="flex:1;min-width:0;padding:10px">
+                <button class="btn btn-print" type="button" onclick="loadMenuStatus()">รีเฟรช</button>
+            </div>
+            <div id="menu-status-message" role="status" style="padding:0 12px"></div>
+            <div id="menu-status-list" style="max-height:50vh;overflow:auto;padding:0 12px"></div>
+            <div class="modal-foot"><button type="button" class="btn btn-print" onclick="closeMenuStatusModal()">ปิด</button></div>
         </div>
     </div>
 
@@ -1354,6 +1374,68 @@
             document.getElementById('clock').innerText = formatClock(new Date());
         }
 
+        /* ---------- Hotel item availability ---------- */
+        let menuStatusItems = [], menuStatusBusy = false;
+        const menuStatusReady = 'พร้อมขาย', menuStatusPaused = 'งดขายชั่วคราว';
+        function menuStatusMessage(message) { document.getElementById('menu-status-message').textContent = message || ''; }
+        function openMenuStatusModal() {
+            document.getElementById('menu-status-modal').classList.remove('hidden');
+            document.getElementById('menu-status-search').value = '';
+            loadMenuStatus();
+        }
+        function closeMenuStatusModal() {
+            if (!menuStatusBusy) document.getElementById('menu-status-modal').classList.add('hidden');
+        }
+        function renderMenuStatusList() {
+            const q = document.getElementById('menu-status-search').value.trim().toLowerCase();
+            const list = document.getElementById('menu-status-list');
+            list.textContent = '';
+            const visible = menuStatusItems.filter(i => [i.id, i.name, i.category].join(' ').toLowerCase().includes(q));
+            visible.sort((a,b) => Number(b.status === menuStatusPaused) - Number(a.status === menuStatusPaused));
+            for (const item of visible) {
+                const row = document.createElement('div');
+                row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid #ddd';
+                const label = document.createElement('div');
+                const title = document.createElement('strong'); title.textContent = item.name + ' · ' + item.id;
+                const status = document.createElement('div'); status.textContent = item.status + ' · ' + item.category;
+                label.append(title, status);
+                const btn = document.createElement('button'); btn.type = 'button';
+                btn.className = 'btn ' + (item.status === menuStatusReady ? 'btn-cancel' : 'btn-done');
+                btn.textContent = item.status === menuStatusReady ? 'งดขาย' : 'เปิดขาย';
+                btn.disabled = menuStatusBusy || ![menuStatusReady, menuStatusPaused].includes(item.status);
+                btn.addEventListener('click', () => setMenuStatus(item));
+                row.append(label, btn); list.append(row);
+            }
+            if (!visible.length) list.textContent = 'ไม่พบเมนู';
+        }
+        async function loadMenuStatus() {
+            if (menuStatusBusy) return;
+            menuStatusBusy = true; menuStatusItems = []; renderMenuStatusList(); menuStatusMessage('กำลังโหลดสถานะจาก Menu Master…');
+            try {
+                const response = await fetch(SCRIPT_URL + '?action=getHotelMenuAvailability&_=' + Date.now(), {cache:'no-store'});
+                const result = await response.json();
+                if (!response.ok || result.status !== 'success' || !Array.isArray(result.menus)) throw new Error(result.message || 'ไม่พบสถานะเมนู');
+                menuStatusItems = result.menus;
+                menuStatusMessage('ค้นหาเมนูแล้วกดเปิดขายหรือหยุดขาย');
+            } catch (error) { menuStatusMessage('โหลดไม่สำเร็จ: ' + translateApiError(error.message)); }
+            finally { menuStatusBusy = false; renderMenuStatusList(); }
+        }
+        async function setMenuStatus(item) {
+            if (menuStatusBusy || ![menuStatusReady, menuStatusPaused].includes(item.status)) return;
+            const status = item.status === menuStatusReady ? menuStatusPaused : menuStatusReady;
+            if (!window.confirm(status + ' — ' + item.name + ' (' + item.id + ')?')) return;
+            const token = getActionToken();
+            if (!token) return;
+            menuStatusBusy = true; renderMenuStatusList(); menuStatusMessage('กำลังบันทึก…');
+            try {
+                const result = await postAction({ action:'setHotelMenuAvailability', id:item.id, expectedStatus:item.status, status, token }, 'บันทึกไม่สำเร็จ');
+                if (!Array.isArray(result.menus)) throw new Error('ไม่พบสถานะที่บันทึก');
+                menuStatusItems = result.menus;
+                menuStatusMessage('บันทึกแล้ว: ' + item.name + ' — ' + status);
+            } catch (error) { menuStatusItems = []; menuStatusMessage('บันทึกไม่สำเร็จ: ' + error.message + ' · กดรีเฟรชก่อนลองใหม่'); }
+            finally { menuStatusBusy = false; renderMenuStatusList(); }
+        }
+
         /* ---------- เปิด/ปิดรับ Hotel Order ---------- */
         let hotelIntake = null;          // null = Apps Script ยังเป็นรุ่นที่ไม่มีปุ่มนี้ ให้ซ่อนปุ่ม
         let intakeRevision = 0;          // กันคำตอบ getOrders ที่ถามไว้ก่อนกดปุ่มมาทับสถานะใหม่
@@ -1526,7 +1608,9 @@
         }
 
         function paidBeforePauseBadgeHtml(order) {
-            return order.paidBeforePause === true ? '<span class="badge badge-paid-early">💳 จ่ายก่อนปิดรับ</span>' : '';
+            const meta = bookingMetaOf(order);
+            const unavailable = meta && Array.isArray(meta.unavailablePaidItems) && meta.unavailablePaidItems.length;
+            return (order.paidBeforePause === true ? '<span class="badge badge-paid-early">💳 จ่ายก่อนปิดรับ</span>' : '') + (unavailable ? '<span class="badge badge-paid-early">⚠️ โอนแล้ว · เมนูงดขาย ตรวจสอบก่อนรับ</span>' : '');
         }
 
         function statusLabelHtml(status) {

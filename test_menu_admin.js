@@ -255,5 +255,28 @@ const good = extra => Object.assign({
   check('no dev credentials in source', !/pass-test|dev-test/.test(app + gs));
 }
 
+
+// 8. Hotel KDS item status: real source row, staff authorization, stale action and no export overwrite.
+{
+  const { source, exp, book } = makeBook(6);
+  const props = { ...PROPS, KDS_ACTION_TOKEN: 'staff-test' };
+  const { ctx } = loadContext(book, props);
+  const status = (id, expectedStatus, next, token='staff-test') => post(ctx, {action:'setHotelMenuAvailability', id, expectedStatus, status:next, token});
+  const read = () => ctx.doGet({parameter:{action:'getHotelMenuAvailability'}}).body;
+  const formula = exp.formulas['2,1'];
+  check('availability exposes only menu ID/name/category/status', read().menus.length === 6 && Object.keys(read().menus[0]).sort().join(',') === 'category,id,name,status');
+  check('staff token required', status('M001','พร้อมขาย','งดขายชั่วคราว','wrong').status === 'error' && source.rows[5][1] === 'พร้อมขาย');
+  check('pause item writes only Master status', status('M001','พร้อมขาย','งดขายชั่วคราว').status === 'success' && source.rows[5][1] === 'งดขายชั่วคราว' && source.rows[6][1] === 'พร้อมขาย');
+  check('fresh read sees paused status', read().menus.find(i=>i.id==='M001').status==='งดขายชั่วคราว');
+  check('stale KDS update rejected', status('M001','พร้อมขาย','งดขายชั่วคราว').status === 'error');
+  check('paused and unknown IDs unavailable; existing legacy orders unchanged', ctx.unavailableHotelItems_({items:[{id:'M001'},{id:'M999'},{id:'M002'}]}).length===2 && ctx.unavailableHotelItems_({items:[{name:'legacy'}]}).length===0);
+  check('resume returns exact source status', status('M001','งดขายชั่วคราว','พร้อมขาย').status === 'success' && source.rows[5][1] === 'พร้อมขาย');
+  check('resumed ID is orderable', ctx.unavailableHotelItems_({items:[{id:'M001'}]}).length===0);
+  source.rows[7][1]='ยกเลิกขาย';
+  check('retired item not reactivated', status('M003','งดขายชั่วคราว','พร้อมขาย').status==='error' && source.rows[7][1]==='ยกเลิกขาย');
+  check('invalid arbitrary status rejected', status('M002','พร้อมขาย','invalid').status === 'error');
+  check('export formula untouched', exp.formulas['2,1'] === formula && exp.rows[1][1] === 'พร้อมขาย');
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

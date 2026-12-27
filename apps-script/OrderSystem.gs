@@ -1668,7 +1668,14 @@ function appendOrder_(sheet, data, options) {
 
   // เช็กหลังตรวจออเดอร์ซ้ำ: ออเดอร์ที่รับไปแล้วแต่มือถือแขกส่งซ้ำต้องได้คำตอบว่าสำเร็จ แม้เพิ่งกดปิดรับ
   let paidBeforePause = false;
+  let unavailable = [];
   if (source === 'HOTEL' && !config.historical) {
+    // Recheck source under the order lock. An already-transferred slip is retained
+    // as a Pending exception for manual review, never silently charged or dropped.
+    if (Array.isArray(data.items) && data.items.some(i => i && i.id)) unavailable = unavailableHotelItems_(data);
+    if (unavailable.length && !((data.slip && data.slip.data) || safeDriveSlipUrl_(data.slipUrl))) {
+      return json({ status: 'error', code: 'menu_unavailable', message: 'Menu unavailable / เมนูงดขาย', unavailable });
+    }
     const intake = hotelIntakeState_(true);
     if (!intake.open) {
       const hasSlip = !!((data.slip && data.slip.data) || safeDriveSlipUrl_(data.slipUrl));
@@ -1694,8 +1701,8 @@ function appendOrder_(sheet, data, options) {
   const externalSlipUrl = safeDriveSlipUrl_(data.slipUrl);
   const slipUrl = externalSlipUrl || saveSlip_(data.slip, orderId);
   const slipState = !slipUrl ? 'none' : (slipUrl === SLIP_SAVE_FAILED ? 'failed' : 'saved');
-  const bookingMetaRaw = paidBeforePause
-    ? { paidBeforePause: true }
+  const bookingMetaRaw = (paidBeforePause || unavailable.length)
+    ? Object.assign({}, paidBeforePause ? { paidBeforePause: true } : {}, unavailable.length ? { unavailablePaidItems: unavailable } : {})
     : (config.bookingMeta != null ? config.bookingMeta : data.bookingMeta);
   const bookingMetaText = bookingMetaRaw
     ? (typeof bookingMetaRaw === 'string' ? bookingMetaRaw : JSON.stringify(bookingMetaRaw))
@@ -1711,7 +1718,7 @@ function appendOrder_(sheet, data, options) {
     row[map.room] = room;
     row[map.name] = name;
     if (map.phone != null) row[map.phone] = phone;
-    row[map.menu] = item.name;
+    row[map.menu] = item.name + (unavailable.some(u => u.id === String(data.items[index] && data.items[index].id || '').trim()) ? ' [โอนแล้ว: เมนูงดขาย กรุณาตรวจสอบก่อนรับ]' : '');
     row[map.quantity] = item.quantity;
     row[map.price] = index === 0 ? (data.price == null ? '' : data.price) : '';
     row[map.status] = config.status || 'Pending';
@@ -2424,6 +2431,9 @@ function doGet(e) {
     if (e && e.parameter && e.parameter.action === 'getChannels') {
       return json({ status: 'success', channels: listChannelsInfo_() });
     }
+    if (e && e.parameter && e.parameter.action === 'getHotelMenuAvailability') {
+      return json({ status: 'success', menus: getHotelMenuAvailability_() });
+    }
     if (e && e.parameter && e.parameter.action === 'getHotelIntake') {
       return json({ status: 'success', hotelIntake: hotelIntakeForGuest_() });
     }
@@ -2469,7 +2479,7 @@ function doPost(e) {
     const data = JSON.parse(e.postData.contents);
     if (data.action === 'uploadImage') return handleImageUpload_(data);
     if (data.action === 'addMenuItem') return handleAddMenuItem_(data);
-    const staffActions = ['updateStatus', 'acceptOrder', 'cancelItem', 'markPrinted', 'closeDailySales', 'closeMonthlySales', 'syncReservations', 'setupChannelSheets'];
+    const staffActions = ['updateStatus', 'acceptOrder', 'cancelItem', 'markPrinted', 'closeDailySales', 'closeMonthlySales', 'syncReservations', 'setupChannelSheets', 'setHotelMenuAvailability'];
     if (staffActions.includes(data.action)) requireKdsActionToken_(data);
     else if (data.action === 'rejectOrder') requireSupervisorCancelAuth_(data);
     else if (data.action === 'setHotelIntake') requireHotelIntakeAuth_(data);
@@ -2485,6 +2495,7 @@ function doPost(e) {
     }
     try {
       if (data.action === 'setHotelIntake') return setHotelIntake_(data);
+      if (data.action === 'setHotelMenuAvailability') return setHotelMenuAvailability_(data);
       const sheet = getSheet();
       ensureOrderColumns_(sheet);
       if (data.action === 'setupChannelSheets') return json(setupChannelSheets());

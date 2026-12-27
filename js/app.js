@@ -172,6 +172,16 @@
   applySkin();
 
   const t = () => I18N[S.lang];
+  let menuStatuses = null, menuStatusSupported = true;
+  const menuOnSale = id => !menuStatuses || menuStatuses.get(id) === 'พร้อมขาย';
+  const blockedCart = () => Object.keys(S.cart).filter(id => !menuOnSale(id));
+  const menuStatusUnverified = () => C.orderBackend !== 'supabase' && menuStatusSupported && !menuStatuses;
+  const unavailableButton = () => ({th:'ตรวจสอบเมนู',en:'Check menu availability',zh:'请核对菜品供应情况'})[S.lang] || 'Check menu availability';
+  const saleMessage = () => ({
+    th:'มีเมนูงดขาย กรุณาลบรายการดังกล่าวก่อนชำระเงิน หากโอนแล้วให้แนบสลิปเพื่อให้ร้านตรวจสอบ',
+    en:'An item is unavailable. Remove it before paying. If you already paid, attach the slip so staff can review.',
+    zh:'部分菜品已停售。付款前请移除；若已付款，请上传凭证供员工核对。'
+  })[S.lang] || 'Menu unavailable';
   const byId = () => { if (byId._m !== S.menu) { byId._m = S.menu; byId._v = {}; S.menu.forEach(i => { byId._v[i.id] = i; }); } return byId._v; };
 
   function modifierExtras(item, modsObj) {
@@ -410,7 +420,7 @@
 
   function filtered() {
     const q = S.q.trim().toLowerCase();
-    return S.menu.filter(i => (S.cat === 'ALL' || i.desc === S.cat || (S.cat !== 'Recommend' && (i.alsoIn || []).includes(S.cat))) && (!q ||
+    return S.menu.filter(i => menuOnSale(i.id) && (S.cat === 'ALL' || i.desc === S.cat || (S.cat !== 'Recommend' && (i.alsoIn || []).includes(S.cat))) && (!q ||
       i.name.toLowerCase().includes(q) || (i.name_th || '').toLowerCase().includes(q) || (i.name_en || '').toLowerCase().includes(q) ||
       i.desc.toLowerCase().includes(q) || catLabel(i.desc).toLowerCase().includes(q) || i.id.toLowerCase().includes(q) || (i.name_zh || '').includes(S.q.trim())));
   }
@@ -420,7 +430,7 @@
       'Recommend', 'โปรโมชัน', 'Pizza', 'Appetizer', 'Salad', 'Pasta', 'Steak',
       'ยำ', 'ทอด', 'ย่าง', 'ต้ม', 'ผัด', 'ข้าว', 'นู๊ดเดิ้ล', 'Cake & Bakery', 'น้ำ'
     ];
-    const present = new Set(S.menu.map(i => i.desc));
+    const present = new Set(S.menu.filter(i => menuOnSale(i.id)).map(i => i.desc));
     const orderedPresent = order.filter(c => present.has(c));
     const extras = [...present].filter(c => !order.includes(c));
     return ['ALL', ...orderedPresent, ...extras];
@@ -447,11 +457,11 @@
 
   function topSellerPicks() {
     const sales = S.bestsellers || {};
-    const withSales = S.menu.filter(i => hasImg(i) && Number(sales[i.id]) > 0)
+    const withSales = S.menu.filter(i => menuOnSale(i.id) && hasImg(i) && Number(sales[i.id]) > 0)
       .sort((a, b) => (sales[b.id] || 0) - (sales[a.id] || 0));
-    const featured = Menu.selectFeaturedPicks(S.menu.filter(hasImg), 8);
+    const featured = Menu.selectFeaturedPicks(S.menu.filter(i => menuOnSale(i.id) && hasImg(i)), 8);
     const premium = featured.filter(i => !Menu.isRec(i) && !withSales.includes(i));
-    const rec = S.menu.filter(i => Menu.isRec(i) && hasImg(i) && !withSales.includes(i));
+    const rec = S.menu.filter(i => menuOnSale(i.id) && Menu.isRec(i) && hasImg(i) && !withSales.includes(i));
     const picks = [];
     const seen = new Set();
     [...withSales.slice(0, 3), ...premium, ...withSales.slice(3), ...rec].forEach(item => {
@@ -502,7 +512,7 @@
 
   function itemQty(i) { const c = S.cart[i.id]; return c ? c.qty : 0; }
   function addControl(i, cls) {
-    if (!canOrder()) return '';
+    if (!canOrder() || !menuOnSale(i.id)) return '';
     const q = itemQty(i);
     if (q > 0 && cls === '') {
       return `<span class="mini-stepper" data-stop="1">
@@ -672,7 +682,7 @@
     if (hasBar) return [];
     const sales = S.bestsellers || {};
     return S.menu
-      .filter(i => Menu.stationOf(i) === 'BAR' && hasImg(i) && !S.cart[i.id])
+      .filter(i => menuOnSale(i.id) && Menu.stationOf(i) === 'BAR' && hasImg(i) && !S.cart[i.id])
       .sort((a, b) => (sales[b.id] || 0) - (sales[a.id] || 0))
       .slice(0, 4);
   }
@@ -682,6 +692,8 @@
     box.hidden = S.screen !== 'checkout';
     if (box.hidden) { clearTimeout(qrTimer); return; }
     const T = t(), m = byId(), b = bill(), tot = b.total;
+    const blocked = blockedCart().length > 0 || menuStatusUnverified();
+    const blockedMessage = menuStatusUnverified() ? ({th:'กำลังตรวจสอบสถานะเมนู กรุณารอสักครู่ก่อนชำระเงิน',en:'Checking menu availability. Please wait before paying.',zh:'正在核对菜品供应，请稍候再付款。'})[S.lang] : saleMessage();
     const lineDetail = (item, c) => {
       const mod = modifierExtras(item, c.mods);
       return [...mod.labels, ...(c.notes || []).map(k => T.quick[k]), c.text].filter(Boolean).join(' · ');
@@ -690,7 +702,7 @@
       const unit = unitPriceOf(m[id], c);
       const det = lineDetail(m[id], c);
       return `
-      <div class="line"><div class="line-text"><span>${esc(names(m[id]).title)}</span>
+      <div class="line"><div class="line-text"><span>${esc(names(m[id]).title)}${!menuOnSale(id) ? ' ⚠️' : ''}</span>
         ${det ? `<span class="sub it">${esc(det)}</span>` : ''}
         ${canOrder() ? `<button type="button" class="link" data-action="line-edit" data-id="${esc(id)}">${esc(T.editNote)}</button>` : ''}</div>
         <div class="line-right"><span class="num">${baht(unit * c.qty)}</span>
@@ -742,7 +754,7 @@
     let payPanel = '';
     // พักรับแล้วต้องไม่มี QR ให้โอนเพิ่ม เหลือเฉพาะช่องแนบสลิปสำหรับคนที่โอนไปแล้ว
     if (S.pay === 'qr') payPanel = `
-      ${canOrder() ? `<div class="panel center"><div class="qr-band">THAI QR PAYMENT · PromptPay</div><div id="qr-slot" class="qr-slot"></div>
+      ${canOrder() && !blocked ? `<div class="panel center"><div class="qr-band">THAI QR PAYMENT · PromptPay</div><div id="qr-slot" class="qr-slot"></div>
         <div>${esc(T.amount)} <span class="price big num">${fixed(tot)}</span> THB</div>
         <div class="sub small">${esc(T.acct)}</div>
         <button type="button" class="btn outline block" data-action="save-qr">${ICON.download}${esc(T.saveQr)}</button></div>` : ''}
@@ -773,7 +785,7 @@
       </div>`;
     else payPanel = `<div class="panel center"><p>${esc(T.storeMsg)}</p><div>${esc(T.amount)}: <span class="price big num">${fixed(tot)}</span> THB</div></div>`;
 
-    const placeable = canOrder() || canSubmitPaid();
+    const placeable = (canOrder() || canSubmitPaid()) && (!blocked || (S.pay === 'qr' && !!S.slip));
     const closedLink = S.gate === 'hours'
       ? `<a href="${esc(C.promoWebsiteUrl || 'https://www.manabkk.com')}" target="_blank" rel="noopener">${esc(C.promoWebsiteLabel || 'www.manabkk.com')} →</a>`
       : `<a href="tel:${esc(C.storePhone || '0958577819')}">${esc('📞 ' + (C.storePhoneDisplay || C.storePhone))}</a>`;
@@ -799,12 +811,13 @@
           <p class="sub small price-note">${esc(priceNoteText(T))}</p></section>
         ${upsellHtml}
         <section><div class="kicker">${esc(T.payment)}</div><div class="pay-opts" role="radiogroup" aria-label="${esc(T.payment)}">${payOpts}</div></section>
+        ${blocked ? `<p class="err-text" role="alert">${esc(blockedMessage)}</p>` : ''}
         ${payPanel}
       </div>
       <footer class="co-foot">
         <p class="err-text" role="alert" ${S.err ? '' : 'hidden'}>${esc(S.err)}</p>
         ${!canOrder() ? `<div class="co-closed-note" role="status"><span>${esc(closedMsg())}</span> ${closedLink}</div>` : ''}
-        <button type="button" class="btn primary block lg" data-action="place" ${(S.sending || !placeable) ? 'disabled' : ''} ${S.sending ? 'aria-busy="true"' : ''}>${esc(S.sending ? T.sending : (!placeable ? closedBtnLabel() : T.place + ' · ' + baht(tot)))}</button>
+        <button type="button" class="btn primary block lg" data-action="place" ${(S.sending || !placeable) ? 'disabled' : ''} ${S.sending ? 'aria-busy="true"' : ''}>${esc(S.sending ? T.sending : (!placeable ? (blocked ? unavailableButton() : closedBtnLabel()) : T.place + ' · ' + baht(tot)))}</button>
       </footer>`;
     renderHeader();
     if (S.pay === 'qr') mountQrIntoSlot(tot);
@@ -1462,6 +1475,8 @@
 
   function setQty(id, q) {
     if (orderGate() !== 'open') { syncOrderGate(); return; }
+    if (S.slip && blockedCart().length) { toast(saleMessage()); return; }
+    if (q > (S.cart[id]?.qty || 0) && !menuOnSale(id)) { toast(saleMessage()); return; }
     if (q <= 0) delete S.cart[id];
     else S.cart[id] = { ...(S.cart[id] || { notes: [], text: '', mods: {} }), qty: q };
     S.pendingOrderId = null;
@@ -1471,6 +1486,7 @@
     else render();
   }
   function openDish(id) {
+    if (!menuOnSale(id)) { toast(saleMessage()); return; }
     const c = S.cart[id];
     S.dish = id; S.dq = c ? c.qty : 1;
     S.dnotes = c ? (c.notes || []).slice() : [];
@@ -1483,6 +1499,8 @@
   function commitDish() {
     if (orderGate() !== 'open') { syncOrderGate(); toast(closedMsg()); return; }
     const item = byId()[S.dish];
+    if (S.slip && blockedCart().length) { toast(saleMessage()); return; }
+    if (S.dq > 0 && !menuOnSale(S.dish)) { toast(saleMessage()); return; }
     if (S.dq > 0 && item && Menu.modifiersFor) {
       const reqMissing = Menu.modifiersFor(item).find(g => {
         if (!g.required) return false;
@@ -1556,6 +1574,7 @@
   async function placeOrder() {
     const T = t();
     if (S.sending) return;
+    if ((blockedCart().length || menuStatusUnverified()) && !(S.pay === 'qr' && S.slip)) { S.err = saleMessage(); renderCheckout(); return; }
     if (orderGate() !== 'open' && !canSubmitPaid()) { syncOrderGate(); S.err = ''; renderCheckout(); return; }
     if (!S.room.trim()) { S.err = T.needRoom; renderCheckout(); $('#room').focus(); return; }
     if (!S.phone.trim()) { S.err = T.needPhone; renderCheckout(); $('#phone').focus(); return; }
@@ -1608,6 +1627,13 @@
       result = { status: 'error', message: e.message };
     }
     S.sending = false;
+    if (result && result.code === 'menu_unavailable') {
+      if (Array.isArray(result.unavailable)) {
+        const current = menuStatuses || new Map(S.menu.map(i => [i.id, 'พร้อมขาย']));
+        result.unavailable.forEach(i => current.set(i.id, 'งดขายชั่วคราว')); menuStatuses = current; picksKey = '';
+      }
+      S.err = saleMessage(); render(); return;
+    }
     if (result && result.code === 'intake_closed') {
       applyIntake(result.hotelIntake);
       syncOrderGate();
@@ -1793,7 +1819,7 @@
         const m = byId();
         if (o && Array.isArray(o.items)) {
           o.items.forEach(i => {
-            if (!m[i.id]) return;
+            if (!m[i.id] || !menuOnSale(i.id)) return;
             const prev = S.cart[i.id];
             S.cart[i.id] = {
               qty: (prev ? prev.qty : 0) + i.qty,
@@ -2016,10 +2042,47 @@
   }
   render();
 
+  function preserveCartMenu(items) {
+    const known = new Set(items.map(i => i.id));
+    const old = byId();
+    // Do not silently alter a cart after the customer attached payment proof.
+    const fresh = items.map(i => S.slip && S.cart[i.id] && old[i.id] ? old[i.id] : i);
+    return [...fresh, ...S.menu.filter(i => S.cart[i.id] && !known.has(i.id))];
+  }
+  let statusPollBusy = false, menuStatusKey = '';
+  async function refreshMenuStatus() {
+    if (document.hidden || statusPollBusy || !menuStatusSupported || S.sending || C.orderBackend === 'supabase') return;
+    statusPollBusy = true;
+    try {
+      const response = await fetch(C.appsScriptUrl + '?action=getHotelMenuAvailability&_=' + Date.now(), {cache:'no-store'});
+      const result = await response.json();
+      if (result.message === 'unknown action') { menuStatusSupported = false; render(); return; }
+      if (result.status !== 'success' || !Array.isArray(result.menus)) return;
+      const next = new Map(result.menus.map(i => [String(i.id), String(i.status)]));
+      const key = JSON.stringify([...next.entries()].sort());
+      const changed = key !== menuStatusKey;
+      const missing = [...next.entries()].some(([id,status]) => status === 'พร้อมขาย' && !byId()[id]);
+      if (!changed && !missing) return;
+      menuStatusKey = key; menuStatuses = next; picksKey = '';
+      if (S.dish && !menuOnSale(S.dish)) S.dish = null;
+      if (!catList().includes(S.cat)) S.cat = 'ALL';
+      if (changed) render();
+      // Retrieve full current items to make resumed dishes visible. The direct status map
+      // remains authoritative even if the published CSV or offline cache is delayed.
+      try {
+        const fresh = await Menu.fetchSheetMenu();
+        if (fresh && Array.isArray(fresh.items)) {
+          S.menu = preserveCartMenu(fresh.items); S.menuState = 'ok'; picksKey = ''; render();
+        }
+      } catch (err) { /* cached catalog remains; current status still filters it */ }
+    } catch (err) { /* server rechecks IDs when placing order */ }
+    finally { statusPollBusy = false; }
+  }
+
   // Re-render when background menu refresh delivers fresh data (Stale-While-Revalidate)
   window.addEventListener('mana-menu-updated', e => {
     if (e.detail?.items) {
-      S.menu = e.detail.items; S.menuState = 'ok';
+      S.menu = preserveCartMenu(e.detail.items); S.menuState = 'ok';
       const m = byId();
       Object.keys(S.cart).forEach(id => { if (!m[id]) delete S.cart[id]; });
       saveCart();
@@ -2028,7 +2091,7 @@
   });
 
   Menu.loadMenu().then(({ items, source }) => {
-    S.menu = items; S.menuState = 'ok';
+    S.menu = preserveCartMenu(items); S.menuState = 'ok';
     if (source === 'fallback') console.info('Menu loaded from offline fallback (data/menu-data.js)');
     const m = byId();
     Object.keys(S.cart).forEach(id => { if (!m[id]) delete S.cart[id]; });
@@ -2047,6 +2110,8 @@
       syncOrderGate();
     } catch (e) { /* ถามสถานะไม่ได้ ใช้ค่าล่าสุดไปก่อน เซิร์ฟเวอร์เช็กซ้ำตอนส่งออร์เดอร์ */ }
   }
+  refreshMenuStatus();
+  setInterval(refreshMenuStatus, 30000);
   refreshIntake();
   setInterval(() => { syncOrderGate(); refreshIntake(); }, 30000);
 
@@ -2069,6 +2134,7 @@
     if (document.visibilityState === 'visible') {
       syncOrderGate();
       refreshIntake();
+      refreshMenuStatus();
       refreshPhotos();
     }
   });

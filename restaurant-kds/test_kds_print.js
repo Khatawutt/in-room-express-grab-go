@@ -15,6 +15,7 @@ let promptCalls = 0;
 let promptResult = 'secret-token';
 let nextPostResponse = null;
 let nextSummary = null;
+let nextMenuList = null;
 const storage = new Map();
 const requests = [];
 
@@ -27,6 +28,8 @@ function makeElement() {
     className: '',
     children: [],
     appendChild(child) { this.children.push(child); return child; },
+    append(...children) { this.children.push(...children); },
+    style: {},
     addEventListener() {},
     classList: {
       add(name) { classes.add(name); },
@@ -104,12 +107,14 @@ const context = vm.createContext({
     if (options.method === 'POST') {
       body = nextPostResponse || { status: 'success' };
       nextPostResponse = null;
+    } else if (String(url).includes('getHotelMenuAvailability')) {
+      body = {status:'success',menus:nextMenuList};
     } else if (String(url).includes('getDailySalesSummary')) {
       body = { status: 'success', summary: nextSummary };
     } else {
       body = { status: 'success', orders: [] };
     }
-    return { ok: true, text: async () => JSON.stringify(body) };
+    return { ok: true, text: async () => JSON.stringify(body), json: async () => body };
   },
   setInterval() {}
 });
@@ -542,6 +547,26 @@ async function run() {
   assert.strictEqual(confirmCalls, confirmsBefore + 1, 'early arrival asks for confirmation');
   assert.strictEqual(posts().length, earlyPosts, 'declining keeps the booking');
   confirmResult = true;
+
+
+  // Item-level menu controls use real UI handlers with a mocked network.
+  nextMenuList = [{id:'M001',name:'Tea',category:'Bar',status:'พร้อมขาย'},{id:'M002',name:'Soup',category:'Kitchen',status:'งดขายชั่วคราว'}];
+  el('menu-status-search').value = '';
+  await context.loadMenuStatus();
+  assert(el('menu-status-message').textContent.includes('ค้นหาเมนู'));
+  storage.set('kds_action_token','menu-test-token');
+  nextPostResponse = {status:'success',menus:[{...nextMenuList[0],status:'งดขายชั่วคราว'},nextMenuList[1]]};
+  await context.setMenuStatus(nextMenuList[0]);
+  let menuReq = JSON.parse(posts().at(-1).options.body);
+  assert.deepStrictEqual([menuReq.action, menuReq.id, menuReq.expectedStatus,menuReq.status,menuReq.token],['setHotelMenuAvailability','M001','พร้อมขาย','งดขายชั่วคราว','menu-test-token']);
+  assert(el('menu-status-message').textContent.includes('บันทึกแล้ว'));
+  const paused = {...nextMenuList[0],status:'งดขายชั่วคราว'};
+  nextPostResponse = {status:'success',menus:nextMenuList};
+  await context.setMenuStatus(paused);
+  menuReq = JSON.parse(posts().at(-1).options.body);
+  assert.equal(menuReq.status,'พร้อมขาย');
+  assert(context.paidBeforePauseBadgeHtml({bookingMeta:{unavailablePaidItems:[{id:'M001'}]}}).includes('เมนูงดขาย'));
+  console.log('KDS menu controls passed (pause, reopen, paid warning)');
 
   console.log('KDS print tests passed');
 }
