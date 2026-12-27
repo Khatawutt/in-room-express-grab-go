@@ -104,7 +104,7 @@ global.ContentService={
 global.console={error:(...a)=>process.stderr.write(a.join(' ')+'\n'),log:(...a)=>process.stdout.write(a.join(' ')+'\n'),warn:()=>{}};
 
 // --- Load OrderSystem.gs source and eval in this context ---
-const gsSource = fs.readFileSync('apps-script/OrderSystem.gs','utf8');
+const gsSource = fs.readFileSync('apps-script/OrderSystem.gs','utf8') + '\n' + fs.readFileSync('apps-script/ImageUpload.gs','utf8');
 eval(gsSource);
 
 let passed=0, failed=0;
@@ -937,6 +937,33 @@ for (let i=0;i<20;i++) guest14('MN-14-MANY-'+i);
 assert(readsFor()<=few14,'14f: getOrders property reads do not grow with the number of orders');
 delete global.CacheService;
 console.log('TEST 14 done. passed='+passed+' failed='+failed);
+
+
+console.log('--- TEST 15: item availability and paid exceptions ---');
+const menu15 = new SimulatedSheet('MANA Ratchayothin Database - Menu_Master', [
+  ['ID','Status','Category','Name TH','Image URL'],
+  ['M001','พร้อมขาย','Beverage','Tea',''],
+  ['M002','งดขายชั่วคราว','Food Menu','Soup','']
+], 601);
+const orders15 = new SimulatedSheet('Orders', [], 1306309405);
+global._testSpreadsheet = new SimulatedSpreadsheet([orders15]);
+global._savedProps = {};
+const originalOpen15 = SpreadsheetApp.openById;
+SpreadsheetApp.openById = id => id === '1MWkR54_sV-OefojejA03-qxS4Eo0apkkGXu2jNaboHk' ? new SimulatedSpreadsheet([menu15]) : originalOpen15(id);
+const post15 = body => doPostQuiet({postData:{contents:JSON.stringify(body)}});
+const order15 = (orderId, id, extra={}) => post15({source:'HOTEL',roomNumber:'1201',name:'Guest',items:[{id,name:id==='M001'?'Tea':'Soup',quantity:1,price:50,station:'BAR'}],price:50,orderId,payment:'Cash',...extra});
+assert(order15('MENU-READY','M001').status==='success','15: available menu can be ordered');
+const count15 = orders15.getLastRow();
+assert(order15('MENU-PAUSED','M002').code==='menu_unavailable' && orders15.getLastRow()===count15,'15: stale unpaid order rejected without writing');
+assert(order15('MENU-UNKNOWN','M999').code==='menu_unavailable','15: unknown menu rejected');
+assert(order15('MENU-PAID','M002',{payment:'Thai QR',slip:slip14}).status==='success','15: customer who already transferred creates pending review record');
+let paid15 = doGet({parameter:{action:'getOrders',skipSync:'1'}}).orders.find(o=>o.orderId==='MENU-PAID');
+assert(paid15.status==='Pending'&&paid15.bookingMeta.unavailablePaidItems[0].id==='M002'&&paid15.items[0].name.includes('กรุณาตรวจสอบก่อนรับ'),'15: pending paid order carries visible exception, not silently discarded');
+assert(post15({action:'setHotelMenuAvailability',token:'test-kds-token',id:'M001',expectedStatus:'พร้อมขาย',status:'งดขายชั่วคราว'}).status==='success','15: authorized pause');
+assert(order15('MENU-READY','M001').duplicate===true,'15: already received retry succeeds after pause');
+assert(order15('MENU-NEW','M001').code==='menu_unavailable','15: new order blocked');
+assert(post15({action:'setHotelMenuAvailability',token:'test-kds-token',id:'M001',expectedStatus:'งดขายชั่วคราว',status:'พร้อมขาย'}).status==='success'&&order15('MENU-REOPEN','M001').status==='success','15: reopening allows new orders');
+SpreadsheetApp.openById = originalOpen15;
 
 console.log('TOTAL: passed='+passed+' failed='+failed);
 if (failed) process.exitCode = 1;

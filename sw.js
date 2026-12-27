@@ -8,7 +8,7 @@
 // - Daily reset: the cache is named after the Bangkok calendar day. On the first request
 //   of a new day the core files are cached again and every older cache is deleted, so
 //   nothing stored on the guest's phone is older than today.
-const CACHE_PREFIX = 'mana-dining-v9-';
+const CACHE_PREFIX = 'mana-dining-v10-';
 const CORE_ASSETS = [
   './',
   './index.html',

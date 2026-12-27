@@ -234,3 +234,68 @@ function handleAddMenuItem_(b) {
     lock.releaseLock();
   }
 }
+
+
+/** Hotel menu availability: source tab only; never write the ARRAYFORMULA export. */
+const HOTEL_MENU_STATUS_CACHE = 'mana_hotel_menu_status_v1';
+function hotelMenuStatusTable_() {
+  const t = menuSourceTable_();
+  if (!t || t.c.status < 0 || t.c.th < 0) throw new Error('Menu Master status columns are missing');
+  const entries = [], ids = new Set();
+  for (let r = t.head + 1; r < t.values.length; r++) {
+    const v = t.values[r], id = String(v[t.c.id] || '').trim();
+    if (!/^M\d+$/i.test(id)) continue;
+    if (ids.has(id)) throw new Error('Duplicate menu ID in Master: ' + id);
+    ids.add(id);
+    entries.push({ id, name: String(v[t.c.th] || '').trim(),
+      category: t.c.cat < 0 ? '' : String(v[t.c.cat] || '').trim(),
+      status: String(v[t.c.status] || '').trim(), row: r + 1 });
+  }
+  if (!entries.length) throw new Error('Menu Master has no menu entries');
+  return { t, entries };
+}
+function hotelMenuPublic_(entries) {
+  return entries.map(({ id, name, category, status }) => ({ id, name, category, status }));
+}
+function hotelMenuCache_() {
+  return typeof CacheService === 'undefined' ? null : CacheService.getScriptCache();
+}
+function cacheHotelMenuStatus_(entries) {
+  const cache = hotelMenuCache_();
+  if (cache) try { cache.put(HOTEL_MENU_STATUS_CACHE, JSON.stringify(hotelMenuPublic_(entries)), 15); } catch (e) { console.warn('Menu status cache failed'); }
+}
+function getHotelMenuAvailability_() {
+  const cache = hotelMenuCache_();
+  let saved = null;
+  if (cache) try { saved = JSON.parse(cache.get(HOTEL_MENU_STATUS_CACHE) || 'null'); } catch (e) {}
+  if (Array.isArray(saved) && saved.length) return saved;
+  const entries = hotelMenuStatusTable_().entries;
+  cacheHotelMenuStatus_(entries);
+  return hotelMenuPublic_(entries);
+}
+// Called only after KDS authorization, under the same lock as order intake.
+function setHotelMenuAvailability_(data) {
+  if (!MENU_STATUSES.includes(data.status) || !MENU_STATUSES.includes(data.expectedStatus)) throw new Error('Invalid menu status');
+  const { t, entries } = hotelMenuStatusTable_();
+  const item = entries.find(i => i.id === String(data.id || '').trim());
+  if (!item) throw new Error('Menu item was not found');
+  if (!MENU_STATUSES.includes(item.status)) throw new Error('Menu status is managed in Menu Master');
+  if (item.status !== data.expectedStatus) throw new Error('Menu status changed; refresh before saving');
+  if (item.status !== data.status) {
+    t.sheet.getRange(item.row, t.c.status + 1).setValue(data.status);
+    SpreadsheetApp.flush();
+    item.status = data.status;
+    cacheHotelMenuStatus_(entries);
+  }
+  return json({ status: 'success', menus: hotelMenuPublic_(entries) });
+}
+// New Hotel QR sends stable item IDs. Legacy callers without IDs retain existing behavior.
+function unavailableHotelItems_(data) {
+  const items = Array.isArray(data.items) ? data.items : [];
+  if (!items.some(item => item && item.id)) return [];
+  const entries = hotelMenuStatusTable_().entries;
+  const ready = new Set(entries.filter(i => i.status === 'พร้อมขาย').map(i => i.id));
+  return items.filter(i => !i || !ready.has(String(i.id || '').trim())).map(i => ({
+    id: String(i && i.id || '').trim(), name: String(i && (i.name || i.menu) || '').slice(0, 150)
+  }));
+}

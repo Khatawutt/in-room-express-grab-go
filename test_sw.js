@@ -40,7 +40,7 @@ function makeEnv(origin, scopePath, { online = true, now = NOON_BKK, buckets } =
     delete: async name => buckets.delete(name),
     match: async () => { throw new Error('sw.js must read only today\'s cache'); },
   };
-  env.today = () => [...buckets.keys()].find(k => k.startsWith('mana-dining-v9-'));
+  env.today = () => [...buckets.keys()].find(k => k.startsWith('mana-dining-v10-'));
   env.put = (href, body) => buckets.get(env.today()).set(href, body);
   class FakeDate extends Date {
     constructor(...a) { if (a.length) super(...a); else super(env.now); }
@@ -83,7 +83,7 @@ function makeEnv(origin, scopePath, { online = true, now = NOON_BKK, buckets } =
     const base = origin + scope;
     const env = makeEnv(origin, scope);
     await env.install(); await env.activate();
-    ok(JSON.stringify([...env.buckets.keys()]) === '["mana-dining-v9-2026-12-12"]', `${label}: install keeps only today's cache (old versions deleted)`);
+    ok(JSON.stringify([...env.buckets.keys()]) === '["mana-dining-v10-2026-12-12"]', `${label}: install keeps only today's cache (old versions deleted)`);
 
     // JS: must hit network with cache:'no-cache' even though a cached copy exists
     env.fetchLog.length = 0;
@@ -129,15 +129,15 @@ function makeEnv(origin, scopePath, { online = true, now = NOON_BKK, buckets } =
     // Same day, one second before midnight Bangkok: nothing is cleared
     env.now = Date.UTC(2026, 11, 12, 16, 59, 59);
     await env.dispatch(base + 'css/styles.css');
-    ok(env.buckets.size === 1 && env.today() === 'mana-dining-v9-2026-12-12', `${label}: 23:59:59 still today's cache`);
+    ok(env.buckets.size === 1 && env.today() === 'mana-dining-v10-2026-12-12', `${label}: 23:59:59 still today's cache`);
 
     // Midnight Bangkok: first request clears yesterday and caches the core files for the new day
     env.now = Date.UTC(2026, 11, 12, 17, 0, 1);
     env.fetchLog.length = 0;
     r = await env.dispatch(base + 'images/M001.jpg');
-    ok(JSON.stringify([...env.buckets.keys()]) === '["mana-dining-v9-2026-12-13"]', `${label}: new day deletes yesterday's cache`);
+    ok(JSON.stringify([...env.buckets.keys()]) === '["mana-dining-v10-2026-12-13"]', `${label}: new day deletes yesterday's cache`);
     ok(r.body === 'net:' + base + 'images/M001.jpg' && !r.fromCache, `${label}: yesterday's image not served after midnight`);
-    ok(env.buckets.get('mana-dining-v9-2026-12-13').get(base + 'js/app.js') === 'core:./js/app.js', `${label}: core files cached again for the new day`);
+    ok(env.buckets.get('mana-dining-v10-2026-12-13').get(base + 'js/app.js') === 'core:./js/app.js', `${label}: core files cached again for the new day`);
     env.online = false;
     r = await env.dispatch(base + 'js/app.js');
     ok(r && r.body === 'core:./js/app.js', `${label}: offline after midnight uses today's copy`);
@@ -151,7 +151,7 @@ function makeEnv(origin, scopePath, { online = true, now = NOON_BKK, buckets } =
     // Offline at the day change: yesterday is still deleted, nothing older than today stays
     const off = makeEnv(origin, scope, { now: Date.UTC(2026, 11, 13, 17, 30, 0), buckets: env.buckets, online: false });
     await off.dispatch(base + 'js/app.js');
-    ok(!env.buckets.has('mana-dining-v9-2026-12-13') && [...env.buckets.keys()].every(k => k === 'mana-dining-v9-2026-12-14'), `${label}: offline day change still clears yesterday`);
+    ok(!env.buckets.has('mana-dining-v10-2026-12-13') && [...env.buckets.keys()].every(k => k === 'mana-dining-v10-2026-12-14'), `${label}: offline day change still clears yesterday`);
   }
   // Outside scope on GitHub Pages (another repo on same origin) is not touched
   const gp = makeEnv('https://khatawutt.github.io', '/in-room-express-grab-go/');
