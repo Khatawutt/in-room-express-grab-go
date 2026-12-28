@@ -938,5 +938,58 @@ assert(readsFor()<=few14,'14f: getOrders property reads do not grow with the num
 delete global.CacheService;
 console.log('TEST 14 done. passed='+passed+' failed='+failed);
 
+// ====== TEST 15: edit one hotel menu line / preserve other lines ======
+console.log('--- TEST 15: hotel bill edit ---');
+global.menuSourceTable_=()=>({head:0,c:{id:0,status:1,cat:2,sub:3,th:4,en:5,price:6},values:[
+ ['ID','Status','Category','Subcategory','Name TH','Name EN','Price (THB)'],
+ ['NEW','พร้อมขาย','Food Menu','Pizza','พิซซ่า','Pizza',200],
+ ['NO','งดขายชั่วคราว','Food Menu','Pizza','หมด','Sold Out',99],
+ ['DR','พร้อมขาย','Beverage','Soft drink','ชา','Tea',50],
+ ['ST','พร้อมขาย','Food Menu','Steak','สเต๊ก','Steak',250]
+]});
+const eSheet=new SimulatedSheet('Orders',[],1306309405);global._testSpreadsheet=new SimulatedSpreadsheet([eSheet]);ensureOrderColumns_(eSheet);
+const post15=body=>doPostQuiet({postData:{contents:JSON.stringify(body)}});
+const bill15=pricingBreakdown_(30000,0);
+appendOrder_(eSheet,{orderId:'CURRENT',room:'101',payment:'Thai QR (PromptPay - slip attached)',price:bill15.total/100,items:[{name:'Unavailable',price:100,quantity:2,station:'KITCHEN'},{name:'Keep',price:100,quantity:1,station:'BAR'}]},{source:'HOTEL',status:'Preparing'});
+appendOrder_(eSheet,{orderId:'OTHER',room:'102',payment:'Cash / เงินสด (pay at restaurant)',price:107,items:[{name:'Same',price:100,quantity:1,station:'BAR'}]},{source:'HOTEL',status:'Pending'});
+const map15=headerMap_(eSheet);
+const beforeOther=JSON.stringify(eSheet.data[3]);
+const base15={orderId:'CURRENT',sheetName:'Orders',rowIndex:2,expectedName:'Unavailable',expectedQuantity:2,oldUnitPrice:100,mode:'replace',replacementId:'NEW',token:'test-kds-token'};
+const c15=post15({action:'getBillEditCatalog',token:'test-kds-token'});
+assert(c15.status==='success'&&c15.items.some(x=>x.id==='NEW'&&x.station==='PIZZA')&&!c15.items.some(x=>x.id==='NO'),'15a: authoritative available menus and routes');
+assert(post15({action:'getBillEditCatalog',token:'wrong'}).status==='error','15a: catalog requires KDS auth');
+assert(post15({...base15,action:'quoteHotelBillEdit',replacementId:'NO'}).status==='error','15b: sold-out replacement rejected');
+assert(post15({...base15,action:'quoteHotelBillEdit',replacementId:'ST'}).status==='error','15b: steak requires doneness');
+assert(post15({...base15,action:'quoteHotelBillEdit',oldUnitPrice:''}).status==='error','15b: original unit required for old multi-line bill');
+const q15=post15({...base15,action:'quoteHotelBillEdit'});
+assert(q15.status==='success'&&q15.quote.oldTotal===321&&q15.quote.newTotal===535&&q15.quote.delta===214&&q15.quote.kitchenReview&&q15.quote.paymentReview,'15c: current paid preparing bill quote uses original VAT and quantity');
+const apply15={...base15,action:'editHotelBill',expectedRevision:q15.quote.revision,expectedNewTotal:535,supervisorCode:'sup-9999',supervisorName:'Test Supervisor',customerConfirmed:true,paymentConfirmed:true,kitchenConfirmed:true};
+const unchanged15=JSON.stringify(eSheet.data);
+assert(post15({...apply15,supervisorCode:'wrong'}).status==='error','15d: wrong supervisor denied');
+assert(post15({...apply15,paymentConfirmed:false}).status==='error','15d: paid adjustment confirmation required');
+assert(post15({...apply15,kitchenConfirmed:false}).status==='error','15d: preparing kitchen acknowledgement required');
+assert(post15({...apply15,expectedNewTotal:534}).status==='error','15d: stale quote denied');
+assert(JSON.stringify(eSheet.data)===unchanged15,'15d: rejected actions write nothing');
+assert(post15(apply15).status==='success','15e: replace existing preparing menu');
+assert(eSheet.data[1][map15.menu]==='พิซซ่า-Pizza'&&eSheet.data[1][map15.station]==='PIZZA'&&eSheet.data[1][map15.quantity]===2&&eSheet.data[1][map15.price]===535,'15e: new menu, price, station, quantity');
+assert(eSheet.data[2][map15.menu]==='Keep'&&eSheet.data[2][map15.status]==='Preparing'&&JSON.stringify(eSheet.data[3])===beforeOther,'15e: other line/order unchanged');
+assert(post15(apply15).status==='error','15e: duplicate request rejected');
+const ca15={...base15,expectedName:'พิซซ่า-Pizza',mode:'cancel',oldUnitPrice:1};
+const cq15=post15({...ca15,action:'quoteHotelBillEdit'});
+assert(cq15.status==='success'&&cq15.quote.oldUnitPrice===200&&cq15.quote.newTotal===107&&cq15.quote.delta===-428,'15f: previously edited price used, not untrusted input');
+const can15=post15({...ca15,action:'editHotelBill',expectedRevision:cq15.quote.revision,expectedNewTotal:107,supervisorCode:'sup-9999',supervisorName:'Test Supervisor',customerConfirmed:true,paymentConfirmed:true,kitchenConfirmed:true});
+assert(can15.status==='success'&&eSheet.data[1][map15.status]==='Cancelled'&&eSheet.data[2][map15.status]==='Preparing'&&eSheet.data[1][map15.price]===107,'15f: cancel one line only, correct bill total');
+assert(JSON.stringify(eSheet.data[3])===beforeOther,'15f: unrelated bill untouched');
+const g15=getOrders_(eSheet,{source:'HOTEL'}).orders.find(o=>o.orderId==='CURRENT');
+assert(g15.billEdited&&g15.adjustedCancelledCount===1&&g15.price==='107'&&g15.items.length===2&&g15.status==='Preparing'&&(!g15.bookingMeta||!g15.bookingMeta.hotelBillEdit),'15g: KDS shows changed bill; private audit omitted');
+const audit15=JSON.parse(eSheet.data[1][map15.bookingMeta]).hotelBillEdit.history;
+assert(audit15.length===2&&audit15[0].oldTotal===321&&audit15[1].newTotal===107&&audit15[1].mode==='cancel','15g: original payment total and both edits auditable');
+assert(post15({action:'updateStatus',orderId:'CURRENT',status:'Completed',token:'test-kds-token'}).status==='success','15h: remaining line can complete normally');
+assert(post15({...ca15,action:'quoteHotelBillEdit',rowIndex:3,expectedName:'Keep',expectedQuantity:1}).status==='error','15h: completed bill cannot edit');
+const summ15=dailySalesSummary_(eSheet,todayDateKey_(),'HOTEL');
+assert(summ15.completedOrderCount===1&&summ15.totalSales===107,'15h: daily sales totals follow adjusted bill');
+delete global.menuSourceTable_;
+console.log('TEST 15 done. passed='+passed+' failed='+failed);
+
 console.log('TOTAL: passed='+passed+' failed='+failed);
 if (failed) process.exitCode = 1;
