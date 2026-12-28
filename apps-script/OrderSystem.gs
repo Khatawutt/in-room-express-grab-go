@@ -2042,6 +2042,17 @@ function getOrders_(sheet, options) {
 
   const orders = Object.keys(grouped).map(key => {
     const order = grouped[key];
+    // Bill edit history is retained in the sheet; KDS only needs the adjusted-line indicators.
+    if (order.source === 'HOTEL' && order.bookingMeta && order.bookingMeta.hotelBillEdit) {
+      const audit = order.bookingMeta.hotelBillEdit;
+      order.billEdited = Array.isArray(audit.history) && audit.history.length > 0;
+      order.adjustedCancelledCount = Array.isArray(audit.adjustedCancelled) ? audit.adjustedCancelled.length : 0;
+      order.items.forEach((item,index) => {
+        if (audit.units && audit.units[index] != null) item.billEditUnitPrice = audit.units[index]/100;
+      });
+      delete order.bookingMeta.hotelBillEdit;
+      if (!Object.keys(order.bookingMeta).length) order.bookingMeta = null;
+    }
     // ป้าย "จ่ายก่อนปิดรับ" แยกออกจาก bookingMeta เพราะ KDS ใช้ bookingMeta เป็นข้อมูลจองโต๊ะ
     order.paidBeforePause = !!(order.source === 'HOTEL' && order.bookingMeta && order.bookingMeta.paidBeforePause);
     if (order.paidBeforePause) {
@@ -2208,10 +2219,11 @@ function acceptOrder_(sheet, data) {
   if (map.acceptedAt != null) writeColumn_(targetSheet, map.acceptedAt, activeRowIndexes.map(r => [r, acceptedAt]));
 
   if ((assignedTable || kitchenNote) && map.bookingMeta != null) {
-    const meta = parseBookingMeta_(firstRow[map.bookingMeta]) || {};
+    const metaIndex = source === 'HOTEL' ? found.rowIndexes[0] : activeRowIndexes[0];
+    const meta = parseBookingMeta_(rows[metaIndex-1][map.bookingMeta]) || {};
     if (assignedTable) meta.assignedTable = assignedTable;
     if (kitchenNote) meta.kitchenNote = kitchenNote;
-    writeColumn_(targetSheet, map.bookingMeta, [[activeRowIndexes[0], JSON.stringify(meta)]]);
+    writeColumn_(targetSheet, map.bookingMeta, [[metaIndex, JSON.stringify(meta)]]);
   }
 
   if (source === 'RESERVATION' && found.orderId) {
@@ -2359,6 +2371,192 @@ function cancelItem_(sheet, data) {
   return json({ status: 'success', orderId: orderId, sheetName: targetSheet.getName(), rowIndex: rowIndex });
 }
 
+// Hotel bill corrections: change/cancel exactly one existing menu line.
+// Never moves an order or edits a completed/closed bill. Payment adjustments are
+// completed outside the KDS and explicitly acknowledged by a supervisor.
+function hotelBillEditCatalog_() {
+  const t = menuSourceTable_();
+  if (!t || ['id','status','th','en','price','cat','sub'].some(k => t.c[k] < 0)) throw new Error('ไม่สามารถอ่านเมนูพร้อมขาย กรุณาลองใหม่');
+  const list = [];
+  for (let r = t.head + 1; r < t.values.length; r++) {
+    const v = t.values[r], c = t.c;
+    if (String(v[c.status] || '').trim() !== 'พร้อมขาย') continue;
+    const id = String(v[c.id] || '').trim();
+    const th = String(v[c.th] || '').replace(/[\u200b\u200c\u200d\ufeff]/g,'').trim();
+    const en = String(v[c.en] || '').replace(/[\u200b\u200c\u200d\ufeff]/g,'').trim();
+    const name = th && en && th !== en ? th + '-' + en : (th || en);
+    const unit = toSatang_(v[c.price]);
+    const cat = String(v[c.cat] || '').trim().toLowerCase(), sub = String(v[c.sub] || '').trim().toLowerCase();
+    if (!id || !name || /^[=+@-]/.test(name) || unit == null || unit <= 0) continue;
+    // Match the guest-menu routing rules. Promotions / combo sets require a
+    // separate ordering workflow; do not silently replace with their components.
+    if (cat === 'promotion') continue;
+    let station = 'KITCHEN';
+    if (sub === 'pizza' || /pizza|พิซซ่า|披萨/i.test(name)) station = 'PIZZA';
+    else if (cat === 'beverage' || cat === 'hot tea' || sub === 'น้ำ' ||
+      /cake|bakery|ceke/.test(sub) || cat.includes('dessert') ||
+      ((cat === 'best sellers' || cat === 'recommend' || sub.startsWith('recommendation')) &&
+       /(เค้ก|บราวนี่|ทีรามิสุ|เบเกอรี่|กาแฟ|โซดา|น้ำแร่|น้ำเปล่า|เบียร์|ไวน์|\b(cake|brownie|tiramisu|cheesecake|bakery|wine|beer|coffee|tea|latte|matcha|soda|smoothie|juice|kombucha)\b)/i.test(name))) station = 'BAR';
+    const needsDoneness = sub === 'steak' || /steak|สเต๊ก|สเต็ก/i.test(name);
+    list.push({id:id,name:name,unitPrice:unit/100,station:station,needsDoneness:needsDoneness});
+  }
+  // Ambiguous IDs are not selectable.
+  return list.filter(item => list.filter(other => other.id === item.id).length === 1);
+}
+function hotelBillEditPlan_(sheet, data) {
+  const id = String(data.orderId || '').trim();
+  if (!id) throw new Error('ไม่พบเลขบิล');
+  const found = findOrderSheetAndRows_(sheet, {orderId:id, source:'HOTEL', sheetName:data.sheetName});
+  const map = found.map, indexes = found.rowIndexes;
+  if (!indexes.length || found.sheet.getName() !== sheet.getName() ||
+      (data.sheetName && found.sheet.getName() !== String(data.sheetName))) throw new Error('แก้ไขได้เฉพาะบิล Hotel Order');
+  const required = ['menu','quantity','price','subtotal','serviceCharge','vat','status','station','cancelReason','bookingMeta','payment','slip','timestamp','printed'];
+  if (required.some(k => map[k] == null)) throw new Error('ข้อมูลบิลไม่ครบ กรุณาให้หัวหน้างานตรวจยอด');
+  if (indexes.some((r,i) => r !== indexes[0]+i)) throw new Error('แถวบิลไม่ต่อเนื่อง กรุณาให้หัวหน้างานตรวจบิล');
+  const block = indexes.map(r => found.rows[r-1].slice());
+  if (block.some(r => map.source != null && r[map.source] && String(r[map.source]).toUpperCase() !== 'HOTEL')) throw new Error('แก้ไขได้เฉพาะบิล Hotel Order');
+  const rowIndex = Number(data.rowIndex), ix = indexes.indexOf(rowIndex);
+  if (ix < 0) throw new Error('ไม่พบรายการในบิลนี้ กรุณารีเฟรช');
+  const selected = block[ix], first = block[0];
+  const status = String(selected[map.status] || '');
+  const mode = String(data.mode || '');
+  if (!['replace','cancel'].includes(mode)) throw new Error('เลือกเปลี่ยนเมนูหรือยกเลิกรายการ');
+  if (!['Pending','Preparing','Ready'].includes(status) || (mode === 'replace' && status === 'Ready')) throw new Error('รายการนี้แก้ไขไม่ได้แล้ว กรุณาให้หัวหน้างานตรวจสอบ');
+  if (block.some(r => String(r[map.status]) === 'Completed')) throw new Error('บิลนี้เสิร์ฟเสร็จแล้ว ไม่สามารถแก้ไขได้');
+  const oldName = String(selected[map.menu] || '');
+  const qty = Number(selected[map.quantity]);
+  if (!Number.isInteger(qty) || qty < 1 || !oldName || String(data.expectedName || '') !== oldName || Number(data.expectedQuantity) !== qty) throw new Error('รายการหรือจำนวนเปลี่ยนไป กรุณารีเฟรช');
+  const date = dateKey_(first[map.timestamp], DAILY_SALES_TIMEZONE);
+  if (!date || dailyClosingRecord_(date)) throw new Error('ปิดยอดขายแล้ว ไม่สามารถแก้ไขย้อนหลัง');
+  let meta = parseBookingMeta_(first[map.bookingMeta]) || {};
+  if (typeof meta !== 'object' || Array.isArray(meta)) throw new Error('ข้อมูลเดิมไม่สมบูรณ์');
+  const edit = meta.hotelBillEdit || {history:[],units:{},adjustedCancelled:[]};
+  if (!Array.isArray(edit.history) || !edit.units || !Array.isArray(edit.adjustedCancelled) || edit.history.length >= 50) throw new Error('ประวัติแก้ไขบิลไม่สมบูรณ์ กรุณาตรวจสอบ');
+  if (block.some((r,i) => String(r[map.status]) === 'Cancelled' && !edit.adjustedCancelled.includes(i))) throw new Error('บิลมีรายการยกเลิกแบบเดิมที่ยังไม่ปรับยอด กรุณาให้หัวหน้างานตรวจยอดก่อน');
+  // Amount columns are written only on the first line in appendOrder_.
+  if (block.slice(1).some(r => ['price','subtotal','serviceCharge','vat'].some(k => r[map[k]] !== '' && r[map[k]] != null))) throw new Error('รูปแบบยอดบิลไม่รองรับการแก้ไข');
+  const total=toSatang_(first[map.price]), sub=toSatang_(first[map.subtotal]), sc=toSatang_(first[map.serviceCharge]), vat=toSatang_(first[map.vat]);
+  if ([total,sub,sc,vat].some(n => n == null || n < 0) || total !== sub+sc+vat) throw new Error('ยอดเดิมไม่ครบหรือไม่ตรง กรุณาตรวจบิลก่อน');
+  const legacy = sc===0 && vat===0;
+  let rate = null;
+  if (!legacy) {
+    for (const n of [0,SERVICE_CHARGE_PERCENT]) {
+      const p=pricingBreakdown_(sub,n);
+      if (p.serviceCharge === sc && p.vat === vat && p.total === total) {rate=n;break;}
+    }
+    if (rate == null) throw new Error('ภาษีหรือค่าบริการเดิมไม่ตรง กรุณาตรวจบิลก่อน');
+  }
+  const active = block.filter(r => String(r[map.status]) !== 'Cancelled');
+  let oldUnit = edit.units[ix] != null ? Number(edit.units[ix]) : null;
+  if (oldUnit == null && active.length === 1 && sub % qty === 0) oldUnit=sub/qty;
+  if (oldUnit == null) {
+    // Legacy orders contain only a bill total, not the line price. Explicitly
+    // request the actual line price from the original receipt including add-ons.
+    const raw=String(data.oldUnitPrice == null ? '' : data.oldUnitPrice).trim();
+    if (!/^\d+(?:\.\d{1,2})?$/.test(raw)) throw new Error('กรอกราคาเดิมต่อหน่วยจากบิลก่อน (รวมตัวเลือกเพิ่ม)');
+    oldUnit=toSatang_(raw);
+  }
+  if (!Number.isInteger(oldUnit) || oldUnit < 0 || oldUnit*qty > sub ||
+      (active.length===1 && oldUnit*qty!==sub)) throw new Error('ราคาเดิมไม่ตรงกับยอดบิล กรุณาตรวจสอบ');
+  let replacement=null, newUnit=0, newName='', station='';
+  if (mode==='replace') {
+    replacement=hotelBillEditCatalog_().find(item => item.id===String(data.replacementId || ''));
+    if (!replacement) throw new Error('เมนูทดแทนไม่พร้อมขายแล้ว กรุณาเลือกใหม่');
+    newUnit=toSatang_(replacement.unitPrice); newName=replacement.name; station=replacement.station;
+    const doneness=String(data.doneness || '');
+    if (replacement.needsDoneness) {
+      if (!['Rare','Medium Rare','Medium','Medium Well','Well Done'].includes(doneness)) throw new Error('เลือกระดับความสุกของเมนูใหม่');
+      newName += ' ['+doneness+']';
+    }
+    const note=String(data.newNote || '').replace(/[\[\]\r\n]/g,' ').trim().slice(0,160);
+    if(note) newName += ' ['+note+']';
+    if (newName===oldName && newUnit===oldUnit) throw new Error('เลือกเมนูอื่นที่พร้อมจำหน่าย');
+  }
+  if(active.length>1 && sub-oldUnit*qty===0) throw new Error('ราคาเดิมกินยอดทั้งบิล ทั้งที่ยังมีรายการอื่น กรุณาตรวจยอด');
+  const nextSub=sub-oldUnit*qty+newUnit*qty;
+  const next=legacy ? {subtotal:nextSub,serviceCharge:0,vat:0,total:nextSub} : pricingBreakdown_(nextSub,rate);
+  // If a slip was attached, payment is QR, or channel is unknown, treat as paid
+  // or requiring confirmation rather than assuming a refund/charge is automatic.
+  const payment=String(first[map.payment] || '');
+  const paymentReview=!!first[map.slip] || !/pay at restaurant|pay on delivery|collect at room|edc machine at room|ชำระที่ร้าน/i.test(payment);
+  const kitchenReview=block.some(r => !!r[map.printed] || ['Preparing','Ready'].includes(String(r[map.status])));
+  const revision=JSON.stringify([id,indexes,block.map(r=>[r[map.menu],r[map.quantity],r[map.status],r[map.station],r[map.printed],r[map.cancelReason]]),total,sub,sc,vat,payment,!!first[map.slip],edit.history.length,mode,ix,oldUnit,newUnit,newName,station]);
+  const q={revision:revision,orderId:id,rowIndex:rowIndex,oldName:oldName,quantity:qty,oldUnitPrice:oldUnit/100,newName:newName,newUnitPrice:newUnit/100,
+    oldTotal:total/100,newTotal:next.total/100,delta:(next.total-total)/100,subtotal:next.subtotal/100,serviceCharge:next.serviceCharge/100,vat:next.vat/100,
+    paymentReview:paymentReview,kitchenReview:kitchenReview,lastItem:active.length===1 && mode==='cancel',station:station};
+  return {found:found,block:block,ix:ix,edit:edit,meta:meta,quote:q,next:next,mode:mode,newName:newName,newUnit:newUnit,oldUnit:oldUnit,station:station};
+}
+// One supervisor unlock per order/editing session. The PIN is never stored in
+// browser storage or the audit. Session is server-side, expires in 10 minutes,
+// is bound to the exact bill, and is discarded on "จบงาน"/close.
+const HOTEL_BILL_EDIT_TTL_SECONDS = 600;
+function hotelBillEditCacheKey_(token) {
+  const value=String(token || '');
+  if (!/^[A-Za-z0-9_-]{16,120}$/.test(value)) throw new Error('ปลดล็อกบิลนี้ด้วยรหัสหัวหน้างานก่อน');
+  return 'hotel_bill_edit_session_' + value;
+}
+function unlockHotelBillEdit_(sheet,data) {
+  const orderId=String(data.orderId || '').trim(), sheetName=String(data.sheetName || '').trim();
+  const supervisor=String(data.supervisorName || '').trim().slice(0,60);
+  if (!orderId || !supervisor) throw new Error('ระบุเลขบิลและชื่อหัวหน้างาน');
+  const f=findOrderSheetAndRows_(sheet,{orderId:orderId,source:'HOTEL',sheetName:sheetName});
+  if (!f.rowIndexes.length || f.sheet.getName()!==sheet.getName() || (sheetName && f.sheet.getName()!==sheetName)) throw new Error('แก้ไขได้เฉพาะบิล Hotel Order');
+  const rows=f.rowIndexes.map(i=>f.rows[i-1]), m=f.map;
+  if (rows.some(r=>m.source!=null&&r[m.source]&&String(r[m.source]).toUpperCase()!=='HOTEL') ||
+      rows.some(r=>String(r[m.status])==='Completed') || !rows.some(r=>['Pending','Preparing','Ready'].includes(String(r[m.status])))) throw new Error('บิลนี้แก้ไขไม่ได้แล้ว');
+  const day=dateKey_(rows[0][m.timestamp],DAILY_SALES_TIMEZONE);
+  if (!day || dailyClosingRecord_(day)) throw new Error('ปิดยอดขายแล้ว ไม่สามารถแก้ไขย้อนหลัง');
+  const token=Utilities.getUuid()+'-'+Utilities.getUuid();
+  const expiresAt=Date.now()+HOTEL_BILL_EDIT_TTL_SECONDS*1000;
+  CacheService.getScriptCache().put(hotelBillEditCacheKey_(token),JSON.stringify({orderId:orderId,sheetName:f.sheet.getName(),supervisor:supervisor,expiresAt:expiresAt}),HOTEL_BILL_EDIT_TTL_SECONDS);
+  return json({status:'success',billEditSession:token,expiresAt:expiresAt});
+}
+function requireHotelBillEditSession_(data) {
+  const key=hotelBillEditCacheKey_(data.billEditSession);
+  let session=null;
+  try {session=JSON.parse(CacheService.getScriptCache().get(key)||'null');} catch(e){}
+  if (!session || session.expiresAt<=Date.now() || session.orderId!==String(data.orderId||'') || session.sheetName!==String(data.sheetName||'')) throw new Error('หมดเวลาหรือเปลี่ยนบิล กรุณาปลดล็อกบิลนี้อีกครั้ง');
+  return session;
+}
+function lockHotelBillEdit_(data) {
+  requireHotelBillEditSession_(data);
+  CacheService.getScriptCache().remove(hotelBillEditCacheKey_(data.billEditSession));
+  return json({status:'success'});
+}
+
+function hotelBillEdit_(sheet,data,commit) {
+  const session=requireHotelBillEditSession_(data);
+  const p=hotelBillEditPlan_(sheet,data), q=p.quote;
+  if (!commit) return json({status:'success',quote:q});
+  if (data.expectedRevision!==q.revision || Number(data.expectedNewTotal)!==q.newTotal) throw new Error('บิลหรือราคาเปลี่ยนไป กรุณาตรวจยอดใหม่');
+  const supervisor=session.supervisor;
+  if (!supervisor || data.customerConfirmed!==true) throw new Error('ยืนยันว่าลูกค้าตกลงและระบุชื่อหัวหน้างานก่อน');
+  if (q.delta!==0 && data.paymentConfirmed!==true) throw new Error('จัดการส่วนต่างกับลูกค้าให้เรียบร้อยก่อนบันทึกยอดใหม่');
+  if (q.kitchenReview && data.kitchenConfirmed!==true) throw new Error('แจ้งครัวหรือบาร์เรื่องรายการที่เปลี่ยนก่อนบันทึก');
+  const m=p.found.map, block=p.block, selected=block[p.ix], first=block[0];
+  if (p.mode==='cancel') {
+    selected[m.status]='Cancelled';selected[m.cancelReason]='เมนูไม่พร้อมจำหน่าย (แก้ไขบิล)';
+    p.edit.adjustedCancelled.push(p.ix);delete p.edit.units[p.ix];
+  } else {
+    selected[m.menu]=p.newName;selected[m.station]=p.station;p.edit.units[p.ix]=p.newUnit;
+  }
+  first[m.subtotal]=p.next.subtotal/100;first[m.serviceCharge]=p.next.serviceCharge/100;first[m.vat]=p.next.vat/100;first[m.price]=p.next.total/100;
+  p.edit.history.push({at:new Date().toISOString(),supervisor:supervisor,mode:p.mode,itemOrdinal:p.ix,oldName:q.oldName,replacement:q.newName,quantity:q.quantity,oldUnitPrice:q.oldUnitPrice,newUnitPrice:q.newUnitPrice,oldTotal:q.oldTotal,newTotal:q.newTotal,delta:q.delta,paymentConfirmed:data.paymentConfirmed===true,kitchenConfirmed:data.kitchenConfirmed===true});
+  p.meta.hotelBillEdit=p.edit;first[m.bookingMeta]=JSON.stringify(p.meta);
+  // Single contiguous update of just this bill, under doPost's script lock.
+  // Preserve any formulas in non-edited cells if the sheet contains them.
+  const range=p.found.sheet.getRange(p.found.rowIndexes[0],1,block.length,block[0].length);
+  if (typeof range.getFormulas==='function') {
+    const formulas=range.getFormulas();
+    const changed = [{r:0,c:m.subtotal},{r:0,c:m.serviceCharge},{r:0,c:m.vat},{r:0,c:m.price},{r:0,c:m.bookingMeta}];
+    if(p.mode==='cancel') changed.push({r:p.ix,c:m.status},{r:p.ix,c:m.cancelReason});
+    else changed.push({r:p.ix,c:m.menu},{r:p.ix,c:m.station});
+    formulas.forEach((row,r)=>row.forEach((formula,c)=>{if(formula && !changed.some(v=>v.r===r&&v.c===c)) block[r][c]=formula;}));
+  }
+  range.setValues(block);
+  return json({status:'success',orderId:q.orderId,rowIndex:q.rowIndex,newTotal:q.newTotal,delta:q.delta,lastItem:q.lastItem});
+}
+
 function markPrinted_(sheet, data) {
   const orderId = String(data.orderId || '').trim();
   const route = String(data.route || '').trim().toUpperCase();
@@ -2469,8 +2667,11 @@ function doPost(e) {
     const data = JSON.parse(e.postData.contents);
     if (data.action === 'uploadImage') return handleImageUpload_(data);
     if (data.action === 'addMenuItem') return handleAddMenuItem_(data);
-    const staffActions = ['updateStatus', 'acceptOrder', 'cancelItem', 'markPrinted', 'closeDailySales', 'closeMonthlySales', 'syncReservations', 'setupChannelSheets'];
-    if (staffActions.includes(data.action)) requireKdsActionToken_(data);
+    const staffActions = ['updateStatus', 'acceptOrder', 'cancelItem', 'markPrinted', 'closeDailySales', 'closeMonthlySales', 'syncReservations', 'setupChannelSheets', 'getBillEditCatalog', 'quoteHotelBillEdit', 'editHotelBill', 'unlockHotelBillEdit', 'lockHotelBillEdit'];
+    if (staffActions.includes(data.action)) {
+      requireKdsActionToken_(data);
+      if (data.action === 'unlockHotelBillEdit') requireHotelIntakeAuth_(data);
+    }
     else if (data.action === 'rejectOrder') requireSupervisorCancelAuth_(data);
     else if (data.action === 'setHotelIntake') requireHotelIntakeAuth_(data);
     else if (['createReservationOrder', 'createCookieOrder', 'createChannelOrder'].includes(data.action)) requireBookingSyncToken_(data);
@@ -2485,6 +2686,7 @@ function doPost(e) {
     }
     try {
       if (data.action === 'setHotelIntake') return setHotelIntake_(data);
+      if (data.action === 'getBillEditCatalog') return json({status:'success',items:hotelBillEditCatalog_()});
       const sheet = getSheet();
       ensureOrderColumns_(sheet);
       if (data.action === 'setupChannelSheets') return json(setupChannelSheets());
@@ -2496,6 +2698,10 @@ function doPost(e) {
       if (data.action === 'createChannelOrder') return createChannelOrder_(sheet, data);
       if (data.action === 'updateStatus') return updateStatus_(sheet, data);
       if (data.action === 'cancelItem') return cancelItem_(sheet, data);
+      if (data.action === 'unlockHotelBillEdit') return unlockHotelBillEdit_(sheet,data);
+      if (data.action === 'lockHotelBillEdit') return lockHotelBillEdit_(data);
+      if (data.action === 'quoteHotelBillEdit') return hotelBillEdit_(sheet,data,false);
+      if (data.action === 'editHotelBill') return hotelBillEdit_(sheet,data,true);
       if (data.action === 'markPrinted') return markPrinted_(sheet, data);
       if (data.action === 'closeDailySales') return closeDailySales_(sheet, data);
       if (data.action === 'closeMonthlySales') return closeMonthlySales_(sheet, data);
