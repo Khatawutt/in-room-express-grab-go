@@ -2486,11 +2486,50 @@ function hotelBillEditPlan_(sheet, data) {
     paymentReview:paymentReview,kitchenReview:kitchenReview,lastItem:active.length===1 && mode==='cancel',station:station};
   return {found:found,block:block,ix:ix,edit:edit,meta:meta,quote:q,next:next,mode:mode,newName:newName,newUnit:newUnit,oldUnit:oldUnit,station:station};
 }
+// One supervisor unlock per order/editing session. The PIN is never stored in
+// browser storage or the audit. Session is server-side, expires in 10 minutes,
+// is bound to the exact bill, and is discarded on "จบงาน"/close.
+const HOTEL_BILL_EDIT_TTL_SECONDS = 600;
+function hotelBillEditCacheKey_(token) {
+  const value=String(token || '');
+  if (!/^[A-Za-z0-9_-]{16,120}$/.test(value)) throw new Error('ปลดล็อกบิลนี้ด้วยรหัสหัวหน้างานก่อน');
+  return 'hotel_bill_edit_session_' + value;
+}
+function unlockHotelBillEdit_(sheet,data) {
+  const orderId=String(data.orderId || '').trim(), sheetName=String(data.sheetName || '').trim();
+  const supervisor=String(data.supervisorName || '').trim().slice(0,60);
+  if (!orderId || !supervisor) throw new Error('ระบุเลขบิลและชื่อหัวหน้างาน');
+  const f=findOrderSheetAndRows_(sheet,{orderId:orderId,source:'HOTEL',sheetName:sheetName});
+  if (!f.rowIndexes.length || f.sheet.getName()!==sheet.getName() || (sheetName && f.sheet.getName()!==sheetName)) throw new Error('แก้ไขได้เฉพาะบิล Hotel Order');
+  const rows=f.rowIndexes.map(i=>f.rows[i-1]), m=f.map;
+  if (rows.some(r=>m.source!=null&&r[m.source]&&String(r[m.source]).toUpperCase()!=='HOTEL') ||
+      rows.some(r=>String(r[m.status])==='Completed') || !rows.some(r=>['Pending','Preparing','Ready'].includes(String(r[m.status])))) throw new Error('บิลนี้แก้ไขไม่ได้แล้ว');
+  const day=dateKey_(rows[0][m.timestamp],DAILY_SALES_TIMEZONE);
+  if (!day || dailyClosingRecord_(day)) throw new Error('ปิดยอดขายแล้ว ไม่สามารถแก้ไขย้อนหลัง');
+  const token=Utilities.getUuid()+'-'+Utilities.getUuid();
+  const expiresAt=Date.now()+HOTEL_BILL_EDIT_TTL_SECONDS*1000;
+  CacheService.getScriptCache().put(hotelBillEditCacheKey_(token),JSON.stringify({orderId:orderId,sheetName:f.sheet.getName(),supervisor:supervisor,expiresAt:expiresAt}),HOTEL_BILL_EDIT_TTL_SECONDS);
+  return json({status:'success',billEditSession:token,expiresAt:expiresAt});
+}
+function requireHotelBillEditSession_(data) {
+  const key=hotelBillEditCacheKey_(data.billEditSession);
+  let session=null;
+  try {session=JSON.parse(CacheService.getScriptCache().get(key)||'null');} catch(e){}
+  if (!session || session.expiresAt<=Date.now() || session.orderId!==String(data.orderId||'') || session.sheetName!==String(data.sheetName||'')) throw new Error('หมดเวลาหรือเปลี่ยนบิล กรุณาปลดล็อกบิลนี้อีกครั้ง');
+  return session;
+}
+function lockHotelBillEdit_(data) {
+  requireHotelBillEditSession_(data);
+  CacheService.getScriptCache().remove(hotelBillEditCacheKey_(data.billEditSession));
+  return json({status:'success'});
+}
+
 function hotelBillEdit_(sheet,data,commit) {
+  const session=requireHotelBillEditSession_(data);
   const p=hotelBillEditPlan_(sheet,data), q=p.quote;
   if (!commit) return json({status:'success',quote:q});
   if (data.expectedRevision!==q.revision || Number(data.expectedNewTotal)!==q.newTotal) throw new Error('บิลหรือราคาเปลี่ยนไป กรุณาตรวจยอดใหม่');
-  const supervisor=String(data.supervisorName || '').trim().slice(0,60);
+  const supervisor=session.supervisor;
   if (!supervisor || data.customerConfirmed!==true) throw new Error('ยืนยันว่าลูกค้าตกลงและระบุชื่อหัวหน้างานก่อน');
   if (q.delta!==0 && data.paymentConfirmed!==true) throw new Error('จัดการส่วนต่างกับลูกค้าให้เรียบร้อยก่อนบันทึกยอดใหม่');
   if (q.kitchenReview && data.kitchenConfirmed!==true) throw new Error('แจ้งครัวหรือบาร์เรื่องรายการที่เปลี่ยนก่อนบันทึก');
@@ -2628,10 +2667,10 @@ function doPost(e) {
     const data = JSON.parse(e.postData.contents);
     if (data.action === 'uploadImage') return handleImageUpload_(data);
     if (data.action === 'addMenuItem') return handleAddMenuItem_(data);
-    const staffActions = ['updateStatus', 'acceptOrder', 'cancelItem', 'markPrinted', 'closeDailySales', 'closeMonthlySales', 'syncReservations', 'setupChannelSheets', 'getBillEditCatalog', 'quoteHotelBillEdit', 'editHotelBill'];
+    const staffActions = ['updateStatus', 'acceptOrder', 'cancelItem', 'markPrinted', 'closeDailySales', 'closeMonthlySales', 'syncReservations', 'setupChannelSheets', 'getBillEditCatalog', 'quoteHotelBillEdit', 'editHotelBill', 'unlockHotelBillEdit', 'lockHotelBillEdit'];
     if (staffActions.includes(data.action)) {
       requireKdsActionToken_(data);
-      if (data.action === 'editHotelBill') requireHotelIntakeAuth_(data);
+      if (data.action === 'unlockHotelBillEdit') requireHotelIntakeAuth_(data);
     }
     else if (data.action === 'rejectOrder') requireSupervisorCancelAuth_(data);
     else if (data.action === 'setHotelIntake') requireHotelIntakeAuth_(data);
@@ -2659,6 +2698,8 @@ function doPost(e) {
       if (data.action === 'createChannelOrder') return createChannelOrder_(sheet, data);
       if (data.action === 'updateStatus') return updateStatus_(sheet, data);
       if (data.action === 'cancelItem') return cancelItem_(sheet, data);
+      if (data.action === 'unlockHotelBillEdit') return unlockHotelBillEdit_(sheet,data);
+      if (data.action === 'lockHotelBillEdit') return lockHotelBillEdit_(data);
       if (data.action === 'quoteHotelBillEdit') return hotelBillEdit_(sheet,data,false);
       if (data.action === 'editHotelBill') return hotelBillEdit_(sheet,data,true);
       if (data.action === 'markPrinted') return markPrinted_(sheet, data);
