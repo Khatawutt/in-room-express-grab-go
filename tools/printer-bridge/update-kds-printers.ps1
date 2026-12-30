@@ -10,7 +10,7 @@ Write-Host "==============================================" -ForegroundColor Cya
 Write-Host "`n[1/4] Pulling latest code from GitHub (origin/main)..." -ForegroundColor Yellow
 git pull origin main
 if ($LASTEXITCODE -ne 0) {
-    # pull ไม่ผ่าน (มีไฟล์แก้ในเครื่อง/ประวัติไม่ตรง) — ดึงเฉพาะโฟลเดอร์ printer-bridge จาก origin/main ทับ (config.json ไม่ถูกแตะ)
+    # Fallback when git pull fails (local edits / diverged history): refresh printer-bridge files only (config.json untouched)
     Write-Host "git pull failed - forcing printer-bridge files from origin/main..." -ForegroundColor Red
     git fetch origin main
     git checkout origin/main -- tools/printer-bridge
@@ -93,7 +93,7 @@ if (-not $healthy) {
 }
 
 if ($healthy) {
-    $ans = Read-Host "`nต้องการทดสอบพิมพ์ใบตัวอย่างทุกเครื่อง (KITCHEN, PIZZA, BAR, RECEIPT) เลยไหม? (พิมพ์ y แล้วกด Enter)"
+    $ans = Read-Host "`nRun test print on all printers (KITCHEN, PIZZA, BAR, RECEIPT)? (type y and press Enter)"
     if ($ans -match '^[yY]') {
         'KITCHEN','PIZZA','BAR','RECEIPT' | ForEach-Object {
             try {
@@ -105,4 +105,4 @@ if ($healthy) {
         }
     }
 }
-Write-Host "`nเสร็จเรียบร้อย! ปิดหน้าต่างนี้ได้ครับ" -ForegroundColor Cyan
+Write-Host "`nDone! You can close this window now." -ForegroundColor Cyan
