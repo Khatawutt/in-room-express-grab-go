@@ -734,6 +734,12 @@ const acc101 = doPostQuiet({ postData:{ contents:JSON.stringify({ action:'accept
 assert(acc101.status==='success'&&acc101.queueNo==='R-002','12f: confirming imported booking assigns next R-002 queue');
 assert(rsvSheetMock.data[1][15]==='ยืนยันแล้ว'&&String(rsvSheetMock.data[1][16]).includes('R-002')&&String(rsvSheetMock.data[1][16]).includes('T09'),'12g: KDS confirmation writes status, queue and table directly back to booking sheet');
 // Table-only Scheduled reservation can also be marked Completed when guest arrives
+let early102 = '';
+try { updateStatus_(sheet12, { orderId:'RT-261223-102', status:'Completed' }); } catch (error) { early102 = error.message; }
+assert(/ยังไม่ถึงวันนัด/.test(early102),'12g2: booking cannot be completed before its visit date');
+// ถึงวันนัดแล้ว: ตั้งวันนัดในแถวคิวเป็นวันนี้
+const queue102 = getSourceSheet_('RESERVATION', false, sheet12), map102 = headerMap_(queue102);
+queue102.data.filter(r => r[map102.orderId] === 'RT-261223-102').forEach(r => { r[map102.scheduledFor] = todayDateKey_(); r[map102.bookingMeta] = ''; });
 const done102 = updateStatus_(sheet12, { orderId:'RT-261223-102', status:'Completed' });
 assert(done102.status==='success','12g2: Scheduled reservation can transition directly to Completed upon arrival');
 // Supervisor cancel on RT-261223-101 writes 'ยกเลิก' directly back to booking sheet
@@ -1113,6 +1119,24 @@ assert(doGet({ parameter:{ action:'getHotelIntake' } }).hotelIntake.todayClosed=
 const postCloseSlip = post15({ source:'HOTEL', roomNumber:'2805', name:'AfterClose', phone:'0834445555', orderId:'MN-18-CLOSED-SLIP', payment:'Thai QR', price:450, slip:slip15, items:[{ name:'Steak', quantity:1, price:450 }] });
 assert(postCloseSlip.status==='success'&&postCloseSlip.afterHoursSlip===true,'18e: slip sent after daily sales close is redirected safely to After-Hours Paid Slips');
 console.log('TEST 18 done. passed='+passed+' failed='+failed);
+
+console.log('--- TEST 19: ห้ามกดมาถึงแล้วก่อนวันนัด ---');
+const isoIn19 = days => todayDateKey_() && new Date(Date.now() + days * 86400000 + 7 * 3600000).toISOString().slice(0, 10);
+const head19 = ['Timestamp','เวลา','Room','ชื่อ','Phone','Menu Details','จำนวน','Price','Status','Payment','Order ID','Cancel Reason','Source','Scheduled For','Booking Meta'];
+const row19 = (id, source, scheduled, meta) => [new Date(), '10:00', 'R', 'x', '', 'x', 1, 0, 'Scheduled', '', id, '', source, scheduled, meta];
+const sheet19 = new SimulatedSheet('Reservation Queue', [head19,
+  row19('RT-19-FUTURE', 'RESERVATION', new Date(isoIn19(2) + 'T17:00:00+07:00'), ''),
+  row19('RT-19-META', 'RESERVATION', '', JSON.stringify({ iso: isoIn19(3) })),
+  row19('RT-19-TODAY', 'RESERVATION', isoIn19(0) + ' 17:00', '')], 19019);
+global._testSpreadsheet = new SimulatedSpreadsheet([sheet19]);
+['RT-19-FUTURE', 'RT-19-META'].forEach(id => {
+  let message = '';
+  try { updateStatus_(sheet19, { orderId: id, status: 'Completed' }); } catch (error) { message = error.message; }
+  assert(/ยังไม่ถึงวันนัด/.test(message), '19a: ' + id + ' cannot be completed before the visit date');
+});
+assert(sheet19.data[1][8] === 'Scheduled' && sheet19.data[2][8] === 'Scheduled', '19b: blocked bookings stay Scheduled');
+assert(updateStatus_(sheet19, { orderId: 'RT-19-TODAY', status: 'Completed' }).status === 'success', '19c: a booking due today can be completed');
+console.log('TEST 19 done. passed='+passed+' failed='+failed);
 
 console.log('TOTAL: passed='+passed+' failed='+failed);
 if (failed) process.exitCode = 1;
