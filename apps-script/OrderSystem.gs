@@ -47,6 +47,7 @@ const SUPERVISOR_CANCEL_REASON_OPTIONS = [
   'สลิปไม่ถูกต้อง / ยอดเงินไม่ตรง',
   'โต๊ะเต็ม / ไม่สามารถรับคิวได้',
   'วัตถุดิบ / เมนูหมด',
+  'ลูกค้าโอนเงินหลังร้านปิด (รอคืนเงิน/จัดส่งรอบถัดไป)',
   'ลูกค้าขอยกเลิกเอง',
   'ไม่สามารถติดต่อลูกค้าได้',
   'เกินกำหนดเวลาชำระเงิน',
@@ -54,6 +55,9 @@ const SUPERVISOR_CANCEL_REASON_OPTIONS = [
 ];
 const PAYMENT_TIMEOUT_MS = 60 * 60 * 1000;
 const DAILY_SALES_TIMEZONE = 'Asia/Bangkok';
+const ORDERING_HOURS_OPEN_MIN = 11 * 60;
+const ORDERING_HOURS_CLOSE_MIN = 21 * 60 + 30;
+const ORDERING_HOURS_GRACE_MIN = 10;
 const DAILY_CLOSING_SHEET_NAME = 'Daily Sales Closing';
 const DAILY_CLOSING_HEADERS = [
   'Date', 'Closed At', 'Completed Orders', 'Sales Total',
@@ -67,6 +71,7 @@ const MONTHLY_CLOSING_HEADERS = [
   'Subtotal Total', 'Service Charge Total', 'VAT Total', 'Daily Breakdown JSON'
 ];
 const KDS_ITEM_CANCEL_REASON = 'ลูกค้าไม่เอาแล้ว';
+const KDS_ITEM_UNAVAILABLE_REASON = 'เมนูไม่พร้อมจำหน่าย (แก้ไขออเดอร์)';
 const KDS_ACTION_TOKEN_PROPERTY = 'KDS_ACTION_TOKEN';
 const SUPERVISOR_CANCEL_CODE_PROPERTY = 'SUPERVISOR_CANCEL_CODE';
 const BOOKING_SYNC_TOKEN_PROPERTY = 'BOOKING_SYNC_TOKEN';
@@ -94,6 +99,14 @@ const HOTEL_INTAKE_REASON_OPTIONS = [
 ];
 const HOTEL_INTAKE_LOG_SHEET_NAME = 'Hotel Intake Log';
 const HOTEL_INTAKE_LOG_HEADERS = ['Timestamp', 'Action', 'Reason', 'By', 'Screen'];
+const AFTER_HOURS_SLIPS_SHEET_NAME = 'After-Hours Paid Slips';
+const AFTER_HOURS_SLIPS_HEADERS = [
+  'Timestamp', 'Report ID', 'Room', 'Name', 'Phone', 'Items', 'Amount',
+  'Slip', 'Note', 'Status', 'Resolved At', 'Resolved By', 'Resolution'
+];
+const ORDER_MENU_UNAVAILABLE_PROPERTY = 'MENU_UNAVAILABLE_JSON';
+const ORDER_MENU_UNAVAILABLE_CACHE_KEY = 'mana_menu_unavailable_v1';
+const ORDER_MENU_UNAVAILABLE_CACHE_SEC = 60;
 
 // ===== กฎการคำนวณราคา (ประเทศไทย) — ราคาเมนูเป็นราคา ++ =====
 // subtotal → service_charge = subtotal × 10% → vat = (subtotal + service_charge) × 7% → total
@@ -1592,12 +1605,176 @@ function hotelIntakeState_(fresh) {
   }
 }
 
+function readUnavailableMenuIds_(fresh) {
+  if (typeof unavailableMenuIds_ === 'function') return unavailableMenuIds_(fresh);
+  try {
+    const cache = typeof CacheService === 'undefined' ? null : CacheService.getScriptCache();
+    let raw = cache && !fresh ? cache.get(ORDER_MENU_UNAVAILABLE_CACHE_KEY) : null;
+    if (!raw && typeof PropertiesService !== 'undefined') {
+      raw = PropertiesService.getScriptProperties().getProperty(ORDER_MENU_UNAVAILABLE_PROPERTY);
+      if (raw && cache) cache.put(ORDER_MENU_UNAVAILABLE_CACHE_KEY, raw, ORDER_MENU_UNAVAILABLE_CACHE_SEC);
+    }
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    const list = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.ids) ? parsed.ids : []);
+    const seen = Object.create(null);
+    return list.map(v => String(v || '').trim()).filter(id => id && !seen[id] && (seen[id] = true)).sort();
+  } catch (error) {
+    console.error('Cannot read ' + ORDER_MENU_UNAVAILABLE_PROPERTY + ': ' + error.message);
+    return [];
+  }
+}
+
+function bangkokMinutesAt_(ms) {
+  const bkk = new Date((ms == null ? Date.now() : ms) + 7 * 3600000);
+  return bkk.getUTCHours() * 60 + bkk.getUTCMinutes();
+}
+
+function orderingHoursState_(nowMs) {
+  const min = bangkokMinutesAt_(nowMs);
+  if (min >= ORDERING_HOURS_OPEN_MIN && min < ORDERING_HOURS_CLOSE_MIN) return 'open';
+  if (min >= ORDERING_HOURS_CLOSE_MIN && min < ORDERING_HOURS_CLOSE_MIN + ORDERING_HOURS_GRACE_MIN) return 'grace';
+  return 'closed';
+}
+
+function getAfterHoursSlipsSheet_(create) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName(AFTER_HOURS_SLIPS_SHEET_NAME);
+  if (!sheet && create && typeof ss.insertSheet === 'function') {
+    sheet = ss.insertSheet(AFTER_HOURS_SLIPS_SHEET_NAME);
+  }
+  if (create && sheet) {
+    const width = Math.max(sheet.getLastColumn(), 1);
+    const current = sheet.getLastRow() === 0 ? [] : sheet.getRange(1, 1, 1, width).getDisplayValues()[0];
+    if (AFTER_HOURS_SLIPS_HEADERS.some((label, i) => current[i] !== label)) {
+      sheet.getRange(1, 1, 1, AFTER_HOURS_SLIPS_HEADERS.length).setValues([AFTER_HOURS_SLIPS_HEADERS]);
+    }
+  }
+  return sheet;
+}
+
+function recordAfterHoursSlip_(data, defaultNote) {
+  const room = String(data.roomNumber || data.room || '').trim();
+  if (!room) throw new Error('Room is required');
+  const hasSlip = !!((data.slip && data.slip.data) || safeDriveSlipUrl_(data.slipUrl));
+  if (!hasSlip) throw new Error('Payment slip image is required');
+  const reportId = String(data.reportId || data.orderId || ('AH-' + Date.now())).trim();
+  const sheet = getAfterHoursSlipsSheet_(true);
+  if (sheet.getLastRow() >= 2) {
+    const existing = sheet.getDataRange().getValues();
+    for (let i = 1; i < existing.length; i++) {
+      if (String(existing[i][1] || '').trim() === reportId) {
+        return json({ status: 'success', afterHoursSlip: true, reportId: reportId, duplicate: true });
+      }
+    }
+  }
+  const externalSlipUrl = safeDriveSlipUrl_(data.slipUrl);
+  const slipUrl = externalSlipUrl || saveSlip_(data.slip, reportId);
+  const slipState = !slipUrl ? 'none' : (slipUrl === SLIP_SAVE_FAILED ? 'failed' : 'saved');
+  let itemsText = String(data.menu || '').trim();
+  if (!itemsText && Array.isArray(data.items) && data.items.length) {
+    itemsText = data.items.map(it => {
+      const n = String((it && (it.name || it.menu)) || '').trim();
+      const q = Number(it && (it.quantity == null ? it.qty : it.quantity)) || 1;
+      const note = String((it && it.note) || '').trim();
+      return n ? (n + ' (x' + q + ')' + (note ? ' [' + note + ']' : '')) : '';
+    }).filter(Boolean).join('\n');
+  }
+  const amount = moneyNumber_(data.price);
+  const note = String(data.note || defaultNote || 'ลูกค้าโอนเงินตอนร้านปิดแล้ว').trim().slice(0, 200);
+  const rowNum = sheet.getLastRow() + 1;
+  const maxRows = sheet.getMaxRows();
+  if (rowNum > maxRows) sheet.insertRowsAfter(maxRows, rowNum - maxRows);
+  const phoneRange = sheet.getRange(rowNum, 5, 1, 1);
+  if (typeof phoneRange.setNumberFormat === 'function') phoneRange.setNumberFormat('@');
+  sheet.getRange(rowNum, 1, 1, AFTER_HOURS_SLIPS_HEADERS.length).setValues([[
+    new Date(), reportId, room, String(data.name || '').trim(), String(data.phone || '').trim(),
+    itemsText, amount == null ? '' : amount, slipUrl, note, 'Pending', '', '', ''
+  ]]);
+  return json({
+    status: 'success',
+    afterHoursSlip: true,
+    reportId: reportId,
+    slip: slipState,
+    message: 'ร้านปิดแล้ว ระบบบันทึกสลิปไว้ให้พนักงานติดต่อกลับเพื่อดำเนินการคืนเงินหรือจัดส่งในรอบถัดไปเรียบร้อยแล้ว'
+  });
+}
+
+function listPendingAfterHoursSlips_() {
+  try {
+    const sheet = getAfterHoursSlipsSheet_(false);
+    if (!sheet || sheet.getLastRow() < 2) return [];
+    const range = sheet.getDataRange();
+    const values = range.getValues();
+    const display = range.getDisplayValues();
+    const out = [];
+    for (let i = 1; i < values.length; i++) {
+      const status = String(values[i][9] || '').trim().toLowerCase();
+      if (status && status !== 'pending') continue;
+      const ts = values[i][0];
+      out.push({
+        rowIndex: i + 1,
+        timestamp: display[i][0] || '',
+        createdAt: timestampMs_(ts) == null ? '' : new Date(timestampMs_(ts)).toISOString(),
+        reportId: String(display[i][1] || values[i][1] || '').trim(),
+        room: String(display[i][2] || '').trim(),
+        name: String(display[i][3] || '').trim(),
+        phone: String(display[i][4] || '').trim(),
+        items: String(display[i][5] || '').trim(),
+        amount: display[i][6] || '',
+        slip: String(values[i][7] || '').trim(),
+        note: String(display[i][8] || '').trim(),
+        status: 'Pending'
+      });
+    }
+    return out;
+  } catch (error) {
+    console.error('listPendingAfterHoursSlips_ failed: ' + error.message);
+    return [];
+  }
+}
+
+function resolveAfterHoursSlip_(data) {
+  const reportId = String(data.reportId || '').trim();
+  if (!reportId) throw new Error('Report ID is required');
+  const resolution = String(data.resolution || 'ดำเนินการแล้ว').trim().slice(0, 200);
+  const resolvedBy = String(data.resolvedBy || data.by || 'KDS').trim().slice(0, 80);
+  const sheet = getAfterHoursSlipsSheet_(false);
+  if (!sheet || sheet.getLastRow() < 2) throw new Error('After-hours slip report was not found');
+  const rows = sheet.getDataRange().getValues();
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][1] || '').trim() === reportId) {
+      const rowNum = i + 1;
+      sheet.getRange(rowNum, 10, 1, 4).setValues([['Resolved', new Date(), resolvedBy, resolution]]);
+      return json({ status: 'success', reportId: reportId, resolution: resolution });
+    }
+  }
+  throw new Error('After-hours slip report was not found');
+}
+
 // สำหรับเว็บแขก: ไม่ส่งเหตุผลและชื่อผู้ปิดออกไป และส่งเวลาที่เหลือแทนเวลาจริงเพราะนาฬิกามือถือแขกอาจไม่ตรง
 function hotelIntakeForGuest_() {
   const state = hotelIntakeState_();
-  if (state.open) return { open: true, graceSecondsLeft: 0 };
+  let todayClosed = false;
+  try { todayClosed = !!dailyClosingRecord_(todayDateKey_()); } catch (e) { todayClosed = false; }
+  const unavailableMenuIds = readUnavailableMenuIds_(false);
+  if (state.open) {
+    return {
+      open: true,
+      graceSecondsLeft: 0,
+      todayClosed: todayClosed,
+      unavailableMenuIds: unavailableMenuIds,
+      afterHoursGraceMinutes: ORDERING_HOURS_GRACE_MIN
+    };
+  }
   const leftMs = state.closedAtMs + HOTEL_INTAKE_GRACE_MS - Date.now();
-  return { open: false, graceSecondsLeft: Math.max(0, Math.ceil(leftMs / 1000)) };
+  return {
+    open: false,
+    graceSecondsLeft: Math.max(0, Math.ceil(leftMs / 1000)),
+    todayClosed: todayClosed,
+    unavailableMenuIds: unavailableMenuIds,
+    afterHoursGraceMinutes: ORDERING_HOURS_GRACE_MIN
+  };
 }
 
 function hotelIntakeForKds_() {
@@ -1651,12 +1828,17 @@ function setHotelIntake_(data) {
 function appendOrder_(sheet, data, options) {
   const config = options || {};
   const source = normalizeSource_(config.source || data.source || 'HOTEL');
+  const isDirectHotelGuest = source === 'HOTEL' && !config.historical && !config.staffManual;
+  const hasSlip = !!((data.slip && data.slip.data) || safeDriveSlipUrl_(data.slipUrl));
   // แยกแผ่นงานอัตโนมัติตาม Source: HOTEL -> Orders, RESERVATION -> Reservation Queue, COOKIE -> Cookie Orders, ฯลฯ
   const targetSheet = source === 'HOTEL' ? sheet : (getSourceSheet_(source, true, sheet) || sheet);
   const scheduledFor = String(config.scheduledFor != null ? config.scheduledFor : (data.scheduledFor || '')).trim();
   const scheduledDate = scheduledFor.slice(0, 10);
   const isFutureBooking = (source === 'RESERVATION' || source === 'COOKIE') && validDateKey_(scheduledDate) && scheduledDate > todayDateKey_();
   if (!config.historical && !isFutureBooking && dailyClosingRecord_(todayDateKey_())) {
+    if (isDirectHotelGuest && hasSlip) {
+      return recordAfterHoursSlip_(data, 'ลูกค้าโอนเงินหลังปิดรอบการขาย');
+    }
     throw new Error('Sales for today are closed; new orders are not being accepted');
   }
   const items = orderItems_(data);
@@ -1668,10 +1850,34 @@ function appendOrder_(sheet, data, options) {
 
   // เช็กหลังตรวจออเดอร์ซ้ำ: ออเดอร์ที่รับไปแล้วแต่มือถือแขกส่งซ้ำต้องได้คำตอบว่าสำเร็จ แม้เพิ่งกดปิดรับ
   let paidBeforePause = false;
-  if (source === 'HOTEL' && !config.historical) {
+  let paidAfterClose = false;
+  let hasUnavailableItems = false;
+  let unavailableItemIds = [];
+  if (isDirectHotelGuest) {
+    if (data.enforceHours === true) {
+      const hoursState = orderingHoursState_(Date.now());
+      if (hoursState === 'closed') {
+        if (hasSlip) return recordAfterHoursSlip_(data, 'ลูกค้าโอนเงินนอกเวลาทำการ');
+        return json({
+          status: 'error', code: 'hours_closed',
+          message: 'นอกเวลาทำการรับออร์เดอร์ (11:00 – 21:30 น.) / Outside ordering hours (11:00 – 21:30)'
+        });
+      }
+      if (hoursState === 'grace') {
+        if (!hasSlip) {
+          return json({
+            status: 'error', code: 'hours_closed',
+            message: 'นอกเวลาทำการรับออร์เดอร์ (11:00 – 21:30 น.) / Outside ordering hours (11:00 – 21:30)'
+          });
+        }
+        paidAfterClose = true;
+      }
+    } else if (data.afterHoursPaid === true && hasSlip) {
+      paidAfterClose = true;
+    }
+
     const intake = hotelIntakeState_(true);
     if (!intake.open) {
-      const hasSlip = !!((data.slip && data.slip.data) || safeDriveSlipUrl_(data.slipUrl));
       if (!hasSlip || Date.now() >= intake.closedAtMs + HOTEL_INTAKE_GRACE_MS) {
         return json({
           status: 'error', code: 'intake_closed',
@@ -1680,6 +1886,32 @@ function appendOrder_(sheet, data, options) {
         });
       }
       paidBeforePause = true;
+    }
+
+    const lockedIds = readUnavailableMenuIds_(true);
+    if (lockedIds.length && Array.isArray(data.items)) {
+      const seenLocked = Object.create(null);
+      const matched = [];
+      data.items.forEach(it => {
+        const id = String((it && it.id) || '').trim();
+        if (id && lockedIds.indexOf(id) >= 0 && !seenLocked[id]) {
+          seenLocked[id] = true;
+          matched.push(id);
+        }
+      });
+      if (matched.length) {
+        if (!hasSlip) {
+          return json({
+            status: 'error',
+            code: 'items_unavailable',
+            message: 'บางรายการหมดชั่วคราว กรุณาเปลี่ยนเมนู / Some items are temporarily sold out',
+            unavailableIds: matched,
+            unavailableMenuIds: lockedIds
+          });
+        }
+        hasUnavailableItems = true;
+        unavailableItemIds = matched;
+      }
     }
   }
 
@@ -1694,12 +1926,14 @@ function appendOrder_(sheet, data, options) {
   const externalSlipUrl = safeDriveSlipUrl_(data.slipUrl);
   const slipUrl = externalSlipUrl || saveSlip_(data.slip, orderId);
   const slipState = !slipUrl ? 'none' : (slipUrl === SLIP_SAVE_FAILED ? 'failed' : 'saved');
-  const bookingMetaRaw = paidBeforePause
-    ? { paidBeforePause: true }
-    : (config.bookingMeta != null ? config.bookingMeta : data.bookingMeta);
-  const bookingMetaText = bookingMetaRaw
-    ? (typeof bookingMetaRaw === 'string' ? bookingMetaRaw : JSON.stringify(bookingMetaRaw))
-    : '';
+  const baseMeta = parseBookingMeta_(config.bookingMeta != null ? config.bookingMeta : data.bookingMeta) || {};
+  if (paidBeforePause) baseMeta.paidBeforePause = true;
+  if (paidAfterClose) baseMeta.paidAfterClose = true;
+  if (hasUnavailableItems) {
+    baseMeta.hasUnavailableItems = true;
+    baseMeta.unavailableItemIds = unavailableItemIds;
+  }
+  const bookingMetaText = Object.keys(baseMeta).length ? JSON.stringify(baseMeta) : '';
   const initialQueueNo = String(config.queueNo || '').trim();
   const initialAcceptedAt = String(config.acceptedAt || '').trim();
 
@@ -1742,6 +1976,8 @@ function appendOrder_(sheet, data, options) {
   targetSheet.getRange(firstRow, 1, rows.length, width).setValues(rows);
   return json({
     status: 'success', orderId: orderId, source: source, sheetName: targetSheet.getName(), slip: slipState,
+    queueNo: initialQueueNo, orderStatus: config.status || 'Pending',
+    paidAfterClose: paidAfterClose, hasUnavailableItems: hasUnavailableItems,
     bill: bill ? {
       subtotal: satangToBaht_(bill.subtotal), serviceCharge: satangToBaht_(bill.serviceCharge),
       vat: satangToBaht_(bill.vat), total: satangToBaht_(bill.total),
@@ -2030,6 +2266,7 @@ function getOrders_(sheet, options) {
       if (!order.price && shown[map.price]) order.price = shown[map.price];
       if (!order.payment && map.payment != null) order.payment = shown[map.payment] || '';
       if (!order.slip && map.slip != null) order.slip = String(row[map.slip] || '');
+      if (!order.printed && map.printed != null && row[map.printed]) order.printed = String(row[map.printed]);
       if (!order.subtotal && map.subtotal != null) order.subtotal = shown[map.subtotal] || '';
       if (!order.serviceCharge && map.serviceCharge != null) order.serviceCharge = shown[map.serviceCharge] || '';
       if (!order.vat && map.vat != null) order.vat = shown[map.vat] || '';
@@ -2042,11 +2279,24 @@ function getOrders_(sheet, options) {
 
   const orders = Object.keys(grouped).map(key => {
     const order = grouped[key];
-    // ป้าย "จ่ายก่อนปิดรับ" แยกออกจาก bookingMeta เพราะ KDS ใช้ bookingMeta เป็นข้อมูลจองโต๊ะ
-    order.paidBeforePause = !!(order.source === 'HOTEL' && order.bookingMeta && order.bookingMeta.paidBeforePause);
-    if (order.paidBeforePause) {
-      delete order.bookingMeta.paidBeforePause;
-      if (!Object.keys(order.bookingMeta).length) order.bookingMeta = null;
+    // แยก metadata ภายในออกจาก bookingMeta เพราะ KDS ใช้ bookingMeta เป็นข้อมูลจองโต๊ะ
+    const meta = order.bookingMeta;
+    order.paidBeforePause = !!(order.source === 'HOTEL' && meta && meta.paidBeforePause);
+    order.paidAfterClose = !!(order.source === 'HOTEL' && meta && meta.paidAfterClose);
+    order.hasUnavailableItems = !!(order.source === 'HOTEL' && meta && meta.hasUnavailableItems);
+    order.unavailableItemIds = (order.source === 'HOTEL' && meta && Array.isArray(meta.unavailableItemIds)) ? meta.unavailableItemIds.slice() : [];
+    order.editVersion = meta && Number(meta.editVersion) > 0 ? Number(meta.editVersion) : 0;
+    order.editNote = meta && meta.editNote ? String(meta.editNote) : '';
+    order.editedAt = meta && meta.editedAt ? String(meta.editedAt) : '';
+    order.originalTotal = meta && meta.originalTotal != null && meta.originalTotal !== '' ? Number(meta.originalTotal) : null;
+    order.priceDiff = meta && meta.priceDiff != null && meta.priceDiff !== '' ? Number(meta.priceDiff) : null;
+    order.staffCreated = !!(meta && meta.staffCreated);
+    order.staffNote = meta && meta.staffNote ? String(meta.staffNote) : '';
+    if (meta && order.source === 'HOTEL') {
+      ['paidBeforePause', 'paidAfterClose', 'hasUnavailableItems', 'unavailableItemIds',
+        'editVersion', 'editNote', 'editedAt', 'originalTotal', 'priceDiff',
+        'staffCreated', 'staffNote'].forEach(prop => { delete meta[prop]; });
+      if (!Object.keys(meta).length) order.bookingMeta = null;
     }
     // ให้ทุกหน้า KDS (รวม mana-smart-crm) แสดงข้อมูลการจองครบทั้ง ชื่อ + เบอร์โทร + วันที่/เวลา + การสั่งล่วงหน้า
     if (order.source === 'RESERVATION') {
@@ -2091,6 +2341,8 @@ function getOrders_(sheet, options) {
     orders: orders,
     channels: listChannelsInfo_(),
     hotelIntake: hotelIntakeForKds_(),
+    unavailableMenuIds: readUnavailableMenuIds_(false),
+    afterHoursSlips: listPendingAfterHoursSlips_(),
     cancelReasonOptions: CANCEL_REASON_OPTIONS,
     supervisorCancelReasonOptions: SUPERVISOR_CANCEL_REASON_OPTIONS
   });
@@ -2141,24 +2393,49 @@ function getOrderStatus_(sheet, orderId) {
   if (!loc.rowIndexes.length) return json({ status: 'error', message: 'Order was not found' });
   const data = loc.rows, display = loc.display, map = loc.map, rowIndexes = loc.rowIndexes;
 
-  const statuses = rowIndexes.map(r => String(data[r - 1][map.status] || '').trim());
-  const active = statuses.filter(s => s.toLowerCase() !== 'cancelled');
-  const firstRow = data[rowIndexes[0] - 1];
-  const firstShown = display[rowIndexes[0] - 1];
-  const meta = map.bookingMeta == null ? null : parseBookingMeta_(firstRow[map.bookingMeta]);
+  const activeRowIndexes = rowIndexes.filter(r => String(data[r - 1][map.status] || '').trim().toLowerCase() !== 'cancelled');
+  const primaryRowIdx = activeRowIndexes.length ? activeRowIndexes[0] : rowIndexes[0];
+  const primaryRow = data[primaryRowIdx - 1];
+  const primaryShown = display[primaryRowIdx - 1];
+  const findFirst = (col, useDisplay) => {
+    if (col == null) return '';
+    const src = useDisplay ? display : data;
+    for (let i = 0; i < activeRowIndexes.length; i++) {
+      const val = src[activeRowIndexes[i] - 1][col];
+      if (val !== '' && val != null) return val;
+    }
+    for (let i = 0; i < rowIndexes.length; i++) {
+      const val = src[rowIndexes[i] - 1][col];
+      if (val !== '' && val != null) return val;
+    }
+    return '';
+  };
+  const meta = map.bookingMeta == null ? null : parseBookingMeta_(findFirst(map.bookingMeta, false));
   const cancelReason = map.cancelReason == null ? '' : rowIndexes.map(r => String(data[r - 1][map.cancelReason] || '').trim()).find(Boolean) || '';
+  const activeItems = activeRowIndexes.map(r => ({
+    name: String(display[r - 1][map.menu] || ''),
+    quantity: map.quantity == null || data[r - 1][map.quantity] === '' ? 1 : Number(data[r - 1][map.quantity]),
+    station: map.station == null ? '' : normalizeStation_(data[r - 1][map.station])
+  })).filter(it => it.name);
   return json({
     status: 'success',
     order: {
       orderId: id,
       sheetName: loc.sheet.getName(),
-      status: active.length ? active[0] : 'Cancelled',
-      source: map.source == null || !firstRow[map.source] ? loc.defaultSource : normalizeSource_(firstRow[map.source]),
-      queueNo: map.queueNo == null ? '' : String(firstRow[map.queueNo] || '').trim(),
-      acceptedAt: map.acceptedAt == null ? '' : String(firstShown[map.acceptedAt] || '').trim(),
-      scheduledFor: map.scheduledFor == null ? '' : scheduledText_(firstRow[map.scheduledFor]),
+      status: activeRowIndexes.length ? String(primaryRow[map.status] || '').trim() : 'Cancelled',
+      source: map.source == null || !primaryRow[map.source] ? loc.defaultSource : normalizeSource_(primaryRow[map.source]),
+      queueNo: map.queueNo == null ? '' : String(findFirst(map.queueNo, false) || '').trim(),
+      acceptedAt: map.acceptedAt == null ? '' : String(findFirst(map.acceptedAt, true) || '').trim(),
+      scheduledFor: map.scheduledFor == null ? '' : scheduledText_(findFirst(map.scheduledFor, false)),
       assignedTable: meta && meta.assignedTable ? String(meta.assignedTable) : '',
-      cancelReason: cancelReason
+      cancelReason: cancelReason,
+      price: map.price == null ? '' : String(findFirst(map.price, true) || ''),
+      subtotal: map.subtotal == null ? '' : String(findFirst(map.subtotal, true) || ''),
+      serviceCharge: map.serviceCharge == null ? '' : String(findFirst(map.serviceCharge, true) || ''),
+      vat: map.vat == null ? '' : String(findFirst(map.vat, true) || ''),
+      editVersion: meta && Number(meta.editVersion) > 0 ? Number(meta.editVersion) : 0,
+      editNote: meta && meta.editNote ? String(meta.editNote) : '',
+      items: activeItems
     }
   });
 }
@@ -2408,6 +2685,308 @@ function requireHotelIntakeAuth_(data) {
   requireSupervisorCancelAuth_(data);
 }
 
+// พนักงานแก้ไขออเดอร์ (กรณีเมนูหมด/ไม่พร้อมจำหน่าย หรือลูกค้าเปลี่ยน/เพิ่มรายการ)
+// ไม่ลบแถวเดิมเพื่อเก็บประวัติครบ: รายการที่ตัดออกจะถูกเปลี่ยนสถานะเป็น Cancelled พร้อมเหตุผล และคำนวณยอด ++ ใหม่
+function editOrder_(sheet, data) {
+  const found = findOrderSheetAndRows_(sheet, data);
+  if (!found.rowIndexes.length) throw new Error('Order was not found');
+  const targetSheet = found.sheet, rows = found.rows, display = found.display, map = found.map;
+
+  const activeRowIndexes = found.rowIndexes.filter(r =>
+    String(rows[r - 1][map.status] || '').trim().toLowerCase() !== 'cancelled'
+  );
+  if (!activeRowIndexes.length) throw new Error('Order has no active items');
+  const currentStatuses = activeRowIndexes.map(r => String(rows[r - 1][map.status] || '').trim());
+  const currentStatusLow = currentStatuses[0].toLowerCase();
+  if (currentStatusLow === 'completed' || currentStatusLow === 'cancelled') {
+    throw new Error('Completed or cancelled orders cannot be edited');
+  }
+  const orderStatus = currentStatuses[0] || 'Pending';
+
+  const firstActiveRow = rows[activeRowIndexes[0] - 1];
+  const orderTs = firstActiveRow[map.timestamp] instanceof Date && !isNaN(firstActiveRow[map.timestamp].getTime())
+    ? firstActiveRow[map.timestamp]
+    : (timestampMs_(firstActiveRow[map.timestamp]) != null ? new Date(timestampMs_(firstActiveRow[map.timestamp])) : new Date());
+  const orderDate = dateKey_(orderTs, DAILY_SALES_TIMEZONE);
+  if (orderDate && dailyClosingRecord_(orderDate)) {
+    throw new Error('Sales for the order date are closed');
+  }
+
+  if (!Array.isArray(data.items) || !data.items.length) {
+    throw new Error('Edited order needs at least one menu item');
+  }
+  const parsedItems = data.items.map(it => {
+    const name = String((it && (it.name || it.menu)) || '').trim();
+    const quantity = Number(it && (it.quantity == null ? it.qty : it.quantity));
+    const price = moneyNumber_(it && it.price);
+    if (!name || !Number.isInteger(quantity) || quantity < 1) {
+      throw new Error('Each item needs a name and a positive whole-number quantity');
+    }
+    if (price == null || price < 0) {
+      throw new Error('Each edited menu item needs a valid price');
+    }
+    const note = String((it && it.note) || '').trim();
+    const fullName = note && !/\[[^\]]*\]\s*$/.test(name) ? (name + ' [' + note + ']') : name;
+    const rowIdx = Number(it && it.rowIndex);
+    return {
+      rowIndex: Number.isInteger(rowIdx) && rowIdx >= 2 ? rowIdx : null,
+      name: fullName,
+      quantity: quantity,
+      price: price,
+      station: normalizeStation_(it && it.station)
+    };
+  });
+
+  const bill = orderBill_({ items: parsedItems, price: null }, orderTs);
+  if (!bill) throw new Error('Could not calculate edited order total');
+
+  const findVal = (col, useDisp) => {
+    if (col == null) return '';
+    const src = useDisp ? display : rows;
+    for (let i = 0; i < activeRowIndexes.length; i++) {
+      const v = src[activeRowIndexes[i] - 1][col];
+      if (v !== '' && v != null) return v;
+    }
+    for (let i = 0; i < found.rowIndexes.length; i++) {
+      const v = src[found.rowIndexes[i] - 1][col];
+      if (v !== '' && v != null) return v;
+    }
+    return '';
+  };
+
+  const source = map.source == null || !firstActiveRow[map.source] ? found.defaultSource : normalizeSource_(firstActiveRow[map.source]);
+  const room = String(data.roomNumber != null ? data.roomNumber : (data.room != null ? data.room : findVal(map.room, true))).trim() || String(findVal(map.room, true)).trim();
+  const name = String(data.name != null ? data.name : findVal(map.name, true)).trim();
+  const phone = String(data.phone != null ? data.phone : findVal(map.phone, true)).trim();
+  const payment = String(data.payment != null ? data.payment : findVal(map.payment, true)).trim();
+  const slipUrl = String(findVal(map.slip, false) || '').trim();
+  const queueNo = map.queueNo == null ? '' : String(findVal(map.queueNo, false) || '').trim();
+  const acceptedAt = map.acceptedAt == null ? '' : String(findVal(map.acceptedAt, true) || '').trim();
+  const scheduledFor = map.scheduledFor == null ? '' : scheduledText_(findVal(map.scheduledFor, false));
+  const prevPriceNum = moneyNumber_(findVal(map.price, false));
+  const existingMeta = parseBookingMeta_(findVal(map.bookingMeta, false)) || {};
+  const originalTotal = existingMeta.originalTotal != null && existingMeta.originalTotal !== ''
+    ? Number(existingMeta.originalTotal)
+    : (prevPriceNum != null ? prevPriceNum : satangToBaht_(bill.total));
+  const newTotal = satangToBaht_(bill.total);
+  const priceDiff = satangToBaht_(toSatang_(newTotal) - toSatang_(originalTotal));
+  const nextEditVersion = (Number(existingMeta.editVersion) || 0) + 1;
+  const editNote = String(data.editNote || data.reason || KDS_ITEM_UNAVAILABLE_REASON).trim().slice(0, 200);
+  const cancelReason = String(data.cancelReason || data.reason || KDS_ITEM_UNAVAILABLE_REASON).trim().slice(0, 200);
+  const editedAt = Utilities.formatDate(new Date(), DAILY_SALES_TIMEZONE, 'yyyy-MM-dd HH:mm:ss');
+
+  const updatedMeta = Object.assign({}, existingMeta, {
+    editVersion: nextEditVersion,
+    editedAt: editedAt,
+    editNote: editNote,
+    originalTotal: originalTotal,
+    priceDiff: priceDiff
+  });
+  delete updatedMeta.hasUnavailableItems;
+  delete updatedMeta.unavailableItemIds;
+
+  const activeSet = Object.create(null);
+  activeRowIndexes.forEach(r => { activeSet[r] = true; });
+  const keptRowIndexes = Object.create(null);
+  const keptUpdates = [];
+  const itemsToAppend = [];
+
+  parsedItems.forEach(it => {
+    if (it.rowIndex && activeSet[it.rowIndex] && !keptRowIndexes[it.rowIndex]) {
+      keptRowIndexes[it.rowIndex] = true;
+      keptUpdates.push(it);
+    } else {
+      itemsToAppend.push(it);
+    }
+  });
+
+  // แถวสรุปการจองโต๊ะ (📅 ...) ของคิวจองโต๊ะให้คงไว้เสมอ
+  const preservedSummaryRows = [];
+  if (source === 'RESERVATION') {
+    activeRowIndexes.forEach(r => {
+      if (keptRowIndexes[r]) return;
+      const menuText = String(display[r - 1][map.menu] || '');
+      if (menuText.indexOf('📅 ') === 0) {
+        keptRowIndexes[r] = true;
+        preservedSummaryRows.push(r);
+      }
+    });
+  }
+
+  const removedRowIndexes = activeRowIndexes.filter(r => !keptRowIndexes[r]);
+  const wasPrinted = found.rowIndexes.some(r => map.printed != null && String(rows[r - 1][map.printed] || '').trim() !== '');
+  const shouldReprint = (currentStatusLow === 'preparing' || wasPrinted) && data.reprint !== false;
+
+  if (removedRowIndexes.length) {
+    writeColumn_(targetSheet, map.status, removedRowIndexes.map(r => [r, 'Cancelled']));
+    if (map.cancelReason != null) {
+      writeColumn_(targetSheet, map.cancelReason, removedRowIndexes.map(r => [r, cancelReason]));
+    }
+  }
+
+  if (keptUpdates.length) {
+    writeColumn_(targetSheet, map.menu, keptUpdates.map(it => [it.rowIndex, it.name]));
+    if (map.quantity != null) writeColumn_(targetSheet, map.quantity, keptUpdates.map(it => [it.rowIndex, it.quantity]));
+    if (map.station != null) writeColumn_(targetSheet, map.station, keptUpdates.map(it => [it.rowIndex, it.station || '']));
+    writeColumn_(targetSheet, map.room, keptUpdates.map(it => [it.rowIndex, room]));
+    if (map.name != null) writeColumn_(targetSheet, map.name, keptUpdates.map(it => [it.rowIndex, name]));
+    if (map.phone != null) {
+      keptUpdates.forEach(it => {
+        const pRange = targetSheet.getRange(it.rowIndex, map.phone + 1, 1, 1);
+        if (typeof pRange.setNumberFormat === 'function') pRange.setNumberFormat('@');
+      });
+      writeColumn_(targetSheet, map.phone, keptUpdates.map(it => [it.rowIndex, phone]));
+    }
+    if (map.payment != null) writeColumn_(targetSheet, map.payment, keptUpdates.map(it => [it.rowIndex, payment]));
+  }
+
+  const appendedRowIndexes = [];
+  if (itemsToAppend.length) {
+    const timezone = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone();
+    const width = targetSheet.getLastColumn();
+    const newRows = itemsToAppend.map(it => {
+      const row = new Array(width).fill('');
+      row[map.timestamp] = orderTs;
+      row[map.time] = Utilities.formatDate(orderTs, timezone, 'HH:mm');
+      row[map.room] = room;
+      row[map.name] = name;
+      if (map.phone != null) row[map.phone] = phone;
+      row[map.menu] = it.name;
+      if (map.quantity != null) row[map.quantity] = it.quantity;
+      row[map.price] = '';
+      row[map.status] = orderStatus;
+      if (map.payment != null) row[map.payment] = payment;
+      if (map.orderId != null) row[map.orderId] = found.orderId;
+      if (map.cancelReason != null) row[map.cancelReason] = '';
+      if (map.station != null) row[map.station] = it.station || '';
+      if (map.source != null) row[map.source] = source;
+      if (map.queueNo != null) row[map.queueNo] = queueNo;
+      if (map.scheduledFor != null) row[map.scheduledFor] = scheduledFor;
+      if (map.acceptedAt != null) row[map.acceptedAt] = acceptedAt;
+      return row;
+    });
+    const firstNewRow = targetSheet.getLastRow() + 1;
+    const maxRows = targetSheet.getMaxRows();
+    const extraRows = firstNewRow + newRows.length - 1 - maxRows;
+    if (extraRows > 0) targetSheet.insertRowsAfter(maxRows, extraRows);
+    if (map.phone != null) {
+      const pRange = targetSheet.getRange(firstNewRow, map.phone + 1, newRows.length, 1);
+      if (typeof pRange.setNumberFormat === 'function') pRange.setNumberFormat('@');
+    }
+    targetSheet.getRange(firstNewRow, 1, newRows.length, width).setValues(newRows);
+    for (let i = 0; i < newRows.length; i++) appendedRowIndexes.push(firstNewRow + i);
+  }
+
+  const allActiveRows = Object.keys(keptRowIndexes).map(Number).concat(appendedRowIndexes).sort((a, b) => a - b);
+  const allOrderRows = found.rowIndexes.concat(appendedRowIndexes).sort((a, b) => a - b);
+  const primaryRowIndex = allActiveRows[0];
+
+  // ย้ายราคา / สลิป / metadata ไปไว้ที่แถว active แรก และล้างแถวอื่นของออเดอร์เดียวกันเพื่อให้สรุปยอดขายตรงเสมอ
+  writeColumn_(targetSheet, map.price, allOrderRows.map(r => [r, r === primaryRowIndex ? newTotal : '']));
+  if (map.subtotal != null) writeColumn_(targetSheet, map.subtotal, allOrderRows.map(r => [r, r === primaryRowIndex ? satangToBaht_(bill.subtotal) : '']));
+  if (map.serviceCharge != null) writeColumn_(targetSheet, map.serviceCharge, allOrderRows.map(r => [r, r === primaryRowIndex ? satangToBaht_(bill.serviceCharge) : '']));
+  if (map.vat != null) writeColumn_(targetSheet, map.vat, allOrderRows.map(r => [r, r === primaryRowIndex ? satangToBaht_(bill.vat) : '']));
+  if (map.slip != null) writeColumn_(targetSheet, map.slip, allOrderRows.map(r => [r, r === primaryRowIndex ? slipUrl : '']));
+  if (map.bookingMeta != null) writeColumn_(targetSheet, map.bookingMeta, allOrderRows.map(r => [r, r === primaryRowIndex ? JSON.stringify(updatedMeta) : '']));
+  if (shouldReprint && map.printed != null) {
+    writeColumn_(targetSheet, map.printed, allOrderRows.map(r => [r, '']));
+  }
+
+  return json({
+    status: 'success',
+    orderId: found.orderId,
+    sheetName: targetSheet.getName(),
+    orderStatus: orderStatus,
+    editVersion: nextEditVersion,
+    reprinted: shouldReprint,
+    removedCount: removedRowIndexes.length,
+    activeRowIndexes: allActiveRows,
+    bill: {
+      subtotal: satangToBaht_(bill.subtotal),
+      serviceCharge: satangToBaht_(bill.serviceCharge),
+      vat: satangToBaht_(bill.vat),
+      total: newTotal,
+      originalTotal: originalTotal,
+      priceDiff: priceDiff,
+      serviceChargePercent: bill.serviceChargePercent
+    }
+  });
+}
+
+// พนักงานคีย์ออเดอร์ใหม่ / ออเดอร์ทดแทนจากหน้า KDS โดยตรง
+function createStaffOrder_(sheet, data) {
+  const room = String(data.roomNumber || data.room || '').trim();
+  if (!room) throw new Error('Room is required');
+  if (!Array.isArray(data.items) || !data.items.length) {
+    throw new Error('Staff order needs at least one menu item');
+  }
+  const items = data.items.map(it => {
+    const name = String((it && (it.name || it.menu)) || '').trim();
+    const quantity = Number(it && (it.quantity == null ? it.qty : it.quantity));
+    const price = moneyNumber_(it && it.price);
+    if (!name || !Number.isInteger(quantity) || quantity < 1) {
+      throw new Error('Each item needs a name and a positive whole-number quantity');
+    }
+    if (price == null || price < 0) {
+      throw new Error('Each menu item needs a valid price');
+    }
+    return {
+      name: name,
+      quantity: quantity,
+      price: price,
+      note: String((it && it.note) || '').trim(),
+      station: normalizeStation_(it && it.station)
+    };
+  });
+  const now = new Date();
+  const bill = orderBill_({ items: items, price: null }, now);
+  if (!bill) throw new Error('Could not calculate order total');
+
+  const source = normalizeSource_(data.source || 'HOTEL');
+  const acceptImmediately = data.acceptImmediately === true;
+  const targetSheet = source === 'HOTEL' ? sheet : (getSourceSheet_(source, true, sheet) || sheet);
+  const existingRows = targetSheet.getLastRow() >= 1 ? targetSheet.getDataRange().getValues() : [HEADERS];
+  const existingMap = mapHeaders_(existingRows[0] || HEADERS);
+  const queueNo = acceptImmediately ? nextQueueNo_(existingRows, existingMap, source, todayDateKey_()) : '';
+  const acceptedAt = acceptImmediately ? Utilities.formatDate(now, DAILY_SALES_TIMEZONE, 'yyyy-MM-dd HH:mm:ss') : '';
+  const orderId = String(data.orderId || ('STF' + Utilities.formatDate(now, DAILY_SALES_TIMEZONE, 'yyMMdd-HHmm') + '-' + String(Math.floor(Math.random() * 900) + 100))).trim();
+  const staffNote = String(data.staffNote || data.note || '').trim().slice(0, 200);
+  const meta = { staffCreated: true };
+  if (staffNote) meta.staffNote = staffNote;
+
+  const response = appendOrder_(sheet, {
+    orderId: orderId,
+    roomNumber: room,
+    name: String(data.name || '').trim(),
+    phone: String(data.phone || '').trim(),
+    items: items,
+    price: satangToBaht_(bill.total),
+    payment: String(data.payment || data.paymentMethod || 'คีย์โดยพนักงาน (KDS)').trim(),
+    slipUrl: safeDriveSlipUrl_(data.slipUrl || ''),
+    source: source
+  }, {
+    source: source,
+    staffManual: true,
+    status: acceptImmediately ? 'Preparing' : 'Pending',
+    queueNo: queueNo,
+    acceptedAt: acceptedAt,
+    bookingMeta: meta
+  });
+
+  if (data.fromAfterHoursReportId) {
+    try {
+      resolveAfterHoursSlip_({
+        reportId: data.fromAfterHoursReportId,
+        resolvedBy: String(data.staffName || 'KDS').trim(),
+        resolution: 'คีย์เป็นออร์เดอร์ ' + orderId
+      });
+    } catch (e) {
+      console.error('Could not auto-resolve after-hours slip: ' + e.message);
+    }
+  }
+  return response;
+}
+
 function requireBookingSyncToken_(data) {
   const props = PropertiesService.getScriptProperties();
   const expected = props.getProperty(BOOKING_SYNC_TOKEN_PROPERTY) || props.getProperty(KDS_ACTION_TOKEN_PROPERTY);
@@ -2420,6 +2999,12 @@ function doGet(e) {
   try {
     if (e && e.parameter && e.parameter.action === 'images') {
       return handleImages_();
+    }
+    if (e && e.parameter && e.parameter.action === 'getMenuAdmin') {
+      return handleGetMenuAdmin_();
+    }
+    if (e && e.parameter && e.parameter.action === 'getMenuAvailability') {
+      return json({ status: 'success', unavailableIds: readUnavailableMenuIds_(false) });
     }
     if (e && e.parameter && e.parameter.action === 'getChannels') {
       return json({ status: 'success', channels: listChannelsInfo_() });
@@ -2469,12 +3054,17 @@ function doPost(e) {
     const data = JSON.parse(e.postData.contents);
     if (data.action === 'uploadImage') return handleImageUpload_(data);
     if (data.action === 'addMenuItem') return handleAddMenuItem_(data);
-    const staffActions = ['updateStatus', 'acceptOrder', 'cancelItem', 'markPrinted', 'closeDailySales', 'closeMonthlySales', 'syncReservations', 'setupChannelSheets'];
+    if (data.action === 'setMenuStatus') return handleSetMenuStatus_(data);
+    const staffActions = [
+      'updateStatus', 'acceptOrder', 'cancelItem', 'markPrinted',
+      'closeDailySales', 'closeMonthlySales', 'syncReservations', 'setupChannelSheets',
+      'editOrder', 'createStaffOrder', 'resolveAfterHoursSlip'
+    ];
     if (staffActions.includes(data.action)) requireKdsActionToken_(data);
     else if (data.action === 'rejectOrder') requireSupervisorCancelAuth_(data);
     else if (data.action === 'setHotelIntake') requireHotelIntakeAuth_(data);
     else if (['createReservationOrder', 'createCookieOrder', 'createChannelOrder'].includes(data.action)) requireBookingSyncToken_(data);
-    else if (data.action && data.action !== 'historicalOrder') {
+    else if (data.action && data.action !== 'historicalOrder' && data.action !== 'reportAfterHoursSlip') {
       return json({ status: 'error', message: 'unknown action' });
     }
 
@@ -2491,6 +3081,10 @@ function doPost(e) {
       if (data.action === 'syncReservations') return json(syncReservationSheet_(sheet, { refreshPending: data.refresh === true }));
       if (data.action === 'acceptOrder') return acceptOrder_(sheet, data);
       if (data.action === 'rejectOrder') return rejectOrder_(sheet, data);
+      if (data.action === 'editOrder') return editOrder_(sheet, data);
+      if (data.action === 'createStaffOrder') return createStaffOrder_(sheet, data);
+      if (data.action === 'reportAfterHoursSlip') return recordAfterHoursSlip_(data, 'ลูกค้าแจ้งโอนเงินตอนร้านปิดแล้ว');
+      if (data.action === 'resolveAfterHoursSlip') return resolveAfterHoursSlip_(data);
       if (data.action === 'createReservationOrder') return createReservationOrder_(sheet, data);
       if (data.action === 'createCookieOrder') return createChannelOrder_(sheet, data, { source: 'COOKIE' });
       if (data.action === 'createChannelOrder') return createChannelOrder_(sheet, data);

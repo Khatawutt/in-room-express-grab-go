@@ -30,15 +30,19 @@ check('sheetCsvUrl points at Menu Master', C.sheetCsvUrl.includes(MENU_MASTER) &
 const gs = fs.readFileSync(path.join(__dirname, 'apps-script/ImageUpload.gs'), 'utf8');
 check('ImageUpload.gs reads the same Menu Master', gs.includes("SPREADSHEET_ID = '" + MENU_MASTER + "'") && gs.includes('MENU_SHEET_GID = ' + MENU_GID));
 
-// Menu Master rows parse; only "พร้อมขาย" shows; blank Image URL uses the verified fallback.
+// Menu Master rows parse; "พร้อมขาย" and "งดขายชั่วคราว" show (the latter flagged unavailable), while other statuses stay hidden.
 const csv = [
   'ID,Status,Category,Subcategory,Name TH,Name EN,Name CHI,Price (THB),Delivery Price (THB),Image Preview,Image URL,Notes',
   'M900,พร้อมขาย,Food,Pizza,พิซซ่าทดสอบ,Test Pizza,测试披萨,390,450,,https://images.foodstory.co/restaurant/1d843830-1d8e-404c-b6ae-ef20152653ab/x.jpg,',
   'M901,งดขายชั่วคราว,Food,Pizza,พิซซ่าหมด,Sold Out Pizza,,390,450,,,',
+  'M902,เลิกขาย,Food,Pizza,พิซซ่าเลิกขาย,Discontinued Pizza,,390,450,,,',
   'M011,พร้อมขาย,Food,Appetizer,หมูซัมเมอร์,Summer Pork,,189,220,,,'
 ].join('\n');
 const items = Menu.itemsFromCsv(csv);
-check('only on-sale rows are shown', items.length === 2 && !items.some(i => i.id === 'M901'));
+check('on-sale and temporarily unavailable rows are shown while discontinued rows stay hidden',
+  items.length === 3 && !items.some(i => i.id === 'M902'));
+check('งดขายชั่วคราว is flagged unavailable:true and พร้อมขาย is unavailable:false',
+  items.find(i => i.id === 'M901').unavailable === true && items.find(i => i.id === 'M900').unavailable === false);
 check('in-room price, not delivery price', items.find(i => i.id === 'M900').price === 390);
 check('three languages kept', (() => { const i = items.find(x => x.id === 'M900'); return i.name_th && i.name_en && i.name_zh; })());
 check('blank Image URL uses Ratchayothin fallback photo', /1d843830-1d8e-404c-b6ae-ef20152653ab/.test(items.find(i => i.id === 'M011').image));

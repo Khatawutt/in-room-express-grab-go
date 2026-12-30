@@ -105,7 +105,12 @@ function loadContext(book, props) {
       CopyPasteType: { PASTE_FORMAT: 'PASTE_FORMAT' },
       flush() {}
     },
-    PropertiesService: { getScriptProperties: () => ({ getProperty: k => (props[k] == null ? null : props[k]) }) },
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperty: k => (props[k] == null ? null : props[k]),
+        setProperty: (k, v) => { props[k] = String(v); }
+      })
+    },
     LockService: { getScriptLock: () => ({ waitLock() { lockCalls.wait++; }, tryLock() { lockCalls.try++; return true; }, releaseLock() {} }) },
     ContentService: { createTextOutput: s => ({ body: JSON.parse(s), setMimeType() { return this; } }), MimeType: { JSON: 'json' } },
     Utilities: {
@@ -253,6 +258,51 @@ const good = extra => Object.assign({
   check('add-menu dialog exists', html.includes('id="add-menu-form"') && html.includes('id="add-menu-cat"'));
   check('addMenu keys in th/en/zh', (i18n.match(/addMenuTitle:/g) || []).length === 3 && (i18n.match(/addMenuSaved:/g) || []).length === 3);
   check('no dev credentials in source', !/pass-test|dev-test/.test(app + gs));
+  check('doPost routes setMenuStatus before the orders lock',
+    gs.indexOf("data.action === 'setMenuStatus'") > 0 && gs.indexOf("data.action === 'setMenuStatus'") < gs.indexOf('LockService.getScriptLock()'));
+}
+
+// 8. Menu availability admin: getMenuAdmin + setMenuStatus (single, batch, unlockAll, KDS token auth)
+{
+  const { source, exp, book } = makeBook(10);
+  const props = Object.assign({ KDS_ACTION_TOKEN: 'kds-secret-123' }, PROPS);
+  const { ctx } = loadContext(book, props);
+  const formulaBefore = exp.formulas['2,1'];
+
+  const list1 = ctx.doGet({ parameter: { action: 'getMenuAdmin' } }).body;
+  check('getMenuAdmin returns all 10 items and 0 unavailable initially',
+    list1.status === 'success' && list1.items.length === 10 && list1.unavailableCount === 0 && list1.availableCount === 10);
+
+  check('setMenuStatus rejects missing/wrong token',
+    post(ctx, { action: 'setMenuStatus', id: 'M002', status: 'งดขายชั่วคราว', token: 'wrong' }).message === 'KDS authorization failed');
+
+  const lock1 = post(ctx, { action: 'setMenuStatus', id: 'M002', status: 'งดขายชั่วคราว', token: 'kds-secret-123' });
+  check('setMenuStatus locks single menu item with KDS token and syncs property',
+    lock1.status === 'success' && lock1.changedCount === 1 && JSON.stringify(lock1.unavailableIds) === '["M002"]'
+    && source.rows[6][0] === 'M002' && source.rows[6][1] === 'งดขายชั่วคราว'
+    && props.MENU_UNAVAILABLE_JSON && JSON.parse(props.MENU_UNAVAILABLE_JSON).ids[0] === 'M002');
+  check('setMenuStatus leaves export ARRAYFORMULA untouched', exp.formulas['2,1'] === formulaBefore);
+
+  const batch = post(ctx, {
+    action: 'setMenuStatus',
+    updates: [{ id: 'M004', status: 'unavailable' }, { id: 'M005', status: 'งดขายชั่วคราว' }, { id: 'M002', status: 'available' }],
+    token: 'kds-secret-123'
+  });
+  check('setMenuStatus batch updates multiple items cleanly',
+    batch.status === 'success' && batch.changedCount === 3 && JSON.stringify(batch.unavailableIds) === '["M004","M005"]'
+    && source.rows[6][1] === 'พร้อมขาย' && source.rows[8][1] === 'งดขายชั่วคราว' && source.rows[9][1] === 'งดขายชั่วคราว');
+
+  check('setMenuStatus rejects unknown menu ID without partial writes',
+    post(ctx, { action: 'setMenuStatus', id: 'M999', status: 'งดขายชั่วคราว', token: 'kds-secret-123' }).status === 'error');
+
+  const list2 = ctx.doGet({ parameter: { action: 'getMenuAdmin' } }).body;
+  check('getMenuAdmin reflects updated availability counts',
+    list2.unavailableCount === 2 && list2.availableCount === 8 && list2.items.find(i => i.id === 'M004').unavailable === true);
+
+  const unlocked = post(ctx, { action: 'setMenuStatus', unlockAll: true, token: 'kds-secret-123' });
+  check('setMenuStatus unlockAll restores every paused menu to พร้อมขาย',
+    unlocked.status === 'success' && unlocked.changedCount === 2 && unlocked.unavailableIds.length === 0
+    && source.rows[8][1] === 'พร้อมขาย' && source.rows[9][1] === 'พร้อมขาย');
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

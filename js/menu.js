@@ -5,6 +5,7 @@
   const C = window.CONFIG;
   const TIMEOUT_MS = 12000;
   const ON_SALE = 'พร้อมขาย';
+  const PAUSED = 'งดขายชั่วคราว';
   // Another restaurant's FoodStory library. Never use these photos for Ratchayothin.
   const OTHER_RESTAURANT = '47f6102c-ca12-49bb-ace4-0f7cd19561b3';
   const RATCHAYOTHIN_HOST = '1d843830-1d8e-404c-b6ae-ef20152653ab';
@@ -103,8 +104,9 @@
     rows.slice(1).forEach((r, n) => {
       const id = cell(r, 'id');
       if (!id) return;
-      // Hide anything that is not exactly on sale (including งดขายชั่วคราว). No badge.
-      if (cell(r, 'status') !== ON_SALE) return;
+      const status = cell(r, 'status');
+      // แสดงเฉพาะเมนู "พร้อมขาย" และ "งดขายชั่วคราว" (เมนูงดขายจะขึ้นป้ายหมดชั่วคราวและล็อคปุ่มสั่ง); สถานะอื่นเช่น เลิกขาย ให้ซ่อน
+      if (status !== ON_SALE && status !== PAUSED) return;
       const th = cleanName(cell(r, 'th'));
       const en = cleanName(cell(r, 'en'));
       const zh = cleanName(cell(r, 'zh'));
@@ -119,6 +121,7 @@
         name_zh: zh,
         price: Number.isFinite(price) ? price : 0,
         image: httpUrl(cell(r, 'img')) || fallbackPhoto(id),
+        unavailable: status === PAUSED,
         seq: n
       });
     });
@@ -170,6 +173,7 @@
       name_zh: String(it.name_zh || '').trim(),
       price: Number(it.price) || 0,
       image: httpUrl(it.image) || '',
+      unavailable: it.unavailable === true,
       seq: 0
     };
   }
@@ -375,6 +379,6 @@
 
   window.Menu = {
     loadMenu, fetchCloudPhotos, itemsFromCsv, isRec, selectFeaturedPicks, rotateCW, stationOf, modifiersFor, prepare,
-    STATIONS, ORDERED_CATEGORIES, ON_SALE
+    STATIONS, ORDERED_CATEGORIES, ON_SALE, PAUSED
   };
 })();

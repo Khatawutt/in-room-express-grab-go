@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MANA Ratchayothin — ล็อคเมนูที่ไม่พร้อมขาย</title>
+    <link rel="icon" type="image/png" href="assets/mana-mark-gold.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Prompt:wght@500;600;700&family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #F4EFE4;
+            --surface: #FFFDF8;
+            --surface-soft: #FAF6EC;
+            --ink: #142322;
+            --ink-btn: #243735;
+            --muted: #5C6B67;
+            --line: #E2DAC8;
+            --gold: #C4A562;
+            --gold-text: #8A6D2D;
+            --pale-gold: #F4E6C3;
+            --ok: #2D6A3E;
+            --ok-bg: #E7F3E8;
+            --ok-line: #B8D6BC;
+            --late: #A92C1B;
+            --late-bg: #FDEEEB;
+            --late-line: #E6B5AB;
+            --shadow: 0 8px 24px rgba(20, 35, 34, .08);
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            min-height: 100vh;
+            padding: 18px 20px 44px;
+            background: var(--bg);
+            color: var(--ink);
+            font-family: "Sarabun", system-ui, -apple-system, sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+        h1, h2, h3, button { font-family: "Prompt", "Sarabun", sans-serif; }
+        .num { font-variant-numeric: tabular-nums; }
+        .hidden { display: none !important; }
+
+        .topbar {
+            position: sticky; top: 12px; z-index: 20;
+            display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+            padding: 12px 18px; margin-bottom: 16px;
+            background: rgba(255, 253, 248, .94); backdrop-filter: blur(10px);
+            border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow);
+        }
+        .brand { display: flex; align-items: center; gap: 12px; }
+        .brand img { width: 38px; height: 38px; object-fit: contain; }
+        .brand-title { margin: 0; font-size: 19px; font-weight: 700; color: var(--ink); line-height: 1.15; }
+        .brand-sub { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
+        .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+        .tool-btn {
+            display: inline-flex; align-items: center; gap: 6px;
+            height: 40px; padding: 0 14px; border-radius: 10px;
+            border: 1px solid var(--line); background: var(--surface);
+            color: var(--ink); font-size: 13.5px; font-weight: 600;
+            cursor: pointer; text-decoration: none; transition: background .15s, border-color .15s;
+        }
+        .tool-btn:hover { background: var(--surface-soft); border-color: var(--gold); }
+        .tool-btn:disabled { opacity: .5; cursor: not-allowed; }
+        .tool-btn.primary { background: var(--ink-btn); color: var(--pale-gold); border-color: var(--ink-btn); }
+        .tool-btn.primary:hover { background: var(--ink); }
+        .tool-btn.warn { background: #FAF3E2; color: #754E10; border-color: #DFC88E; }
+        .tool-btn.warn:hover { background: #F3E5C2; }
+
+        .alert {
+            padding: 12px 16px; margin-bottom: 14px; border-radius: 12px;
+            background: var(--late-bg); border: 1px solid var(--late-line);
+            color: var(--late); font-size: 14px; font-weight: 600;
+        }
+
+        .stats-grid {
+            display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px;
+            margin-bottom: 16px;
+        }
+        .stat-card {
+            padding: 14px 18px; border-radius: 14px;
+            background: var(--surface); border: 2px solid var(--line);
+            cursor: pointer; text-align: left; transition: transform .12s, border-color .15s, box-shadow .15s;
+        }
+        .stat-card:hover { transform: translateY(-1px); border-color: var(--gold); }
+        .stat-card.is-on { border-color: var(--ink); box-shadow: var(--shadow); }
+        .stat-card.is-locked-card.is-on { border-color: var(--late); background: #FFF9F7; }
+        .stat-card.is-ok-card.is-on { border-color: var(--ok); background: #F7FCF8; }
+        .stat-num { display: block; font-size: 30px; font-weight: 700; line-height: 1.1; color: var(--ink); }
+        .stat-card.is-locked-card .stat-num { color: var(--late); }
+        .stat-card.is-ok-card .stat-num { color: var(--ok); }
+        .stat-label { display: block; margin-top: 4px; font-size: 13px; font-weight: 600; color: var(--muted); }
+
+        .toolbar {
+            display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+            padding: 12px 14px; margin-bottom: 16px;
+            background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+        }
+        .search-wrap { flex: 1; min-width: 220px; position: relative; }
+        .search-wrap input {
+            width: 100%; height: 42px; padding: 0 14px;
+            border-radius: 10px; border: 1.5px solid #D6CCB3;
+            background: var(--surface-soft); color: var(--ink); font-size: 15px;
+        }
+        .search-wrap input:focus { outline: none; border-color: var(--ink); background: #fff; }
+        .toolbar select {
+            height: 42px; padding: 0 12px; border-radius: 10px;
+            border: 1.5px solid #D6CCB3; background: var(--surface); color: var(--ink);
+            font-size: 14px; font-weight: 500;
+        }
+        .sync-info { margin-left: auto; font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+
+        .menu-grid {
+            display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px;
+        }
+        .menu-card {
+            display: flex; flex-direction: column; justify-content: space-between; gap: 12px;
+            padding: 14px 16px; border-radius: 14px;
+            background: var(--surface); border: 1.5px solid var(--line);
+            box-shadow: 0 4px 12px rgba(20, 35, 34, .04);
+            transition: border-color .15s, background .15s;
+        }
+        .menu-card.is-locked {
+            background: #FFF6F4; border-color: var(--late-line);
+        }
+        .menu-card-top { display: flex; align-items: flex-start; gap: 12px; }
+        .menu-thumb {
+            width: 58px; height: 58px; border-radius: 10px; object-fit: cover;
+            background: var(--surface-soft); border: 1px solid var(--line); flex-shrink: 0;
+        }
+        .menu-card.is-locked .menu-thumb { filter: grayscale(.65); opacity: .7; }
+        .menu-meta { flex: 1; min-width: 0; }
+        .menu-name { font-size: 16px; font-weight: 700; color: var(--ink); line-height: 1.25; }
+        .menu-en { font-size: 12.5px; color: var(--muted); margin-top: 2px; line-height: 1.25; }
+        .menu-tags { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 6px; font-size: 12px; color: var(--muted); }
+        .tag {
+            display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px;
+            background: var(--surface-soft); border: 1px solid var(--line); font-weight: 600;
+        }
+        .tag.is-price { color: var(--ink); background: #F5EEDB; border-color: #E2D2A8; }
+        .tag.is-locked-badge { background: var(--late); color: #FFF8F6; border-color: var(--late); }
+
+        .toggle-btn {
+            width: 100%; height: 46px; border-radius: 11px; border: 1.5px solid transparent;
+            font-size: 14.5px; font-weight: 700; cursor: pointer;
+            display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+            transition: transform .08s, filter .15s, background .15s;
+        }
+        .toggle-btn:active { transform: scale(.99); }
+        .toggle-btn.is-available {
+            background: var(--ok-bg); color: var(--ok); border-color: var(--ok-line);
+        }
+        .toggle-btn.is-available:hover { filter: brightness(.96); }
+        .toggle-btn.is-unavailable {
+            background: var(--late); color: #FFF8F6; border-color: #841E11;
+        }
+        .toggle-btn.is-unavailable:hover { filter: brightness(1.06); }
+        .toggle-btn:disabled { opacity: .6; cursor: wait; }
+
+        .empty-state {
+            grid-column: 1 / -1; text-align: center; padding: 48px 20px;
+            background: var(--surface); border: 1px dashed var(--line); border-radius: 16px;
+            color: var(--muted); font-size: 15px;
+        }
+
+        .toast {
+            position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 40;
+            padding: 11px 20px; border-radius: 999px;
+            background: var(--ink); color: var(--pale-gold);
+            font-size: 14px; font-weight: 600; box-shadow: 0 10px 28px rgba(0, 0, 0, .25);
+        }
+
+        @media (max-width: 720px) {
+            body { padding: 12px 12px 40px; }
+            .topbar { position: static; }
+            .stats-grid { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+            .stat-card { padding: 10px 12px; }
+            .stat-num { font-size: 24px; }
+            .menu-grid { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <header class="topbar">
+        <div class="brand">
+            <img src="assets/mana-mark-gold.png" alt="MANA Ratchayothin">
+            <div>
+                <h1 class="brand-title">🔒 ล็อคเมนูที่ไม่พร้อมขาย</h1>
+                <p class="brand-sub">MANA Ratchayothin · ซิงก์ตรงกับ Menu Master และหน้าเว็บสั่งอาหารของแขกทันที</p>
+            </div>
+        </div>
+        <div class="top-actions">
+            <a href="index.html" class="tool-btn">← กลับหน้าจอครัว KDS</a>
+            <button type="button" class="tool-btn" onclick="fetchMenu(true)">↻ รีเฟรช</button>
+            <button type="button" id="unlock-all-btn" class="tool-btn warn" onclick="unlockAll()" disabled>🔓 ปลดล็อคทั้งหมด</button>
+            <button type="button" class="tool-btn" onclick="resetToken()" title="กรอกรหัสผู้จัดการ KDS ใหม่">🔑 รหัส KDS</button>
+        </div>
+    </header>
+
+    <div id="error-banner" class="alert hidden" role="alert"></div>
+
+    <section class="stats-grid" aria-label="สรุปสถานะเมนู">
+        <button type="button" id="stat-all" class="stat-card is-on" onclick="setFilter('all')">
+            <span id="cnt-all" class="stat-num num">0</span>
+            <span class="stat-label">เมนูทั้งหมด</span>
+        </button>
+        <button type="button" id="stat-available" class="stat-card is-ok-card" onclick="setFilter('available')">
+            <span id="cnt-available" class="stat-num num">0</span>
+            <span class="stat-label">🟢 พร้อมขาย</span>
+        </button>
+        <button type="button" id="stat-locked" class="stat-card is-locked-card" onclick="setFilter('locked')">
+            <span id="cnt-locked" class="stat-num num">0</span>
+            <span class="stat-label">🔒 งดขายชั่วคราว</span>
+        </button>
+    </section>
+
+    <section class="toolbar" aria-label="ค้นหาและตัวกรองเมนู">
+        <div class="search-wrap">
+            <input type="search" id="search-input" placeholder="ค้นหาชื่อเมนู (ไทย / อังกฤษ / รหัสเมนู เช่น M001)…" oninput="onSearch(this.value)">
+        </div>
+        <select id="cat-select" onchange="onCategory(this.value)">
+            <option value="ALL">ทุกหมวดเมนู</option>
+        </select>
+        <select id="station-select" onchange="onStation(this.value)">
+            <option value="ALL">ทุกสเตชัน</option>
+            <option value="KITCHEN">🍳 Kitchen</option>
+            <option value="PIZZA">🍕 Pizza</option>
+            <option value="BAR">🍹 Bar</option>
+        </select>
+        <span id="sync-status" class="sync-info">กำลังโหลด…</span>
+    </section>
+
+    <main id="menu-grid" class="menu-grid">
+        <div class="empty-state">กำลังโหลดรายการเมนูจาก Menu Master…</div>
+    </main>
+
+    <div id="toast" class="toast hidden" role="status"></div>
+
+    <script src="../data/menu-data.js"></script>
+    <script>
+        const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwXXEVJVTPfU4jF4Uh4ZMD-Je3wmGibKjgNpbv8CZ-JVAKJMdzHj350H1JzS8FbWzB_/exec';
+        const ACTION_TOKEN_KEY = 'kds_action_token';
+        const STATUS_ON = 'พร้อมขาย';
+        const STATUS_OFF = 'งดขายชั่วคราว';
+
+        let items = [];
+        let filterMode = 'all';
+        let searchQuery = '';
+        let selectedCategory = 'ALL';
+        let selectedStation = 'ALL';
+        let busyIds = new Set();
+        let busyAll = false;
+        let toastTimer = null;
+
+        function escapeHtml(value) {
+            return String(value == null ? '' : value).replace(/[&<>"']/g, c => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            })[c]);
+        }
+
+        function safeImageUrl(value) {
+            if (!value) return '';
+            const text = String(value).trim();
+            if (/^https?:\/\//i.test(text)) return text;
+            if (/^images\//i.test(text)) return '../' + text;
+            return '';
+        }
+
+        function normalizeFallbackItem(raw) {
+            const id = String(raw && raw.id || '').trim();
+            if (!id) return null;
+            const desc = String(raw.desc || raw.category || 'อื่นๆ').trim();
+            const nameTh = String(raw.nameTh || raw.name_th || raw.name || id).trim();
+            const nameEn = String(raw.nameEn || raw.name_en || '').trim();
+            const nameZh = String(raw.nameZh || raw.name_zh || '').trim();
+            const station = /พิซซ่า|\bpizza\b/i.test(`${desc} ${nameTh} ${nameEn}`)
+                ? 'PIZZA'
+                : (/^น้ำ$|เครื่องดื่ม|เค้ก|บราวนี่|ทีรามิสุ|เบเกอรี่|กาแฟ|เบียร์|ไวน์|\b(cake|bakery|brownie|tiramisu|drink|beverage|coffee|tea|latte|matcha|soda|smoothie|wine|beer)\b/i.test(`${desc} ${nameTh} ${nameEn}`)
+                    ? 'BAR' : 'KITCHEN');
+            return {
+                id,
+                status: raw.unavailable ? STATUS_OFF : STATUS_ON,
+                unavailable: raw.unavailable === true,
+                category: desc,
+                desc,
+                nameTh,
+                nameEn,
+                nameZh,
+                price: Number(raw.price) || 0,
+                image: String(raw.image || ''),
+                station
+            };
+        }
+
+        function getToken() {
+            let token = '';
+            try { token = localStorage.getItem(ACTION_TOKEN_KEY) || ''; } catch (e) {}
+            if (token) return token;
+            token = String(window.prompt('กรอกรหัสผู้จัดการ KDS (KDS Action Token)\nเครื่องนี้จะจำรหัสไว้ใช้ครั้งต่อไป') || '').trim();
+            if (token) {
+                try { localStorage.setItem(ACTION_TOKEN_KEY, token); } catch (e) {}
+            }
+            return token;
+        }
+
+        function clearToken() {
+            try { localStorage.removeItem(ACTION_TOKEN_KEY); } catch (e) {}
+        }
+
+        function resetToken() {
+            clearToken();
+            const token = getToken();
+            if (token) showToast('บันทึกรหัส KDS ใหม่แล้ว');
+        }
+
+        function setError(message) {
+            const el = document.getElementById('error-banner');
+            el.textContent = message ? `⚠️ ${message}` : '';
+            el.classList.toggle('hidden', !message);
+        }
+
+        function showToast(message) {
+            const el = document.getElementById('toast');
+            el.textContent = message;
+            el.classList.remove('hidden');
+            if (toastTimer) clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => el.classList.add('hidden'), 3000);
+        }
+
+        function translateError(msg) {
+            const t = String(msg || '');
+            if (/KDS authorization failed/i.test(t)) return 'รหัสผู้จัดการไม่ถูกต้อง — กรุณากดทำรายการอีกครั้งเพื่อกรอกรหัสใหม่';
+            if (/unknown action/i.test(t)) return 'Apps Script ยังเป็นเวอร์ชันเก่า — ต้อง Deploy OrderSystem.gs และ ImageUpload.gs เวอร์ชันใหม่ก่อน';
+            if (/menu id not found/i.test(t)) return 'ไม่พบรหัสเมนูนี้ใน Menu Master — กดรีเฟรชแล้วลองใหม่';
+            return t;
+        }
+
+        function updateCategories() {
+            const select = document.getElementById('cat-select');
+            const prev = selectedCategory;
+            const seen = new Set();
+            const cats = [];
+            items.forEach(it => {
+                const c = it.desc || it.category || 'อื่นๆ';
+                if (!seen.has(c)) { seen.add(c); cats.push(c); }
+            });
+            select.innerHTML = '<option value="ALL">ทุกหมวดเมนู</option>'
+                + cats.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+            select.value = cats.includes(prev) ? prev : 'ALL';
+            selectedCategory = select.value;
+        }
+
+        function renderStats() {
+            const total = items.length;
+            const locked = items.filter(it => it.unavailable).length;
+            const avail = total - locked;
+            document.getElementById('cnt-all').innerText = String(total);
+            document.getElementById('cnt-available').innerText = String(avail);
+            document.getElementById('cnt-locked').innerText = String(locked);
+            document.getElementById('stat-all').classList.toggle('is-on', filterMode === 'all');
+            document.getElementById('stat-available').classList.toggle('is-on', filterMode === 'available');
+            document.getElementById('stat-locked').classList.toggle('is-on', filterMode === 'locked');
+            document.getElementById('unlock-all-btn').disabled = locked === 0 || busyAll;
+        }
+
+        function renderGrid() {
+            renderStats();
+            const grid = document.getElementById('menu-grid');
+            if (!items.length) {
+                grid.innerHTML = '<div class="empty-state">ไม่พบรายการเมนูใน Menu Master</div>';
+                return;
+            }
+            const q = searchQuery.trim().toLowerCase();
+            const visible = items.filter(it => {
+                if (filterMode === 'locked' && !it.unavailable) return false;
+                if (filterMode === 'available' && it.unavailable) return false;
+                if (selectedCategory !== 'ALL' && (it.desc || it.category) !== selectedCategory) return false;
+                if (selectedStation !== 'ALL' && it.station !== selectedStation) return false;
+                if (!q) return true;
+                return `${it.id} ${it.nameTh} ${it.nameEn} ${it.nameZh} ${it.desc}`.toLowerCase().includes(q);
+            });
+            if (!visible.length) {
+                grid.innerHTML = '<div class="empty-state">ไม่มีรายการเมนูที่ตรงกับตัวกรอง</div>';
+                return;
+            }
+            grid.innerHTML = visible.map(it => {
+                const locked = !!it.unavailable;
+                const busy = busyIds.has(it.id) || busyAll;
+                const img = safeImageUrl(it.image);
+                const priceText = Number(it.price || 0).toLocaleString('en-US');
+                return `
+                <article class="menu-card${locked ? ' is-locked' : ''}">
+                    <div class="menu-card-top">
+                        ${img ? `<img class="menu-thumb" src="${escapeHtml(img)}" alt="" loading="lazy">` : ''}
+                        <div class="menu-meta">
+                            <div class="menu-name">${escapeHtml(it.nameTh)}</div>
+                            ${it.nameEn ? `<div class="menu-en">${escapeHtml(it.nameEn)}</div>` : ''}
+                            <div class="menu-tags">
+                                <span class="tag is-price num">฿${escapeHtml(priceText)}</span>
+                                <span class="tag">${escapeHtml(it.id)}</span>
+                                <span class="tag">${escapeHtml(it.station || 'KITCHEN')}</span>
+                                ${locked ? '<span class="tag is-locked-badge">หมดชั่วคราว</span>' : ''}
+                            </div>
+                        </div>
+                    </div>
+                    <button type="button" class="toggle-btn ${locked ? 'is-unavailable' : 'is-available'}" onclick="toggleItem('${escapeHtml(it.id)}')"${busy ? ' disabled' : ''}>
+                        ${busy ? 'กำลังบันทึกสถานะ…' : (locked ? '🔒 งดขายชั่วคราว — แตะเพื่อเปิดขาย' : '🟢 พร้อมขาย — แตะเพื่อล็อคเมนูนี้')}
+                    </button>
+                </article>`;
+            }).join('');
+        }
+
+        function setFilter(mode) { filterMode = mode; renderGrid(); }
+        function onSearch(val) { searchQuery = String(val || ''); renderGrid(); }
+        function onCategory(val) { selectedCategory = String(val || 'ALL'); renderGrid(); }
+        function onStation(val) { selectedStation = String(val || 'ALL'); renderGrid(); }
+
+        async function fetchMenu(showNotice) {
+            if (busyIds.size > 0 || busyAll) return;
+            try {
+                const res = await fetch(`${SCRIPT_URL}?action=getMenuAdmin`);
+                const data = JSON.parse(await res.text());
+                if (!res.ok || data.status !== 'success' || !Array.isArray(data.items)) {
+                    throw new Error(translateError(data && data.message) || 'โหลดรายการเมนูไม่สำเร็จ');
+                }
+                items = data.items;
+                setError('');
+                updateCategories();
+                renderGrid();
+                document.getElementById('sync-status').innerText = `อัปเดตล่าสุด ${new Date().toLocaleTimeString('th-TH')}`;
+                if (showNotice) showToast('รีเฟรชรายการเมนูแล้ว');
+            } catch (err) {
+                console.error('Menu Lock Fetch Error:', err);
+                if (!items.length && Array.isArray(window.MENU_FALLBACK) && window.MENU_FALLBACK.length) {
+                    items = window.MENU_FALLBACK.map(normalizeFallbackItem).filter(Boolean);
+                    updateCategories();
+                }
+                setError(err.message);
+                renderGrid();
+                document.getElementById('sync-status').innerText = 'แสดงข้อมูลสำรอง (รอ Deploy Apps Script)';
+            }
+        }
+
+        async function toggleItem(id) {
+            const item = items.find(it => it.id === id);
+            if (!item || busyIds.has(id) || busyAll) return;
+            const token = getToken();
+            if (!token) return;
+            const nextStatus = item.unavailable ? STATUS_ON : STATUS_OFF;
+
+            busyIds.add(id);
+            setError('');
+            renderGrid();
+            try {
+                const res = await fetch(SCRIPT_URL, {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        action: 'setMenuStatus',
+                        id,
+                        status: nextStatus,
+                        screen: 'Menu Lock Page',
+                        token
+                    }),
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' }
+                });
+                const data = JSON.parse(await res.text());
+                if (!res.ok || data.status !== 'success') {
+                    if (/KDS authorization failed/i.test(String(data && data.message || ''))) clearToken();
+                    throw new Error(translateError(data && data.message) || 'อัปเดตสถานะเมนูไม่สำเร็จ');
+                }
+                const unavailSet = new Set(Array.isArray(data.unavailableIds) ? data.unavailableIds : []);
+                items.forEach(it => {
+                    it.unavailable = unavailSet.has(it.id);
+                    it.status = it.unavailable ? STATUS_OFF : STATUS_ON;
+                });
+                showToast(nextStatus === STATUS_OFF
+                    ? `🔒 ล็อค "${item.nameTh}" เป็นหมดชั่วคราวแล้ว`
+                    : `🟢 เปิดขาย "${item.nameTh}" แล้ว`);
+                document.getElementById('sync-status').innerText = `อัปเดตล่าสุด ${new Date().toLocaleTimeString('th-TH')}`;
+            } catch (err) {
+                console.error('Toggle Menu Error:', err);
+                setError(err.message);
+            } finally {
+                busyIds.delete(id);
+                renderGrid();
+            }
+        }
+
+        async function unlockAll() {
+            const lockedCount = items.filter(it => it.unavailable).length;
+            if (!lockedCount || busyAll) return;
+            if (!window.confirm(`ยืนยันปลดล็อคเมนูที่งดขายชั่วคราวทั้งหมด (${lockedCount} รายการ) ให้กลับมาพร้อมขายใช่หรือไม่?`)) return;
+            const token = getToken();
+            if (!token) return;
+
+            busyAll = true;
+            setError('');
+            renderGrid();
+            try {
+                const res = await fetch(SCRIPT_URL, {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        action: 'setMenuStatus',
+                        unlockAll: true,
+                        screen: 'Menu Lock Page',
+                        token
+                    }),
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' }
+                });
+                const data = JSON.parse(await res.text());
+                if (!res.ok || data.status !== 'success') {
+                    if (/KDS authorization failed/i.test(String(data && data.message || ''))) clearToken();
+                    throw new Error(translateError(data && data.message) || 'ปลดล็อคเมนูไม่สำเร็จ');
+                }
+                items.forEach(it => { it.unavailable = false; it.status = STATUS_ON; });
+                showToast(`🔓 ปลดล็อคเมนูทั้งหมดแล้ว (${Number(data.changedCount) || lockedCount} รายการ)`);
+                document.getElementById('sync-status').innerText = `อัปเดตล่าสุด ${new Date().toLocaleTimeString('th-TH')}`;
+            } catch (err) {
+                console.error('Unlock All Error:', err);
+                setError(err.message);
+            } finally {
+                busyAll = false;
+                renderGrid();
+            }
+        }
+
+        fetchMenu(false);
+        setInterval(() => fetchMenu(false), 15000);
+    </script>
+</body>
+</html>

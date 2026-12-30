@@ -21,10 +21,10 @@ CONFIG_ARGS = [arg for arg in sys.argv[1:] if arg.lower().endswith(".json")]
 CONFIG_PATH = Path(CONFIG_ARGS[0]) if CONFIG_ARGS else ROOT / "config.json"
 EXAMPLE_CONFIG_PATH = ROOT / "config.example.json"
 
-BRIDGE_VERSION = "2026-12-23-confirm-queue"
+BRIDGE_VERSION = "2026-12-30-accept-edit-flow"
 STATION_ROUTES = ("KITCHEN", "PIZZA", "BAR")
 PRINT_ROUTES = ("KITCHEN", "PIZZA", "BAR", "RECEIPT")
-SKIP_STATUSES = {"cancelled", "completed"}
+SKIP_STATUSES = {"pending", "cancelled", "completed"}
 DEFAULT_PRINT_STATUSES = {"preparing"}
 # หัวใบและป้ายภาษาไทยให้เหมือนใบต้นฉบับบนหน้าเว็บ (ใบสั่งงาน Station / ใบเสร็จลูกค้า)
 STATION_HEADERS = {
@@ -721,9 +721,15 @@ def escpos_job(order, route, items=None):
     is_bar_queue = is_res and route == "BAR"
     meta = order_booking_meta(order)
     queue_no = str(order.get("queueNo", "") or "").strip()
+    edit_ver = order_edit_version(order)
     commands += b"\x1b\x45\x01\x1d\x21\x01"
     commands.line("ใบคิวจองโต๊ะ (BAR STATION)" if is_bar_queue else STATION_HEADERS[route], "  ")
+    if edit_ver > 0:
+        amend_label = "*** แก้ไขออเดอร์ครั้งที่ {} (AMENDED) ***".format(edit_ver) if receipt else "*** แก้ไขออเดอร์ครั้งที่ {} ***".format(edit_ver)
+        commands.line(amend_label, "  ")
     commands += b"\x1d\x21\x00\x1b\x45\x00"
+    if edit_ver > 0 and order.get("editNote"):
+        commands.line("หมายเหตุแก้ไข: " + str(order.get("editNote")), "  ")
     commands.line(divider, "  ")
     # ใบสั่งงาน Station เป็นภาษาไทยล้วนเหมือนใบต้นฉบับ ใบเสร็จลูกค้าเป็นไทยคู่อังกฤษ
     label = (lambda th, en: th + " " + en) if receipt else (lambda th, en: th)
@@ -906,6 +912,27 @@ def print_cutoff():
     return BRIDGE_STARTED_AT.isoformat()
 
 
+def order_edit_version(order):
+    try:
+        ver = int((order or {}).get("editVersion") or 0)
+        return ver if ver > 0 else 0
+    except (ValueError, TypeError):
+        return 0
+
+
+def ledger_order_key(order):
+    order_id = str((order or {}).get("orderId", "")).strip()
+    base = order_id or "ROW-{}".format((order or {}).get("rowIndex", ""))
+    if not base:
+        return ""
+    ver = order_edit_version(order)
+    return "{}#v{}".format(base, ver) if ver > 0 else base
+
+
+def strip_edit_version_suffix(ledger_id):
+    return re.sub(r"#v\d+$", "", str(ledger_id or "").strip())
+
+
 def order_is_after_start(order):
     start_after = print_cutoff()
     if not start_after:
@@ -914,7 +941,7 @@ def order_is_after_start(order):
         cutoff = _parse_iso_datetime(start_after)
     except (ValueError, TypeError):
         return False
-    candidates = [order.get("acceptedAt"), order.get("createdAt")]
+    candidates = [order.get("editedAt"), order.get("acceptedAt"), order.get("createdAt")]
     for raw in candidates:
         if not raw:
             continue
@@ -927,10 +954,11 @@ def order_is_after_start(order):
 
 
 def try_mark(order_id, route, errors=None):
-    if not order_id:
+    raw_order_id = strip_edit_version_suffix(order_id)
+    if not raw_order_id:
         return True
     try:
-        marked = api_mark_printed(order_id, route)
+        marked = api_mark_printed(raw_order_id, route)
         if marked.get("status") != "success":
             raise RuntimeError(marked.get("message", "Failed to mark print status"))
         last_error.pop("MARK", None)
@@ -938,14 +966,14 @@ def try_mark(order_id, route, errors=None):
     except Exception as exc:
         last_error["MARK"] = "printed once (not reprinting), markPrinted failed: " + str(exc)
         if errors is not None:
-            errors.append({"orderId": order_id, "route": route, "error": "markPrinted: " + str(exc)})
+            errors.append({"orderId": raw_order_id, "route": route, "error": "markPrinted: " + str(exc)})
         return False
 
 
 def retry_marks(errors):
-    for order_id, route in ledger.unmarked():
-        if try_mark(order_id, route, errors):
-            ledger.set_marked(order_id, route)
+    for ledger_id, route in ledger.unmarked():
+        if try_mark(ledger_id, route, errors):
+            ledger.set_marked(ledger_id, route)
 
 
 def _within_rate_limit():
@@ -980,7 +1008,7 @@ def poll_once():
             continue
 
         order_id = str(order.get("orderId", "")).strip()
-        ledger_id = order_id or "ROW-{}".format(order.get("rowIndex", ""))
+        ledger_id = ledger_order_key(order)
         if not ledger_id:
             continue
 
@@ -1062,13 +1090,27 @@ def poll_loop():
 
 
 class Handler(BaseHTTPRequestHandler):
-    def send_json(self, status, payload):
+    def send_json(self, status, payload, allow_cors=False):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
+        if allow_cors:
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Access-Control-Allow-Methods", "GET, OPTIONS")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def do_OPTIONS(self):
+        path = urllib.parse.urlparse(self.path).path
+        if path in ("/health", "/poll"):
+            self.send_response(204)
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Access-Control-Allow-Methods", "GET, OPTIONS")
+            self.end_headers()
+            return
+        self.send_response(404)
+        self.end_headers()
 
     def do_GET(self):
         path = urllib.parse.urlparse(self.path).path
@@ -1080,14 +1122,14 @@ class Handler(BaseHTTPRequestHandler):
                 "lastError": last_error,
                 "printCutoff": print_cutoff(),
                 "unmarkedTickets": ["|".join(entry) for entry in ledger.unmarked()],
-            })
+            }, allow_cors=True)
         if path == "/poll":
             try:
                 with lock:
                     payload = poll_once()
-                return self.send_json(200, payload)
+                return self.send_json(200, payload, allow_cors=True)
             except Exception as exc:
-                return self.send_json(500, {"status": "error", "message": str(exc)})
+                return self.send_json(500, {"status": "error", "message": str(exc)}, allow_cors=True)
         return self.send_json(404, {"status": "error", "message": "Not found"})
 
     def do_POST(self):

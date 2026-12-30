@@ -462,6 +462,127 @@
             font-size: 14px; font-weight: 600; box-shadow: 0 12px 28px -10px rgba(0,0,0,.45);
         }
 
+        /* ---------- Key/Edit Order, Accept-Before-Print Gate, Menu Lock & After-Hours Slips ---------- */
+        .tool-btn.key-order { background: var(--ink-btn); border-color: var(--ink-btn); color: var(--pale-gold); font-weight: 700; }
+        .tool-btn.key-order:hover { background: var(--ink); }
+        .tool-btn.menu-lock-btn { border-color: #D6CCB3; color: var(--ink); font-weight: 600; }
+        .tool-btn.menu-lock-btn.has-locked { background: var(--late-bg); border-color: #E3B5A8; color: var(--late); font-weight: 700; }
+        .tool-btn.menu-lock-btn .lock-cnt {
+            display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px;
+            padding: 0 6px; border-radius: 999px; font-size: 11px; font-weight: 700;
+            background: rgba(40,57,55,.1); color: inherit;
+        }
+        .tool-btn.menu-lock-btn.has-locked .lock-cnt { background: var(--late); color: #fff; }
+
+        .pending-hold-strip {
+            margin: 0 18px 10px 22px; padding: 8px 12px; border-radius: 10px;
+            background: #FFF4DC; border: 1.5px dashed #D69B3A; color: #754806;
+            font-size: 12.5px; font-weight: 700; display: flex; align-items: center; gap: 6px;
+        }
+        .badge-unavail { background: #A92C1B; color: #FFF8F6; border: 1px solid #7D1B0E; }
+        .badge-after-hours { background: #4B2A7A; color: #F9F3FF; border: 1px solid #351C5B; }
+        .badge-edited { background: #F6EDD6; color: #7A5310; border: 1px solid #D9BC7A; }
+        .badge-printed { background: var(--ok-bg); color: var(--ok); border: 1px solid #BCD0B6; font-size: 11px; }
+        .badge-print-wait { background: var(--warn-bg); color: #8A5E12; border: 1px solid #EBD3A6; font-size: 11px; }
+        .btn-edit { background: #FAF3E2; color: #6E4B10; border-color: #DFC88E; }
+        .btn-edit:hover { background: #F3E5C2; border-color: var(--gold); }
+        .btn-print.is-locked { opacity: .48; cursor: not-allowed; border-style: dashed; }
+
+        .after-hours-banner {
+            display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+            padding: 12px 18px; margin-bottom: 14px; border-radius: 14px;
+            background: #3F2269; border: 1.5px solid #2C154D; color: #FBF7FF;
+        }
+        .after-hours-banner button {
+            height: 40px; padding: 0 18px; border-radius: 999px; border: 0; cursor: pointer;
+            background: #FFFDF8; color: #3F2269; font-size: 14px; font-weight: 700;
+        }
+
+        /* Order Editor Modal */
+        .modal-panel.editor-panel { width: min(1040px, 100%); max-height: calc(100vh - 28px); display: flex; flex-direction: column; overflow: hidden; }
+        .modal-panel.editor-panel .modal-head, .modal-panel.editor-panel .modal-foot { flex-shrink: 0; }
+        .editor-grid { display: grid; grid-template-columns: 1.05fr 1fr; gap: 16px; min-height: 0; flex: 1; overflow: auto; padding-bottom: 6px; }
+        .editor-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+        .editor-box {
+            padding: 12px; border-radius: 12px; background: #FAF6EC; border: 1px solid var(--line);
+            display: flex; flex-direction: column; gap: 8px;
+        }
+        .editor-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+        .editor-search-row { display: flex; gap: 8px; flex-wrap: wrap; }
+        .editor-search-row input { flex: 1; min-width: 160px; padding: 9px 12px; border-radius: 10px; border: 1px solid #D6CCB3; font-size: 14px; }
+        .editor-search-row select { padding: 9px 10px; border-radius: 10px; border: 1px solid #D6CCB3; background: #fff; font-size: 13px; }
+        .editor-menu-list {
+            max-height: 360px; overflow: auto; display: flex; flex-direction: column; gap: 6px;
+            padding-right: 4px;
+        }
+        .ed-menu-item {
+            display: flex; align-items: center; justify-content: space-between; gap: 10px;
+            padding: 8px 10px; border-radius: 10px; background: #fff; border: 1px solid var(--line);
+        }
+        .ed-menu-item.is-locked { background: #FDF3F0; border-color: #EBC7BB; opacity: .82; }
+        .ed-menu-info { min-width: 0; flex: 1; }
+        .ed-menu-title { font-size: 14px; font-weight: 600; color: var(--ink); line-height: 1.25; }
+        .ed-menu-sub { font-size: 12px; color: var(--muted); display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 2px; }
+        .ed-add-btn {
+            height: 34px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--ink-btn);
+            background: var(--ink-btn); color: var(--pale-gold); font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap;
+        }
+        .ed-add-btn:hover { background: var(--ink); }
+        .ed-cart-list { max-height: 290px; overflow: auto; display: flex; flex-direction: column; gap: 8px; }
+        .ed-cart-row {
+            padding: 9px 10px; border-radius: 10px; background: #fff; border: 1px solid var(--line);
+            display: flex; flex-direction: column; gap: 6px;
+        }
+        .ed-cart-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+        .ed-cart-name { font-size: 14px; font-weight: 700; color: var(--ink); flex: 1; min-width: 0; }
+        .ed-cart-controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+        .ed-qty-btn {
+            width: 30px; height: 30px; border-radius: 8px; border: 1px solid #D6CCB3; background: #FAF6EC;
+            color: var(--ink); font-size: 16px; font-weight: 700; cursor: pointer;
+        }
+        .ed-price-in { width: 78px; padding: 5px 7px; border-radius: 7px; border: 1px solid #D6CCB3; font-size: 13px; text-align: right; }
+        .ed-note-in { width: 100%; padding: 6px 9px; border-radius: 7px; border: 1px solid #E2D9C5; font-size: 12.5px; }
+        .ed-mini-btn {
+            height: 28px; padding: 0 8px; border-radius: 7px; border: 1px solid #E6C3B8;
+            background: transparent; color: var(--late); font-size: 11.5px; font-weight: 600; cursor: pointer;
+        }
+        .ed-mini-btn:hover { background: var(--late-bg); }
+        .ed-mini-btn.is-lock { border-color: #D9BC7A; color: #7A5310; }
+        .ed-mini-btn.is-lock:hover { background: var(--warn-bg); }
+        .ed-bill-box {
+            padding: 10px 12px; border-radius: 10px; background: #fff; border: 1px solid var(--line);
+            display: flex; flex-direction: column; gap: 4px; font-size: 13px;
+        }
+        .ed-bill-row { display: flex; justify-content: space-between; gap: 8px; }
+        .ed-bill-row.total { font-size: 16px; font-weight: 700; color: var(--ink); padding-top: 4px; border-top: 1px dashed var(--line); }
+        .ed-diff-pos { color: #1B6B46; font-weight: 700; }
+        .ed-diff-neg { color: var(--late); font-weight: 700; }
+
+        /* Menu Lock Modal */
+        .modal-panel.lock-panel { width: min(860px, 100%); max-height: calc(100vh - 28px); display: flex; flex-direction: column; }
+        .lock-summary-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+        .lock-list { max-height: 440px; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; padding-right: 4px; }
+        .lock-card {
+            display: flex; flex-direction: column; justify-content: space-between; gap: 8px;
+            padding: 10px 12px; border-radius: 12px; background: #fff; border: 1.5px solid var(--line);
+        }
+        .lock-card.is-locked { background: #FDF3F0; border-color: #E3A798; }
+        .lock-toggle-btn {
+            width: 100%; height: 38px; border-radius: 9px; border: 0; cursor: pointer;
+            font-size: 13px; font-weight: 700; transition: filter .15s;
+        }
+        .lock-toggle-btn.is-on { background: var(--ok-bg); color: #2D5A34; border: 1px solid #BCD0B6; }
+        .lock-toggle-btn.is-off { background: var(--late); color: #FFF8F6; }
+        .lock-toggle-btn:disabled { opacity: .55; cursor: wait; }
+
+        .ah-item-card {
+            padding: 12px 14px; border-radius: 12px; background: #fff; border: 1px solid var(--line);
+            display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px;
+        }
+
+        @media (max-width: 900px) {
+            .editor-grid { grid-template-columns: 1fr; }
+        }
         @media (max-width: 760px) {
             body { padding: 12px; }
             .topbar { position: static; }
@@ -469,7 +590,7 @@
             .stats { width: 100%; }
             .stat { flex: 1; }
             #orders-container { grid-template-columns: 1fr; }
-            .inc-info-grid, .inc-opts { grid-template-columns: 1fr; }
+            .inc-info-grid, .inc-opts, .editor-fields { grid-template-columns: 1fr; }
         }
 
         /* ---------- Bar print ticket (unchanged layout) ---------- */
@@ -551,6 +672,12 @@
 
         <div class="actions">
             <button id="intake-btn" type="button" onclick="openIntakeModal()" class="tool-btn hidden"></button>
+            <button id="key-order-btn" type="button" onclick="openOrderEditor(null)" title="คีย์ออเดอร์ใหม่ หรือคีย์ออเดอร์ทดแทนกรณีเมนูหมด" class="tool-btn key-order">
+                <span>➕</span> <span>คีย์ออเดอร์</span>
+            </button>
+            <button id="menu-lock-btn" type="button" onclick="openMenuLockModal()" title="ล็อค/ปลดล็อคเมนูที่ไม่พร้อมขาย" class="tool-btn menu-lock-btn">
+                <span>🔒</span> <span>ล็อคเมนู</span> <span id="menu-lock-cnt" class="lock-cnt">0</span>
+            </button>
             <button id="audio-btn" onclick="enableAudio()" class="tool-btn attention">
                 <span id="audio-icon">🔔</span> <span id="audio-status">เปิดเสียงเตือน</span>
             </button>
@@ -635,22 +762,30 @@
         <button type="button" onclick="openIntakeModal()">เปิดรับออเดอร์โรงแรม</button>
     </div>
 
+    <div id="after-hours-banner" class="after-hours-banner hidden" role="alert">
+        <div>
+            <span id="after-hours-banner-title" class="intake-banner-title"></span>
+            <span id="after-hours-banner-sub" class="intake-banner-sub"></span>
+        </div>
+        <button type="button" onclick="openAfterHoursModal()">ดูสลิป &amp; จัดการ</button>
+    </div>
+
     <div id="pending-banner" class="pending-banner hidden" role="alert">
         <div class="pending-banner-main">
             <span id="pending-banner-icon">🔔</span>
             <div>
                 <span id="pending-banner-title">มีรายการรอยืนยันรับ</span>
-                <span id="pending-banner-sub" class="pending-banner-sub">กรุณาตรวจสอบและกดยืนยันรับเพื่อลงคิวออเดอร์</span>
+                <span id="pending-banner-sub" class="pending-banner-sub">กรุณาตรวจสอบและกดยอมรับออเดอร์ — บิลจึงจะออกและครัวจึงจะเริ่มทำ</span>
             </div>
         </div>
-        <button type="button" class="btn-open-inc" onclick="openIncomingModal()">เปิดหน้าต่างยืนยันรับ</button>
+        <button type="button" class="btn-open-inc" onclick="openIncomingModal()">เปิดหน้าต่างยอมรับออเดอร์</button>
     </div>
 
     <nav id="queue-bar" class="queue-bar" aria-label="ตัวกรองคิวออเดอร์">
         <div class="qtabs">
             <button type="button" id="qtab-all" class="qtab is-on" onclick="setQueueTab('all')">ทั้งหมด <span id="qcnt-all" class="qtab-cnt">0</span></button>
-            <button type="button" id="qtab-pending" class="qtab" onclick="setQueueTab('pending')">🔔 รอยืนยัน <span id="qcnt-pending" class="qtab-cnt">0</span></button>
-            <button type="button" id="qtab-active" class="qtab" onclick="setQueueTab('active')">🔥 คิวกำลังทำ <span id="qcnt-active" class="qtab-cnt">0</span></button>
+            <button type="button" id="qtab-pending" class="qtab" onclick="setQueueTab('pending')">🔔 รอยอมรับ (บิลยังไม่ออก) <span id="qcnt-pending" class="qtab-cnt">0</span></button>
+            <button type="button" id="qtab-active" class="qtab" onclick="setQueueTab('active')">🔥 กำลังทำ (ส่งครัวแล้ว) <span id="qcnt-active" class="qtab-cnt">0</span></button>
             <button type="button" id="qtab-scheduled" class="qtab" onclick="setQueueTab('scheduled')">🗓️ จองล่วงหน้า <span id="qcnt-scheduled" class="qtab-cnt">0</span></button>
         </div>
         <div class="src-pills">
@@ -688,7 +823,8 @@
                 <button type="button" id="inc-cancel-btn" class="btn-cancel-tiny" onclick="openSupervisorCancelFromIncoming()" title="ยกเลิก (ต้องระบุสาเหตุและรหัสหัวหน้างาน)">ยกเลิก</button>
                 <div class="inc-foot-right">
                     <button type="button" class="btn btn-print" onclick="closeIncomingModal(true)">พับไว้ก่อน</button>
-                    <button type="button" id="inc-accept-btn" class="btn-accept-hero" onclick="confirmAcceptIncoming()">✓ ยืนยันรับคิว</button>
+                    <button type="button" id="inc-edit-btn" class="btn btn-edit" onclick="openOrderEditorFromIncoming()">✏️ แก้ไขออเดอร์</button>
+                    <button type="button" id="inc-accept-btn" class="btn-accept-hero" onclick="confirmAcceptIncoming()">✓ ยอมรับออเดอร์ &amp; ออกบิล</button>
                 </div>
             </div>
         </div>
@@ -776,6 +912,72 @@
         </div>
     </div>
 
+    <!-- หน้าต่างคีย์ออเดอร์ / แก้ไขออเดอร์กรณีเมนูไม่พร้อมจำหน่าย -->
+    <div id="order-editor-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="ed-title">
+        <div class="modal-backdrop" onclick="closeOrderEditor()"></div>
+        <div class="modal-panel editor-panel">
+            <div class="modal-head">
+                <div>
+                    <div id="ed-kicker" class="room-label">คีย์ออเดอร์ / แก้ไขรายการอาหาร</div>
+                    <h2 id="ed-title">คีย์ออเดอร์ใหม่</h2>
+                    <p id="ed-sub"></p>
+                </div>
+                <button type="button" class="icon-x" onclick="closeOrderEditor()" aria-label="ปิดหน้าต่าง">✕</button>
+            </div>
+            <div id="ed-body" class="editor-grid"></div>
+            <div id="ed-error" class="alert hidden"></div>
+            <div class="modal-foot">
+                <button type="button" class="btn btn-print" onclick="closeOrderEditor()">ยกเลิก</button>
+                <button type="button" id="ed-submit-btn" class="btn btn-done" onclick="submitOrderEditor()">✓ บันทึกออเดอร์</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- หน้าต่างล็อคปุ่มเมนูที่ไม่พร้อมขาย -->
+    <div id="menu-lock-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="lock-title">
+        <div class="modal-backdrop" onclick="closeMenuLockModal()"></div>
+        <div class="modal-panel lock-panel">
+            <div class="modal-head">
+                <div>
+                    <div class="room-label">จัดการสถานะเมนูสด (ซิงก์ถึงหน้าเว็บลูกค้าทันที)</div>
+                    <h2 id="lock-title">🔒 ล็อคเมนูที่ไม่พร้อมขาย</h2>
+                    <p id="lock-sub">แตะปุ่มเพื่อสลับสถานะ พร้อมขาย ↔ งดขายชั่วคราว (หน้าเว็บลูกค้าจะขึ้นป้าย "หมดชั่วคราว" และล็อคปุ่มสั่ง)</p>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px">
+                    <a href="menu-lock.html" target="_blank" rel="noopener" class="tool-btn" style="text-decoration:none;height:36px">↗ เปิดเต็มหน้า</a>
+                    <button type="button" class="icon-x" onclick="closeMenuLockModal()" aria-label="ปิดหน้าต่าง">✕</button>
+                </div>
+            </div>
+            <div id="lock-body"></div>
+            <div id="lock-error" class="alert hidden"></div>
+            <div class="modal-foot">
+                <button type="button" class="btn btn-print" onclick="loadMenuCatalog(true)">↻ รีเฟรชเมนู</button>
+                <button type="button" id="lock-unlock-all-btn" class="btn btn-edit" onclick="unlockAllMenuItems()">🔓 ปลดล็อคทั้งหมด</button>
+                <button type="button" class="btn btn-done" onclick="closeMenuLockModal()">ปิดหน้าต่าง</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- หน้าต่างจัดการสลิปที่ลูกค้าโอนตอนร้านปิดแล้ว -->
+    <div id="after-hours-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="ah-title">
+        <div class="modal-backdrop" onclick="closeAfterHoursModal()"></div>
+        <div class="modal-panel">
+            <div class="modal-head">
+                <div>
+                    <div class="room-label" style="color:#4B2A7A">โอนเงินนอกเวลา / หลังปิดรอบการขาย</div>
+                    <h2 id="ah-title">🌙 สลิปที่ลูกค้าโอนตอนร้านปิด</h2>
+                    <p>รายการเหล่านี้ยังไม่ถูกส่งเข้าครัว — ตรวจสอบสลิปแล้วเลือกคีย์เป็นออร์เดอร์รอบนี้ หรือติดต่อลูกค้าเพื่อคืนเงิน</p>
+                </div>
+                <button type="button" class="icon-x" onclick="closeAfterHoursModal()" aria-label="ปิดหน้าต่าง">✕</button>
+            </div>
+            <div id="ah-body"></div>
+            <div id="ah-error" class="alert hidden"></div>
+            <div class="modal-foot">
+                <button type="button" class="btn btn-done" onclick="closeAfterHoursModal()">ปิดหน้าต่าง</button>
+            </div>
+        </div>
+    </div>
+
     <div id="kds-toast" class="kds-toast hidden"></div>
 
     <main id="orders-container">
@@ -788,6 +990,7 @@
 
     <section id="print-ticket" aria-hidden="true"></section>
 
+    <script src="../data/menu-data.js"></script>
     <script>
         const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwXXEVJVTPfU4jF4Uh4ZMD-Je3wmGibKjgNpbv8CZ-JVAKJMdzHj350H1JzS8FbWzB_/exec';
         // ลิงก์ Google Sheets ที่เก็บออเดอร์ — ใส่ตรงนี้เพื่อให้ทุกเครื่องใช้ลิงก์เดียวกัน
@@ -1062,6 +1265,11 @@
         function printOrder(index) {
             const order = pendingOrdersForPrint[index];
             if (!order) return;
+            const stLow = String(order.status || '').trim().toLowerCase();
+            if (stLow === 'pending') {
+                showKdsToast('⚠️ กรุณากดยอมรับออเดอร์ก่อน บิลจึงจะออก');
+                return;
+            }
 
             const orderId = String(order.orderId || '');
             const queueNo = String(order.queueNo || '');
@@ -1503,6 +1711,12 @@
                         supervisorReasons = data.supervisorCancelReasonOptions;
                     }
                     if (revisionAtStart === intakeRevision) applyHotelIntake(data.hotelIntake);
+                    if (Array.isArray(data.unavailableMenuIds)) {
+                        applyUnavailableMenuIds(data.unavailableMenuIds);
+                    }
+                    if (Array.isArray(data.afterHoursSlips)) {
+                        applyAfterHoursSlips(data.afterHoursSlips);
+                    }
                     renderOrders(data.orders);
                 } else {
                     throw new Error(data.message || 'Apps Script ตอบกลับว่าไม่สำเร็จ');
@@ -1529,9 +1743,41 @@
             return order.paidBeforePause === true ? '<span class="badge badge-paid-early">💳 จ่ายก่อนปิดรับ</span>' : '';
         }
 
+        function extraOrderBadgesHtml(order) {
+            const out = [];
+            if (order.hasUnavailableItems === true) {
+                const ids = Array.isArray(order.unavailableItemIds) && order.unavailableItemIds.length ? ` (${escapeHtml(order.unavailableItemIds.join(', '))})` : '';
+                out.push(`<span class="badge badge-unavail" title="มีรายการที่ล็อคว่าหมดชั่วคราว — กดแก้ไขออเดอร์เพื่อโทรเปลี่ยนเมนูให้ลูกค้า">⚠️ มีเมนูหมด (จ่ายแล้ว)${ids}</span>`);
+            }
+            if (order.paidAfterClose === true) {
+                out.push('<span class="badge badge-after-hours" title="ลูกค้าโอนเงินเข้ามาหลังร้านปิดทำการ">🌙 โอนตอนร้านปิด (จ่ายแล้ว)</span>');
+            }
+            if (Number(order.editVersion) > 0) {
+                const diff = order.priceDiff != null && Number(order.priceDiff) !== 0
+                    ? ` (${Number(order.priceDiff) > 0 ? '+' : ''}฿${escapeHtml(formatMoney(order.priceDiff))})`
+                    : '';
+                out.push(`<span class="badge badge-edited" title="${escapeHtml(order.editNote || 'แก้ไขออเดอร์แล้ว')}">✏️ แก้ไขแล้ว v${Number(order.editVersion)}${diff}</span>`);
+            }
+            return out.join('');
+        }
+
+        function printedStatusBadgeHtml(order) {
+            const stLow = String(order.status || '').trim().toLowerCase();
+            if (stLow === 'pending') return '';
+            const printed = String(order.printed || '').trim();
+            if (printed) {
+                const routes = printed.split(',').map(s => s.trim()).filter(Boolean).join(' · ');
+                return `<span class="badge badge-printed" title="ส่งพิมพ์ออกเครื่องพิมพ์ร้านแล้ว">🖨 พิมพ์แล้ว: ${escapeHtml(routes)}</span>`;
+            }
+            if (stLow === 'preparing' || (stLow === 'scheduled' && orderSource(order) === 'RESERVATION')) {
+                return '<span class="badge badge-print-wait" title="กำลังรอ Printer Bridge ส่งพิมพ์ออกเครื่องพิมพ์ร้าน">⏳ กำลังออกบิล…</span>';
+            }
+            return '';
+        }
+
         function statusLabelHtml(status) {
             const low = String(status || '').trim().toLowerCase();
-            if (low === 'pending') return '<span class="status-pill st-pending">🔔 รอยืนยันรับ</span>';
+            if (low === 'pending') return '<span class="status-pill st-pending">🔔 รอยอมรับ</span>';
             if (low === 'scheduled') return '<span class="status-pill st-scheduled">🗓️ จองล่วงหน้า</span>';
             if (low === 'preparing') return '<span class="status-pill st-preparing">🔥 กำลังทำ</span>';
             if (low === 'ready') return '<span class="status-pill st-ready">🍽 พร้อมเสิร์ฟ</span>';
@@ -1539,6 +1785,7 @@
         }
 
         function bookingStripHtml(order) {
+            if (orderSource(order) !== 'RESERVATION') return '';
             const meta = bookingMetaOf(order);
             if (!meta) return '';
             const parts = [];
@@ -1658,12 +1905,13 @@
             if (badges) {
                 badges.innerHTML = `<span class="src-badge${isRes ? ' is-res' : ''}">${isRes ? '📅 จองคิว / จองโต๊ะ · รัชโยธิน' : '🏨 ออเดอร์โรงแรม (In-Room)'}</span>`
                     + (wait.minutes != null ? `<span class="timer level-${wait.minutes >= UNCONFIRMED_ALARM_MINUTES ? 'late' : wait.level}">${formatWait(wait.minutes)}</span>` : '')
-                    + paidBeforePauseBadgeHtml(order);
+                    + paidBeforePauseBadgeHtml(order)
+                    + extraOrderBadgesHtml(order);
             }
             const title = document.getElementById('inc-title');
-            if (title) title.innerText = isRes ? `ยืนยันการจอง ${meta && meta.bookingCode ? meta.bookingCode : roomParts.room}` : `ยืนยันรับออเดอร์ห้อง ${roomParts.room}`;
+            if (title) title.innerText = isRes ? `ยืนยันการจอง ${meta && meta.bookingCode ? meta.bookingCode : roomParts.room}` : `ยอมรับออเดอร์ห้อง ${roomParts.room}`;
             const sub = document.getElementById('inc-sub');
-            if (sub) sub.innerText = `เวลาส่งคำสั่ง ${wait.placed ? formatClock(wait.placed) : String(order.time || order.timestamp || '-')}${order.orderId ? ` · #${order.orderId}` : ''}`;
+            if (sub) sub.innerText = `เวลาส่งคำสั่ง ${wait.placed ? formatClock(wait.placed) : String(order.time || order.timestamp || '-')}${order.orderId ? ` · #${order.orderId}` : ''} · บิลยังไม่ออกจนกว่าจะกดยอมรับ`;
 
             const nav = document.getElementById('inc-nav');
             if (nav) nav.classList.toggle('hidden', pending.length <= 1);
@@ -1672,7 +1920,7 @@
 
             const itemsHtml = menuItemsForDisplay(order).map(item => {
                 const parts = splitItemName(item.name);
-                return `<div class="menu-item-row">
+                return `<div class="menu-item-row${item.cancelled ? ' is-cancelled' : ''}">
                     <span class="item-name">${escapeHtml(parts.main)}${parts.english ? `<span class="item-en">${escapeHtml(parts.english)}</span>` : ''}${parts.note ? `<span class="item-note">✎ ${escapeHtml(parts.note)}</span>` : ''}</span>
                     ${item.quantity ? `<strong class="qty num${item.quantity === 1 ? ' is-one' : ''}">×${item.quantity}</strong>` : ''}
                 </div>`;
@@ -1692,6 +1940,12 @@
                 ${phone ? `<div><span class="lbl">เบอร์โทร</span><b class="num">${escapeHtml(phone)}</b></div>` : ''}
                 <div><span class="lbl">ช่องทางชำระเงิน</span><b>${escapeHtml(order.payment || '-')}</b></div>
             `;
+
+            const warnHtml = order.hasUnavailableItems
+                ? `<div class="notice is-block">⚠️ ออเดอร์นี้มีเมนูที่ถูกล็อคว่าหมดชั่วคราว (ลูกค้าแนบสลิปแล้ว) — กดปุ่ม <b>"✏️ แก้ไขออเดอร์"</b> ด้านล่างเพื่อโทรเปลี่ยนเมนูให้ลูกค้าก่อนกดยอมรับ</div>`
+                : (order.paidAfterClose
+                    ? `<div class="notice is-block">🌙 ลูกค้าโอนเงินเข้ามาหลังร้านปิดทำการ — ตรวจสอบว่าครัวยังทำให้ได้หรือไม่ หรือกด "ยกเลิก" เพื่อบันทึกคืนเงิน/นัดส่งรอบถัดไป</div>`
+                    : '');
 
             const slipHtml = slipUrl ? `
                 <div class="inc-slip-box">
@@ -1723,13 +1977,14 @@
                 <div class="inc-opts single">
                     <div class="inc-field">
                         <label for="inc-note-input">หมายเหตุถึงครัว (ไม่บังคับ)</label>
-                        <input type="text" id="inc-note-input" maxlength="120" placeholder="บันทึกเพิ่มเติมก่อนลงคิว H">
+                        <input type="text" id="inc-note-input" maxlength="120" placeholder="บันทึกเพิ่มเติมก่อนออกบิลและลงคิว H">
                     </div>
                 </div>`;
 
             const body = document.getElementById('inc-body');
             if (body) {
                 body.innerHTML = `
+                    ${warnHtml}
                     <div class="inc-info-grid">${infoCells}</div>
                     ${slipHtml}
                     <div class="inc-items-box">${itemsHtml}</div>
@@ -1742,10 +1997,19 @@
             const acceptBtn = document.getElementById('inc-accept-btn');
             if (acceptBtn) {
                 acceptBtn.disabled = incomingBusy;
-                acceptBtn.innerText = incomingBusy ? 'กำลังยืนยันรับคิว…' : `✓ ยืนยันรับคิว (คิว ${sourceQueueLetter(src)})`;
+                acceptBtn.innerText = incomingBusy ? 'กำลังยอมรับ & ออกบิล…' : `✓ ยืนยันรับคิว · ออกบิล & ส่งครัว (คิว ${sourceQueueLetter(src)})`;
             }
+            const editBtn = document.getElementById('inc-edit-btn');
+            if (editBtn) editBtn.disabled = incomingBusy;
             const cancelBtn = document.getElementById('inc-cancel-btn');
             if (cancelBtn) cancelBtn.disabled = incomingBusy;
+        }
+
+        function triggerLocalPrinterBridgePoll() {
+            if (typeof navigator === 'undefined' || typeof fetch !== 'function') return;
+            try {
+                fetch('http://127.0.0.1:8787/poll', { mode: 'cors', cache: 'no-store' }).catch(() => {});
+            } catch (e) { /* ignore when KDS is opened on a remote device */ }
         }
 
         async function confirmAcceptIncoming() {
@@ -1782,7 +2046,8 @@
                 }, 'ยืนยันรับรายการไม่สำเร็จ');
                 incomingBusy = false;
                 incomingDismissedKeys.delete(orderKey(order));
-                showKdsToast(`✓ ยืนยันรับแล้ว · ออกเลขคิว ${result.queueNo || ''} ลงคิวเรียบร้อย`);
+                showKdsToast(`✓ ยอมรับออเดอร์แล้ว · คิว ${result.queueNo || ''} กำลังออกบิลเข้าครัว`);
+                triggerLocalPrinterBridgePoll();
                 await fetchOrders();
             } catch (error) {
                 console.error('Accept Error:', error);
@@ -1790,6 +2055,14 @@
                 setIncomingError(error.message);
                 renderIncomingModal();
             }
+        }
+
+        function openOrderEditorFromIncoming() {
+            const pending = unconfirmedPendingOrders();
+            const order = pending.find(o => orderKey(o) === incomingActiveKey) || pending[0];
+            if (!order) return;
+            closeIncomingModal(true);
+            openOrderEditor(orderKey(order));
         }
 
         function openSupervisorCancelFromIncoming() {
@@ -1945,7 +2218,8 @@
 
             // เปิดหน้าต่างยืนยันรับอัตโนมัติเมื่อมีรายการ Pending ใหม่ที่ยังไม่ถูกพับไว้
             const newlyUnconfirmed = unconfirmed.filter(o => !incomingDismissedKeys.has(orderKey(o)));
-            if (newlyUnconfirmed.length && !incomingModalOpen && !supCancelTargetKey && intakeModalTarget === null) {
+            if (newlyUnconfirmed.length && !incomingModalOpen && !supCancelTargetKey && intakeModalTarget === null
+                && !orderEditorOpen && !menuLockModalOpen && !afterHoursModalOpen) {
                 incomingActiveKey = orderKey(newlyUnconfirmed[0]);
                 incomingModalOpen = true;
             }
@@ -1964,8 +2238,8 @@
                 if (bIcon) bIcon.innerText = alarmActive ? '🚨' : '🔔';
                 if (bTitle) bTitle.innerText = alarmActive
                     ? `ฉุกเฉิน! มีรายการรอยืนยันรับเกิน 5 นาที (${unconfirmed.length} รายการ)`
-                    : `มี ${unconfirmed.length} รายการรอยืนยันรับเข้าคิว`;
-                if (bSub && !alarmActive) bSub.innerText = 'กดเปิดหน้าต่างเพื่อตรวจสอบรายละเอียด/สลิป และกดยืนยันรับลงคิว';
+                    : `มี ${unconfirmed.length} รายการรอยอมรับออเดอร์ (บิลยังไม่ออก)`;
+                if (bSub && !alarmActive) bSub.innerText = 'กดเปิดหน้าต่างเพื่อตรวจสลิป/วัตถุดิบ และกดยอมรับออเดอร์ — บิลถึงจะออกและครัวถึงจะเริ่มทำ';
             }
 
             updateQueueBarCounts(activeOrders);
@@ -2011,6 +2285,7 @@
                 const isNew = !firstRender && !previouslySeen.has(key);
                 const busy = busyOrderKeys.has(key);
                 const stLow = String(order.status || '').trim().toLowerCase();
+                const isPending = stLow === 'pending';
                 const src = orderSource(order);
                 const isRes = src === 'RESERVATION';
                 const queueNo = String(order.queueNo || '');
@@ -2027,7 +2302,7 @@
 
                 const meta = bookingMetaOf(order);
                 let primaryButtons = '';
-                if (stLow === 'pending') {
+                if (isPending) {
                     primaryButtons = `<button class="btn btn-done" onclick="openIncomingModal('${escapeHtml(key)}')"${busy ? ' disabled' : ''}>${busy ? 'กำลังบันทึก…' : `${ICON_CHECK} ยืนยันรับคิว`}</button>`;
                 } else if (stLow === 'scheduled') {
                     primaryButtons = isRes && meta && !meta.preorder
@@ -2041,14 +2316,27 @@
                     primaryButtons = `<button class="btn btn-done" onclick="updateOrderStatus(${index}, 'Completed')"${busy ? ' disabled' : ''}>${busy ? 'กำลังบันทึก…' : `${ICON_CHECK} เสิร์ฟแล้ว`}</button>`;
                 }
 
+                const printButtonHtml = isPending
+                    ? `<button class="btn btn-print is-locked" disabled title="ต้องกดยอมรับออเดอร์ก่อน บิลจึงจะออก">${ICON_PRINT} รอยอมรับก่อนพิมพ์</button>`
+                    : `<button class="btn btn-print" onclick="printOrder(${index})" title="${isRes ? 'พิมพ์ใบคิวออกที่ Bar Station' : 'เปิดหน้าต่างพิมพ์ แล้วเลือกเครื่อง Bar'}">${ICON_PRINT} ${isRes ? 'พิมพ์คิว' : 'พิมพ์ Bar'}</button>`;
+
+                const editButtonHtml = order.orderId
+                    ? `<button class="btn btn-edit" onclick="openOrderEditor('${escapeHtml(key)}')" title="แก้ไขออเดอร์ / เปลี่ยนรายการกรณีเมนูหมด"${busy ? ' disabled' : ''}>✏️ แก้ไข</button>`
+                    : '';
+
+                const editPriceNote = Number(order.editVersion) > 0 && order.originalTotal != null
+                    ? `<span class="price-note" style="color:var(--gold-text)">เดิม ฿${escapeHtml(formatMoney(order.originalTotal))}${order.priceDiff ? ` (${Number(order.priceDiff) > 0 ? '+' : ''}฿${escapeHtml(formatMoney(order.priceDiff))})` : ''}</span>`
+                    : (cancelledItemCount ? `<span class="price-note">ยกเลิก ${cancelledItemCount} รายการ · ยอดยังไม่หักอัตโนมัติ</span>` : '');
+
                 return `
-                <article class="order-card level-${wait.level}${isNew ? ' is-new' : ''}${isRes ? ' src-reservation' : ''}${stLow === 'pending' ? ' st-pending' : ''}${isEscalated ? ' is-alarm-order' : ''}">
+                <article class="order-card level-${wait.level}${isNew ? ' is-new' : ''}${isRes ? ' src-reservation' : ''}${isPending ? ' st-pending' : ''}${isEscalated ? ' is-alarm-order' : ''}">
                     <div class="card-head">
                         <div style="min-width:0">
                             <div class="card-tags">
                                 ${queueNo ? `<span class="q-badge num${isRes ? ' is-res' : ''}">คิว ${escapeHtml(queueNo)}</span>` : ''}
                                 <span class="src-badge${isRes ? ' is-res' : ''}">${escapeHtml(sourceDisplayLabel(src, order.sheetName))}</span>
                                 ${statusLabelHtml(order.status)}
+                                ${printedStatusBadgeHtml(order)}
                             </div>
                             <div class="room-label">${isRes ? 'รหัสจอง / โต๊ะ' : 'ห้อง / โต๊ะ'}</div>
                             <h2 class="room ${roomIsNumeric ? 'num' : 'is-text'}">${escapeHtml(room)}</h2>
@@ -2063,22 +2351,25 @@
                             ${wait.minutes != null ? `<span class="timer level-${isEscalated ? 'late' : wait.level}" title="เวลารอตั้งแต่สั่ง">${formatWait(wait.minutes)}</span>` : ''}
                             ${paymentBadgeHtml(order)}
                             ${paidBeforePauseBadgeHtml(order)}
+                            ${extraOrderBadgesHtml(order)}
                         </div>
                     </div>
 
+                    ${isPending ? '<div class="pending-hold-strip">⏳ รอยอมรับออเดอร์ — บิลยังไม่ออก / ครัวรอเริ่มทำ</div>' : ''}
                     ${bookingStripHtml(order)}
                     <div class="items">${renderMenuRows(order, index, busy)}</div>
 
                     <div class="card-foot">
                         <span class="price-wrap">
                             <span class="price num"><small>฿</small>${escapeHtml(price)}</span>
-                            ${cancelledItemCount ? `<span class="price-note">ยกเลิก ${cancelledItemCount} รายการ · ยอดยังไม่หักอัตโนมัติ</span>` : ''}
+                            ${editPriceNote}
                         </span>
                         <div class="btns">
                             ${!canCancel && legacyCancelRow(order) ? `<button class="btn btn-cancel" onclick="cancelLegacyOrder(${index})" title="ลูกค้าไม่เอาออเดอร์นี้แล้ว"${busy ? ' disabled' : ''}>✕ ยกเลิกออเดอร์</button>` : ''}
                             ${canCancel ? `<button class="btn btn-cancel" onclick="cancelOrder(${index})" title="ยกเลิกได้เมื่อออเดอร์ค้างเกิน 1 ชั่วโมง"${busy ? ' disabled' : ''}>ยกเลิกเมนู</button>` : ''}
                             <button class="btn-cancel-tiny" onclick="openSupervisorCancel('${escapeHtml(key)}')" title="ยกเลิก (ต้องระบุสาเหตุและรหัสหัวหน้างาน)"${busy ? ' disabled' : ''}>ยกเลิก</button>
-                            <button class="btn btn-print" onclick="printOrder(${index})" title="${isRes ? 'พิมพ์ใบคิวออกที่ Bar Station' : 'เปิดหน้าต่างพิมพ์ แล้วเลือกเครื่อง Bar'}">${ICON_PRINT} ${isRes ? 'พิมพ์คิว' : 'พิมพ์ Bar'}</button>
+                            ${editButtonHtml}
+                            ${printButtonHtml}
                             ${primaryButtons}
                         </div>
                     </div>
@@ -2188,7 +2479,13 @@
             if (/Only today sales can be closed/i.test(text)) return 'ปิดรอบได้เฉพาะยอดขายของวันนี้เท่านั้น';
             if (/Only pending menu items can be cancelled/i.test(text)) return 'ยกเลิกได้เฉพาะรายการที่ยังไม่เสิร์ฟ';
             if (/Menu item (was not found|no longer belongs)/i.test(text)) return 'ไม่พบรายการนี้แล้ว (ข้อมูลใน Sheets เปลี่ยน) — รอรีเฟรชแล้วลองใหม่';
-            if (/unknown action/i.test(text)) return 'Apps Script ยังเป็นเวอร์ชันเก่า — Deploy OrderSystem.gs เวอร์ชันใหม่ก่อน';
+            if (/Completed or cancelled orders cannot be edited/i.test(text)) return 'ไม่สามารถแก้ไขออเดอร์ที่เสิร์ฟแล้วหรือยกเลิกแล้วได้';
+            if (/Sales for the order date are closed/i.test(text)) return 'ปิดรอบการขายของวันนั้นแล้ว ไม่สามารถแก้ไขออเดอร์ย้อนหลังได้';
+            if (/Edited order needs at least one menu item|Staff order needs at least one menu item/i.test(text)) return 'กรุณาเพิ่มรายการอาหารอย่างน้อย 1 รายการ';
+            if (/Each (edited )?menu item needs a valid price/i.test(text)) return 'กรุณาระบุราคาต่อจานที่ถูกต้องให้ครบทุกรายการ';
+            if (/menu id not found/i.test(text)) return 'ไม่พบรหัสเมนูนี้ใน Menu Master — กดรีเฟรชรายการเมนูแล้วลองใหม่';
+            if (/After-hours slip report was not found/i.test(text)) return 'ไม่พบรายการสลิปนี้แล้ว (อาจถูกจัดการไปแล้ว)';
+            if (/unknown action/i.test(text)) return 'Apps Script ยังเป็นเวอร์ชันเก่า — Deploy OrderSystem.gs และ ImageUpload.gs เวอร์ชันใหม่ก่อน';
             return text;
         }
 
@@ -2500,11 +2797,979 @@
             window.print();
         }
 
+        /* ---------- Menu Catalog, Order Editor, Menu Lock & After-Hours Slips ---------- */
+        const KDS_SERVICE_CHARGE_WAIVERS = [{ from: '2026-12-09', until: '2027-01-31' }];
+        const MENU_STATUS_AVAILABLE = 'พร้อมขาย';
+        const MENU_STATUS_UNAVAILABLE = 'งดขายชั่วคราว';
+        const KDS_DEFAULT_PAYMENT_OPTIONS = [
+            'คีย์โดยพนักงาน (KDS)',
+            'โอนผ่าน Thai QR (จ่ายแล้ว)',
+            'ชำระเมื่อส่งถึงห้อง (Pay on Delivery)',
+            'ชำระที่ร้าน (Pay at Restaurant)',
+            'Alipay (ชำระที่ห้อง)'
+        ];
+
+        let orderEditorOpen = false;
+        let menuLockModalOpen = false;
+        let afterHoursModalOpen = false;
+        let menuCatalog = [];
+        let menuCatalogLoaded = false;
+        let menuCatalogLoading = false;
+        let unavailableMenuSet = new Set();
+        let afterHoursSlipsList = [];
+        let editorState = null;
+        let lockState = { search: '', category: 'ALL', station: 'ALL', statusFilter: 'all', busyIds: new Set(), busyAll: false };
+        let ahBusyIds = new Set();
+
+        function kdsServiceChargePercent(date) {
+            const day = bangkokDateKey(date instanceof Date && !isNaN(date.getTime()) ? date : new Date());
+            for (let i = 0; i < KDS_SERVICE_CHARGE_WAIVERS.length; i++) {
+                const w = KDS_SERVICE_CHARGE_WAIVERS[i];
+                if (day >= w.from && day <= w.until) return 0;
+            }
+            return 10;
+        }
+
+        function kdsCalcBill(items, refDate) {
+            const pctSatang = (satang, pct) => Math.floor((satang * pct + 50) / 100);
+            let subSatang = 0;
+            (items || []).forEach(it => {
+                const p = Number(it.price);
+                const q = Number(it.quantity) || 0;
+                if (Number.isFinite(p) && p >= 0 && q > 0) {
+                    subSatang += Math.round(p * 100) * q;
+                }
+            });
+            const scRate = kdsServiceChargePercent(refDate);
+            const scSatang = pctSatang(subSatang, scRate);
+            const vatSatang = pctSatang(subSatang + scSatang, 7);
+            const totalSatang = subSatang + scSatang + vatSatang;
+            return {
+                subtotal: subSatang / 100,
+                serviceCharge: scSatang / 100,
+                vat: vatSatang / 100,
+                total: totalSatang / 100,
+                serviceChargePercent: scRate
+            };
+        }
+
+        function applyUnavailableMenuIds(ids) {
+            unavailableMenuSet = new Set((Array.isArray(ids) ? ids : []).map(x => String(x || '').trim()).filter(Boolean));
+            const count = unavailableMenuSet.size;
+            const cntEl = document.getElementById('menu-lock-cnt');
+            if (cntEl) cntEl.innerText = String(count);
+            const btn = document.getElementById('menu-lock-btn');
+            if (btn) btn.classList.toggle('has-locked', count > 0);
+            if (menuCatalog.length) {
+                menuCatalog.forEach(m => {
+                    const locked = unavailableMenuSet.has(m.id);
+                    m.unavailable = locked;
+                    m.status = locked ? MENU_STATUS_UNAVAILABLE : MENU_STATUS_AVAILABLE;
+                });
+            }
+            if (menuLockModalOpen) renderMenuLockList();
+            if (orderEditorOpen) renderEditorMenuList();
+        }
+
+        function normalizeCatalogItem(raw) {
+            const id = String(raw && raw.id || '').trim();
+            if (!id) return null;
+            const nameTh = String(raw.nameTh || raw.name_th || raw.th || raw.name || id).trim();
+            const nameEn = String(raw.nameEn || raw.name_en || raw.en || '').trim();
+            const nameZh = String(raw.nameZh || raw.name_zh || raw.zh || '').trim();
+            const displayName = raw.name
+                ? String(raw.name).trim()
+                : (nameTh && nameEn && nameTh !== nameEn ? `${nameTh}-${nameEn}` : (nameTh || nameEn || id));
+            const price = Number(raw.price) || 0;
+            const unavailable = raw.unavailable === true || raw.status === MENU_STATUS_UNAVAILABLE || unavailableMenuSet.has(id);
+            const category = String(raw.desc || raw.category || 'เมนูอาหาร').trim();
+            const rawCat = String(raw.category || category).trim();
+            const station = String(raw.station || '').trim().toUpperCase()
+                || (/พิซซ่า|\bpizza\b/i.test(`${rawCat} ${raw.subcategory || ''} ${displayName}`) ? 'PIZZA'
+                    : (/^น้ำ$|เครื่องดื่ม|เค้ก|บราวนี่|ทีรามิสุ|เบเกอรี่|กาแฟ|เบียร์|ไวน์|\b(cake|bakery|brownie|tiramisu|drink|beverage|coffee|tea|latte|matcha|bar|wine|beer|cocktail|smoothie|soda)\b/i.test(`${rawCat} ${raw.subcategory || ''} ${displayName}`) ? 'BAR' : 'KITCHEN'));
+            return {
+                id,
+                name: displayName,
+                nameTh,
+                nameEn,
+                nameZh,
+                price,
+                category: rawCat,
+                subcategory: String(raw.subcategory || '').trim(),
+                desc: category,
+                station,
+                unavailable,
+                status: unavailable ? MENU_STATUS_UNAVAILABLE : MENU_STATUS_AVAILABLE
+            };
+        }
+
+        async function loadMenuCatalog(force) {
+            if (menuCatalogLoading) return menuCatalog;
+            if (menuCatalogLoaded && !force && menuCatalog.length) return menuCatalog;
+            menuCatalogLoading = true;
+            try {
+                const response = await fetch(`${SCRIPT_URL}?action=getMenuAdmin`);
+                const text = await response.text();
+                const data = JSON.parse(text);
+                if (data && data.status === 'success' && Array.isArray(data.items) && data.items.length) {
+                    menuCatalog = data.items.map(normalizeCatalogItem).filter(Boolean);
+                    menuCatalogLoaded = true;
+                    if (Array.isArray(data.unavailableIds)) applyUnavailableMenuIds(data.unavailableIds);
+                    if (menuLockModalOpen) renderMenuLockModal();
+                    if (orderEditorOpen) {
+                        hydrateEditorMissingPrices();
+                        renderOrderEditor();
+                    }
+                    return menuCatalog;
+                }
+                throw new Error((data && data.message) || 'โหลดรายการเมนูจาก Menu Master ไม่สำเร็จ');
+            } catch (err) {
+                console.warn('getMenuAdmin fallback:', err && err.message);
+                if (!menuCatalog.length && typeof window !== 'undefined' && Array.isArray(window.MENU_FALLBACK) && window.MENU_FALLBACK.length) {
+                    menuCatalog = window.MENU_FALLBACK.map(normalizeCatalogItem).filter(Boolean);
+                    if (menuCatalog.length) menuCatalogLoaded = true;
+                }
+                if (!menuCatalog.length) {
+                    try {
+                        const fallbackRes = await fetch('../data/menuData.json');
+                        const raw = await fallbackRes.json();
+                        const flat = Array.isArray(raw) ? raw : (Array.isArray(raw && raw.items) ? raw.items : []);
+                        menuCatalog = flat.map(normalizeCatalogItem).filter(Boolean);
+                        if (menuCatalog.length) menuCatalogLoaded = true;
+                    } catch (fallbackErr) {
+                        console.warn('menuData.json fallback failed:', fallbackErr && fallbackErr.message);
+                    }
+                }
+                if (menuLockModalOpen) {
+                    setMenuLockError(translateApiError(err && err.message) || 'ไม่สามารถโหลดรายการเมนูจาก Google Sheet ได้');
+                    renderMenuLockModal();
+                }
+                if (orderEditorOpen) {
+                    hydrateEditorMissingPrices();
+                    renderOrderEditor();
+                }
+                return menuCatalog;
+            } finally {
+                menuCatalogLoading = false;
+            }
+        }
+
+        function findCatalogMatch(rawItemName) {
+            if (!rawItemName || !menuCatalog.length) return null;
+            const clean = String(rawItemName).trim();
+            const parts = splitItemName(clean);
+            const mainLow = parts.main.toLowerCase();
+            const cleanLow = clean.replace(/\s*\[[^\]]*\]\s*$/, '').trim().toLowerCase();
+            const enLow = parts.english.toLowerCase();
+            for (let i = 0; i < menuCatalog.length; i++) {
+                const m = menuCatalog[i];
+                if (m.name.toLowerCase() === cleanLow || m.nameTh.toLowerCase() === mainLow) return m;
+                if (enLow && m.nameEn && m.nameEn.toLowerCase() === enLow) return m;
+            }
+            for (let i = 0; i < menuCatalog.length; i++) {
+                const m = menuCatalog[i];
+                if (mainLow.length >= 3 && (m.nameTh.toLowerCase().includes(mainLow) || mainLow.includes(m.nameTh.toLowerCase()))) return m;
+            }
+            return null;
+        }
+
+        function hydrateEditorMissingPrices() {
+            if (!editorState || !Array.isArray(editorState.items)) return;
+            editorState.items.forEach(item => {
+                if (item.id && item.price !== '' && Number.isFinite(Number(item.price))) return;
+                const match = findCatalogMatch(item.name);
+                if (match) {
+                    if (!item.id) item.id = match.id;
+                    if (!item.station) item.station = match.station;
+                    if (item.price === '' || item.price == null) item.price = match.price;
+                }
+            });
+        }
+
+        function parseItemsTextForEditor(text) {
+            const raw = String(text || '').trim();
+            if (!raw) return [];
+            return raw.split(/\r?\n/).map(line => {
+                const trimmed = line.trim();
+                if (!trimmed) return null;
+                const m = trimmed.match(/^(.*?)\s*(?:\(x(\d+)\)|x\s?(\d+))(?:\s*\[([^\]]*)\])?$/i);
+                const baseName = m ? m[1].trim() : trimmed;
+                const qty = m ? Math.max(1, Number(m[2] || m[3]) || 1) : 1;
+                const note = m && m[4] ? m[4].trim() : '';
+                const match = findCatalogMatch(baseName);
+                return {
+                    rowIndex: null,
+                    id: match ? match.id : '',
+                    name: match ? match.name : baseName,
+                    quantity: qty,
+                    price: match ? match.price : '',
+                    note,
+                    station: match ? match.station : ''
+                };
+            }).filter(Boolean);
+        }
+
+        /* ---------- Order Editor / Key Order Modal ---------- */
+        function setOrderEditorError(message) {
+            const el = document.getElementById('ed-error');
+            if (!el) return;
+            el.textContent = message ? `⚠️ ${message}` : '';
+            el.classList.toggle('hidden', !message);
+        }
+
+        function openOrderEditor(keyOrNull, prefill) {
+            const modal = document.getElementById('order-editor-modal');
+            if (!modal) return;
+            const order = keyOrNull ? (lastOrders || []).find(o => orderKey(o) === keyOrNull) : null;
+            if (order) {
+                const activeItems = (Array.isArray(order.items) ? order.items : [])
+                    .filter(it => !isCancelledItem(it))
+                    .map(it => {
+                        const rawName = String(it.name || '').trim();
+                        const parts = splitItemName(rawName);
+                        const baseName = rawName.replace(/\s*\[[^\]]*\]\s*$/, '').trim();
+                        const match = findCatalogMatch(rawName);
+                        return {
+                            rowIndex: Number(it.rowIndex) || null,
+                            id: match ? match.id : '',
+                            name: baseName || parts.main,
+                            quantity: Math.max(1, Number(it.quantity) || 1),
+                            price: match ? match.price : '',
+                            note: parts.note || '',
+                            station: String(it.station || (match ? match.station : '') || '')
+                        };
+                    });
+                // ถ้ามีรายการเดียวและหาไม่เจอในเมนู ให้ประเมินราคาต่อจานจาก subtotal เดิมได้
+                if (activeItems.length === 1 && activeItems[0].price === '') {
+                    const subNum = Number(String(order.subtotal || '').replace(/,/g, ''));
+                    if (Number.isFinite(subNum) && subNum > 0) {
+                        activeItems[0].price = Math.round((subNum / activeItems[0].quantity) * 100) / 100;
+                    }
+                }
+                const origPrice = Number(String(order.originalTotal != null ? order.originalTotal : order.price || '').replace(/,/g, ''));
+                const refDate = order.createdAt ? new Date(order.createdAt) : (parseOrderTime(order.timestamp) || new Date());
+                editorState = {
+                    mode: 'edit',
+                    orderKey: orderKey(order),
+                    orderId: String(order.orderId || ''),
+                    source: orderSource(order),
+                    sheetName: String(order.sheetName || ''),
+                    orderStatus: String(order.status || 'Pending'),
+                    refDate,
+                    originalTotal: Number.isFinite(origPrice) ? origPrice : null,
+                    hasSlip: !!safeSlipUrl(order.slip),
+                    slipUrl: safeSlipUrl(order.slip),
+                    room: String(order.room || ''),
+                    name: String(order.name || ''),
+                    phone: String(order.phone || ''),
+                    payment: String(order.payment || ''),
+                    editNote: order.hasUnavailableItems ? 'เปลี่ยนเมนูแทนรายการที่หมดชั่วคราว' : '',
+                    acceptImmediately: false,
+                    fromAfterHoursReportId: '',
+                    search: '',
+                    category: 'ALL',
+                    busy: false,
+                    items: activeItems
+                };
+            } else {
+                const pf = prefill || {};
+                editorState = {
+                    mode: 'create',
+                    orderKey: '',
+                    orderId: '',
+                    source: 'HOTEL',
+                    sheetName: '',
+                    orderStatus: 'Pending',
+                    refDate: new Date(),
+                    originalTotal: null,
+                    hasSlip: !!safeSlipUrl(pf.slipUrl || ''),
+                    slipUrl: safeSlipUrl(pf.slipUrl || ''),
+                    room: String(pf.room || ''),
+                    name: String(pf.name || ''),
+                    phone: String(pf.phone || ''),
+                    payment: String(pf.payment || KDS_DEFAULT_PAYMENT_OPTIONS[0]),
+                    editNote: String(pf.staffNote || ''),
+                    acceptImmediately: pf.acceptImmediately !== false,
+                    fromAfterHoursReportId: String(pf.fromAfterHoursReportId || ''),
+                    search: '',
+                    category: 'ALL',
+                    busy: false,
+                    items: pf.parsedItemsText ? parseItemsTextForEditor(pf.parsedItemsText) : []
+                };
+            }
+
+            orderEditorOpen = true;
+            setOrderEditorError('');
+            modal.classList.remove('hidden');
+            renderOrderEditor();
+            loadMenuCatalog(false);
+        }
+
+        function closeOrderEditor() {
+            if (editorState && editorState.busy) return;
+            orderEditorOpen = false;
+            editorState = null;
+            const modal = document.getElementById('order-editor-modal');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        function editorCategories() {
+            const seen = new Set();
+            const out = [];
+            menuCatalog.forEach(m => {
+                const cat = m.desc || m.category || 'อื่นๆ';
+                if (!seen.has(cat)) { seen.add(cat); out.push(cat); }
+            });
+            return out;
+        }
+
+        function renderEditorMenuList() {
+            const listEl = document.getElementById('ed-menu-list');
+            if (!listEl || !editorState) return;
+            const q = String(editorState.search || '').trim().toLowerCase();
+            const cat = editorState.category || 'ALL';
+            if (!menuCatalog.length) {
+                listEl.innerHTML = `<div class="report-loading">${menuCatalogLoading ? 'กำลังโหลดรายการเมนู…' : 'ไม่พบรายการเมนู — เพิ่มรายการกำหนดเองด้านล่างได้'}</div>`;
+                return;
+            }
+            const filtered = menuCatalog.filter(m => {
+                if (cat !== 'ALL' && (m.desc || m.category) !== cat) return false;
+                if (!q) return true;
+                return `${m.id} ${m.nameTh} ${m.nameEn} ${m.nameZh} ${m.desc}`.toLowerCase().includes(q);
+            });
+            if (!filtered.length) {
+                listEl.innerHTML = '<div class="report-loading">ไม่พบเมนูที่ค้นหา</div>';
+                return;
+            }
+            listEl.innerHTML = filtered.slice(0, 80).map(m => {
+                const locked = m.unavailable || unavailableMenuSet.has(m.id);
+                return `
+                <div class="ed-menu-item${locked ? ' is-locked' : ''}">
+                    <div class="ed-menu-info">
+                        <div class="ed-menu-title">${escapeHtml(m.nameTh)}${m.nameEn ? ` <span style="font-weight:400;color:var(--muted);font-size:12px">(${escapeHtml(m.nameEn)})</span>` : ''}</div>
+                        <div class="ed-menu-sub">
+                            <span class="num">฿${escapeHtml(formatMoney(m.price))}</span>
+                            <span>· ${escapeHtml(m.id)}</span>
+                            <span>· ${escapeHtml(m.station)}</span>
+                            ${locked ? '<span class="badge badge-unavail" style="font-size:10.5px;padding:1px 6px">🔒 หมดชั่วคราว</span>' : ''}
+                        </div>
+                    </div>
+                    <button type="button" class="ed-add-btn" onclick="editorAddMenu('${escapeHtml(m.id)}')">+ เพิ่ม</button>
+                </div>`;
+            }).join('');
+        }
+
+        function editorBillSummaryHtml() {
+            if (!editorState) return '';
+            const bill = kdsCalcBill(editorState.items, editorState.refDate);
+            const hasOrig = editorState.mode === 'edit' && editorState.originalTotal != null;
+            const diff = hasOrig ? Math.round((bill.total - editorState.originalTotal) * 100) / 100 : 0;
+            const diffClass = diff > 0 ? 'ed-diff-pos' : (diff < 0 ? 'ed-diff-neg' : '');
+            const diffLabel = diff > 0 ? `+฿${formatMoney(diff)} (เก็บเพิ่มจากลูกค้า)`
+                : (diff < 0 ? `-฿${formatMoney(Math.abs(diff))} (คืนส่วนต่างให้ลูกค้า)` : 'เท่าเดิม (฿0)');
+            return `
+                <div class="ed-bill-row"><span>ยอดอาหาร (Subtotal)</span><span class="num">฿${escapeHtml(formatMoney(bill.subtotal))}</span></div>
+                <div class="ed-bill-row"><span>Service Charge (${bill.serviceChargePercent}%)</span><span class="num">฿${escapeHtml(formatMoney(bill.serviceCharge))}</span></div>
+                <div class="ed-bill-row"><span>VAT (7%)</span><span class="num">฿${escapeHtml(formatMoney(bill.vat))}</span></div>
+                <div class="ed-bill-row total"><span>ยอดรวมสุทธิใหม่ (++)</span><span class="num">฿${escapeHtml(formatMoney(bill.total))}</span></div>
+                ${hasOrig ? `
+                    <div class="ed-bill-row" style="margin-top:4px;color:var(--muted)"><span>ยอดรวมเดิม</span><span class="num">฿${escapeHtml(formatMoney(editorState.originalTotal))}</span></div>
+                    <div class="ed-bill-row"><span>ส่วนต่างราคา</span><span class="num ${diffClass}">${escapeHtml(diffLabel)}</span></div>
+                ` : ''}`;
+        }
+
+        function updateEditorBillDom() {
+            const box = document.getElementById('ed-bill-box');
+            if (box) box.innerHTML = editorBillSummaryHtml();
+        }
+
+        function renderOrderEditor() {
+            if (!editorState) return;
+            const isEdit = editorState.mode === 'edit';
+            const kicker = document.getElementById('ed-kicker');
+            const title = document.getElementById('ed-title');
+            const sub = document.getElementById('ed-sub');
+            const submitBtn = document.getElementById('ed-submit-btn');
+            if (kicker) kicker.innerText = isEdit ? `แก้ไขออเดอร์ #${editorState.orderId}` : 'คีย์ออเดอร์ใหม่ / ออเดอร์ทดแทน (KDS)';
+            if (title) title.innerText = isEdit ? `✏️ แก้ไขออเดอร์ห้อง ${splitRoom(editorState.room).room}` : '➕ คีย์ออเดอร์ใหม่จากหน้า KDS';
+            if (sub) {
+                sub.innerText = isEdit
+                    ? (String(editorState.orderStatus).toLowerCase() === 'pending'
+                        ? 'ออเดอร์นี้ยังไม่ออกบิล — แก้ไขรายการเสร็จแล้วค่อยกดยอมรับเพื่อออกบิลที่ถูกต้องทีเดียว'
+                        : 'ออเดอร์นี้ออกบิลเข้าครัวแล้ว — เมื่อบันทึก ระบบจะพิมพ์ใบแก้ไข (AMENDED) ออกเครื่องพิมพ์ให้อัตโนมัติ')
+                    : 'ใช้คีย์ออเดอร์แทนรายการที่หมด รับออร์เดอร์ทางโทรศัพท์ หรือสร้างออเดอร์จากสลิปที่โอนหลังร้านปิด';
+            }
+            if (submitBtn) {
+                submitBtn.disabled = editorState.busy;
+                submitBtn.innerText = editorState.busy
+                    ? 'กำลังบันทึก…'
+                    : (isEdit ? '✓ บันทึกการแก้ไขออเดอร์' : (editorState.acceptImmediately ? '✓ สร้างออเดอร์ & ออกบิลเข้าครัว' : '✓ สร้างออเดอร์ลงคิวรอยอมรับ'));
+            }
+
+            const body = document.getElementById('ed-body');
+            if (!body) return;
+
+            const cats = editorCategories();
+            const catOptions = '<option value="ALL">ทุกหมวดเมนู</option>'
+                + cats.map(c => `<option value="${escapeHtml(c)}"${editorState.category === c ? ' selected' : ''}>${escapeHtml(c)}</option>`).join('');
+
+            const cartHtml = editorState.items.length
+                ? editorState.items.map((it, idx) => {
+                    const isLocked = !!(it.id && unavailableMenuSet.has(it.id));
+                    const lockAction = it.id
+                        ? `<button type="button" class="ed-mini-btn is-lock" onclick="editorQuickLockItem('${escapeHtml(it.id)}')" title="ล็อคเมนูนี้เป็นหมดชั่วคราวบนหน้าเว็บลูกค้าทันที">${isLocked ? '🔒 ล็อคอยู่' : '🔒 ล็อคเมนูนี้'}</button>`
+                        : '';
+                    return `
+                    <div class="ed-cart-row">
+                        <div class="ed-cart-top">
+                            <div class="ed-cart-name">
+                                ${escapeHtml(it.name)}
+                                ${isLocked ? ' <span class="badge badge-unavail" style="font-size:10px;padding:1px 6px">หมดชั่วคราว</span>' : ''}
+                            </div>
+                            <div class="ed-cart-controls">
+                                ${lockAction}
+                                <button type="button" class="ed-mini-btn" onclick="editorRemoveItem(${idx})" title="ลบรายการนี้ออกจากออเดอร์">✕ ลบ</button>
+                            </div>
+                        </div>
+                        <div class="ed-cart-controls" style="justify-content:space-between">
+                            <div class="ed-cart-controls">
+                                <button type="button" class="ed-qty-btn" onclick="editorSetQty(${idx}, -1)">−</button>
+                                <strong class="num" style="min-width:24px;text-align:center">${it.quantity}</strong>
+                                <button type="button" class="ed-qty-btn" onclick="editorSetQty(${idx}, 1)">+</button>
+                            </div>
+                            <label style="display:flex;align-items:center;gap:5px;font-size:12.5px;color:var(--muted)">
+                                ราคา/จาน ฿
+                                <input type="number" min="0" step="0.01" class="ed-price-in num" value="${it.price === '' || it.price == null ? '' : escapeHtml(it.price)}" placeholder="ระบุราคา" oninput="editorSetPrice(${idx}, this.value)">
+                            </label>
+                        </div>
+                        <input type="text" class="ed-note-in" maxlength="120" value="${escapeHtml(it.note || '')}" placeholder="หมายเหตุจานนี้ เช่น ไม่เผ็ด / เปลี่ยนแทนเมนูเดิม…" oninput="editorSetNote(${idx}, this.value)">
+                    </div>`;
+                }).join('')
+                : '<div class="report-loading">ยังไม่มีรายการ — กดปุ่ม "+ เพิ่ม" จากรายการเมนูฝั่งซ้าย</div>';
+
+            const paymentDatalist = KDS_DEFAULT_PAYMENT_OPTIONS.map(p => `<option value="${escapeHtml(p)}"></option>`).join('');
+
+            body.innerHTML = `
+                <div class="editor-col">
+                    <div class="editor-box">
+                        <strong style="font-size:13.5px;color:var(--ink)">1. เลือกเมนูเพื่อเพิ่มเข้าออเดอร์</strong>
+                        <div class="editor-search-row">
+                            <input type="text" id="ed-search-input" value="${escapeHtml(editorState.search)}" placeholder="ค้นหาชื่อเมนูไทย / อังกฤษ / รหัส…" oninput="editorOnSearch(this.value)">
+                            <select id="ed-cat-select" onchange="editorOnCategory(this.value)">${catOptions}</select>
+                        </div>
+                        <div id="ed-menu-list" class="editor-menu-list"></div>
+                        <div style="display:flex;gap:6px;flex-wrap:wrap;padding-top:6px;border-top:1px dashed var(--line)">
+                            <input type="text" id="ed-custom-name" placeholder="เพิ่มรายการพิเศษ/กำหนดเอง…" style="flex:1;min-width:140px;padding:7px 10px;border-radius:8px;border:1px solid #D6CCB3;font-size:13px">
+                            <input type="number" id="ed-custom-price" min="0" step="1" placeholder="ราคา ฿" style="width:84px;padding:7px 8px;border-radius:8px;border:1px solid #D6CCB3;font-size:13px">
+                            <button type="button" class="ed-add-btn" onclick="editorAddCustomItem()">+ เพิ่มเอง</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="editor-col">
+                    <div class="editor-box">
+                        <strong style="font-size:13.5px;color:var(--ink)">2. ข้อมูลลูกค้า &amp; รายการในออเดอร์ (${editorState.items.length})</strong>
+                        <div class="editor-fields">
+                            <div class="inc-field">
+                                <label for="ed-room-in">เลขห้อง / โต๊ะ *</label>
+                                <input type="text" id="ed-room-in" maxlength="40" value="${escapeHtml(editorState.room)}" placeholder="เช่น 2504" oninput="editorState && (editorState.room = this.value)">
+                            </div>
+                            <div class="inc-field">
+                                <label for="ed-name-in">ชื่อแขก</label>
+                                <input type="text" id="ed-name-in" maxlength="80" value="${escapeHtml(editorState.name)}" placeholder="ชื่อผู้เข้าพัก" oninput="editorState && (editorState.name = this.value)">
+                            </div>
+                            <div class="inc-field">
+                                <label for="ed-phone-in">เบอร์โทร</label>
+                                <input type="text" id="ed-phone-in" maxlength="30" value="${escapeHtml(editorState.phone)}" placeholder="08x-xxx-xxxx" oninput="editorState && (editorState.phone = this.value)">
+                            </div>
+                            <div class="inc-field">
+                                <label for="ed-pay-in">ช่องทางชำระเงิน</label>
+                                <input type="text" id="ed-pay-in" list="kds-pay-opts" maxlength="80" value="${escapeHtml(editorState.payment)}" oninput="editorState && (editorState.payment = this.value)">
+                                <datalist id="kds-pay-opts">${paymentDatalist}</datalist>
+                            </div>
+                        </div>
+                        ${editorState.hasSlip ? `<div style="font-size:12px;color:var(--ok);font-weight:600">🧾 ออเดอร์นี้มีสลิปแนบอยู่แล้ว (ระบบจะเก็บลิงก์สลิปเดิมไว้ให้)</div>` : ''}
+                        <div id="ed-cart-list" class="ed-cart-list">${cartHtml}</div>
+                        <div class="inc-field">
+                            <label for="ed-note-in">${isEdit ? 'หมายเหตุการแก้ไข (พิมพ์บนใบแก้ไข)' : 'หมายเหตุพนักงาน (ไม่บังคับ)'}</label>
+                            <input type="text" id="ed-note-in" maxlength="160" value="${escapeHtml(editorState.editNote)}" placeholder="${isEdit ? 'เช่น เปลี่ยนเป็นข้าวผัดปูแทนเมนูที่หมด' : 'เช่น ออเดอร์ทดแทน / แขกโทรสั่ง'}" oninput="editorState && (editorState.editNote = this.value)">
+                        </div>
+                        ${!isEdit ? `
+                            <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--ink);cursor:pointer">
+                                <input type="checkbox" id="ed-accept-now" ${editorState.acceptImmediately ? 'checked' : ''} onchange="editorState && (editorState.acceptImmediately = this.checked); renderOrderEditor();">
+                                ยอมรับออเดอร์และส่งพิมพ์ออกครัวทันที (ข้ามหน้าต่างรอยอมรับ)
+                            </label>` : ''}
+                        <div id="ed-bill-box" class="ed-bill-box">${editorBillSummaryHtml()}</div>
+                    </div>
+                </div>`;
+
+            renderEditorMenuList();
+        }
+
+        function editorOnSearch(val) {
+            if (!editorState) return;
+            editorState.search = String(val || '');
+            renderEditorMenuList();
+        }
+
+        function editorOnCategory(val) {
+            if (!editorState) return;
+            editorState.category = String(val || 'ALL');
+            renderEditorMenuList();
+        }
+
+        function editorAddMenu(menuId) {
+            if (!editorState) return;
+            const m = menuCatalog.find(item => item.id === menuId);
+            if (!m) return;
+            const existing = editorState.items.find(it => it.id === m.id && !it.note);
+            if (existing) {
+                existing.quantity += 1;
+            } else {
+                editorState.items.push({
+                    rowIndex: null,
+                    id: m.id,
+                    name: m.name,
+                    quantity: 1,
+                    price: m.price,
+                    note: '',
+                    station: m.station
+                });
+            }
+            setOrderEditorError('');
+            renderOrderEditor();
+        }
+
+        function editorAddCustomItem() {
+            if (!editorState) return;
+            const nameEl = document.getElementById('ed-custom-name');
+            const priceEl = document.getElementById('ed-custom-price');
+            const name = String(nameEl && nameEl.value || '').trim();
+            const price = Number(priceEl && priceEl.value);
+            if (!name) { setOrderEditorError('กรุณากรอกชื่อรายการพิเศษ'); return; }
+            if (!Number.isFinite(price) || price < 0) { setOrderEditorError('กรุณากรอกราคาต่อจานที่ถูกต้อง'); return; }
+            editorState.items.push({ rowIndex: null, id: '', name, quantity: 1, price, note: '', station: 'KITCHEN' });
+            setOrderEditorError('');
+            renderOrderEditor();
+        }
+
+        function editorSetQty(idx, delta) {
+            if (!editorState || !editorState.items[idx]) return;
+            const next = Number(editorState.items[idx].quantity || 1) + delta;
+            if (next < 1) {
+                editorState.items.splice(idx, 1);
+            } else {
+                editorState.items[idx].quantity = next;
+            }
+            renderOrderEditor();
+        }
+
+        function editorSetPrice(idx, value) {
+            if (!editorState || !editorState.items[idx]) return;
+            editorState.items[idx].price = value === '' ? '' : Number(value);
+            updateEditorBillDom();
+        }
+
+        function editorSetNote(idx, value) {
+            if (!editorState || !editorState.items[idx]) return;
+            editorState.items[idx].note = String(value || '');
+        }
+
+        function editorRemoveItem(idx) {
+            if (!editorState || !editorState.items[idx]) return;
+            editorState.items.splice(idx, 1);
+            renderOrderEditor();
+        }
+
+        async function editorQuickLockItem(menuId) {
+            if (!menuId) return;
+            const alreadyLocked = unavailableMenuSet.has(menuId);
+            const targetStatus = alreadyLocked ? MENU_STATUS_AVAILABLE : MENU_STATUS_UNAVAILABLE;
+            await toggleMenuItemLock(menuId, targetStatus, true);
+        }
+
+        async function submitOrderEditor() {
+            if (!editorState || editorState.busy) return;
+            const room = String(editorState.room || '').trim();
+            if (!room) { setOrderEditorError('กรุณาระบุเลขห้อง / โต๊ะ'); return; }
+            if (!editorState.items.length) { setOrderEditorError('กรุณาเพิ่มรายการอาหารอย่างน้อย 1 รายการ'); return; }
+            for (let i = 0; i < editorState.items.length; i++) {
+                const it = editorState.items[i];
+                const p = Number(it.price);
+                if (!String(it.name || '').trim()) { setOrderEditorError('ชื่อรายการไม่ถูกต้อง'); return; }
+                if (it.price === '' || it.price == null || !Number.isFinite(p) || p < 0) {
+                    setOrderEditorError(`กรุณาระบุราคาต่อจานของ "${it.name}" ให้ครบถ้วน`);
+                    return;
+                }
+            }
+
+            const token = getActionToken();
+            if (!token) return;
+
+            editorState.busy = true;
+            setOrderEditorError('');
+            renderOrderEditor();
+            try {
+                const itemsPayload = editorState.items.map(it => ({
+                    rowIndex: it.rowIndex || undefined,
+                    id: it.id || undefined,
+                    name: String(it.name).trim(),
+                    quantity: Math.max(1, Number(it.quantity) || 1),
+                    price: Number(it.price),
+                    note: String(it.note || '').trim(),
+                    station: it.station || ''
+                }));
+                if (editorState.mode === 'edit') {
+                    const result = await postAction({
+                        action: 'editOrder',
+                        orderId: editorState.orderId,
+                        source: editorState.source,
+                        sheetName: editorState.sheetName,
+                        roomNumber: room,
+                        name: String(editorState.name || '').trim(),
+                        phone: String(editorState.phone || '').trim(),
+                        payment: String(editorState.payment || '').trim(),
+                        editNote: String(editorState.editNote || '').trim(),
+                        items: itemsPayload,
+                        token
+                    }, 'แก้ไขออเดอร์ไม่สำเร็จ');
+                    editorState.busy = false;
+                    const reprinted = result.reprinted === true;
+                    closeOrderEditor();
+                    showKdsToast(reprinted
+                        ? `✏️ แก้ไขออเดอร์เรียบร้อย (v${result.editVersion || 1}) · กำลังพิมพ์ใบแก้ไขเข้าครัว`
+                        : `✏️ แก้ไขออเดอร์เรียบร้อย (v${result.editVersion || 1}) · กดยอมรับออเดอร์เพื่อออกบิล`);
+                    if (reprinted) triggerLocalPrinterBridgePoll();
+                    await fetchOrders();
+                } else {
+                    const result = await postAction({
+                        action: 'createStaffOrder',
+                        roomNumber: room,
+                        name: String(editorState.name || '').trim(),
+                        phone: String(editorState.phone || '').trim(),
+                        payment: String(editorState.payment || KDS_DEFAULT_PAYMENT_OPTIONS[0]).trim(),
+                        slipUrl: editorState.slipUrl || '',
+                        staffNote: String(editorState.editNote || '').trim(),
+                        acceptImmediately: editorState.acceptImmediately === true,
+                        fromAfterHoursReportId: editorState.fromAfterHoursReportId || '',
+                        items: itemsPayload,
+                        token
+                    }, 'สร้างออเดอร์ไม่สำเร็จ');
+                    const acceptedNow = editorState.acceptImmediately === true;
+                    editorState.busy = false;
+                    closeOrderEditor();
+                    showKdsToast(acceptedNow
+                        ? `➕ คีย์ออเดอร์แล้ว · คิว ${result.queueNo || ''} กำลังออกบิลเข้าครัว`
+                        : `➕ คีย์ออเดอร์ลงคิวรอยอมรับแล้ว (${result.orderId || ''})`);
+                    if (acceptedNow) triggerLocalPrinterBridgePoll();
+                    await fetchOrders();
+                }
+            } catch (error) {
+                console.error('Order Editor Error:', error);
+                if (editorState) editorState.busy = false;
+                setOrderEditorError(error.message);
+                renderOrderEditor();
+            }
+        }
+
+        /* ---------- Menu Lock Modal ---------- */
+        function setMenuLockError(message) {
+            const el = document.getElementById('lock-error');
+            if (!el) return;
+            el.textContent = message ? `⚠️ ${message}` : '';
+            el.classList.toggle('hidden', !message);
+        }
+
+        function openMenuLockModal() {
+            const modal = document.getElementById('menu-lock-modal');
+            if (!modal) return;
+            menuLockModalOpen = true;
+            setMenuLockError('');
+            modal.classList.remove('hidden');
+            renderMenuLockModal();
+            loadMenuCatalog(true);
+        }
+
+        function closeMenuLockModal() {
+            menuLockModalOpen = false;
+            const modal = document.getElementById('menu-lock-modal');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        function renderMenuLockModal() {
+            const body = document.getElementById('lock-body');
+            if (!body) return;
+            const total = menuCatalog.length;
+            const lockedCount = menuCatalog.filter(m => m.unavailable || unavailableMenuSet.has(m.id)).length;
+            const availCount = Math.max(0, total - lockedCount);
+            const cats = editorCategories();
+            const catOptions = '<option value="ALL">ทุกหมวดเมนู</option>'
+                + cats.map(c => `<option value="${escapeHtml(c)}"${lockState.category === c ? ' selected' : ''}>${escapeHtml(c)}</option>`).join('');
+            const unlockBtn = document.getElementById('lock-unlock-all-btn');
+            if (unlockBtn) unlockBtn.disabled = lockedCount === 0 || lockState.busyAll;
+
+            body.innerHTML = `
+                <div class="lock-summary-bar">
+                    <div class="src-pills">
+                        <button type="button" class="src-pill${lockState.statusFilter === 'all' ? ' is-on' : ''}" onclick="setLockStatusFilter('all')">ทั้งหมด (${total})</button>
+                        <button type="button" class="src-pill${lockState.statusFilter === 'locked' ? ' is-on' : ''}" onclick="setLockStatusFilter('locked')">🔒 ล็อคอยู่ (${lockedCount})</button>
+                        <button type="button" class="src-pill${lockState.statusFilter === 'available' ? ' is-on' : ''}" onclick="setLockStatusFilter('available')">🟢 พร้อมขาย (${availCount})</button>
+                    </div>
+                    <div class="editor-search-row" style="flex:1;justify-content:flex-end">
+                        <input type="text" id="lock-search-in" value="${escapeHtml(lockState.search)}" placeholder="ค้นหาเมนูที่จะล็อค / ปลดล็อค…" oninput="onLockSearch(this.value)">
+                        <select onchange="onLockCategory(this.value)">${catOptions}</select>
+                        <select onchange="onLockStation(this.value)">
+                            <option value="ALL"${lockState.station === 'ALL' ? ' selected' : ''}>ทุกครัว</option>
+                            <option value="KITCHEN"${lockState.station === 'KITCHEN' ? ' selected' : ''}>🍳 Kitchen</option>
+                            <option value="PIZZA"${lockState.station === 'PIZZA' ? ' selected' : ''}>🍕 Pizza</option>
+                            <option value="BAR"${lockState.station === 'BAR' ? ' selected' : ''}>🍹 Bar</option>
+                        </select>
+                    </div>
+                </div>
+                <div id="lock-list" class="lock-list"></div>`;
+
+            renderMenuLockList();
+        }
+
+        function setLockStatusFilter(f) { lockState.statusFilter = f; renderMenuLockModal(); }
+        function onLockSearch(v) { lockState.search = String(v || ''); renderMenuLockList(); }
+        function onLockCategory(v) { lockState.category = String(v || 'ALL'); renderMenuLockList(); }
+        function onLockStation(v) { lockState.station = String(v || 'ALL'); renderMenuLockList(); }
+
+        function renderMenuLockList() {
+            const listEl = document.getElementById('lock-list');
+            if (!listEl) return;
+            if (!menuCatalog.length) {
+                listEl.innerHTML = `<div class="report-loading" style="grid-column:1/-1">${menuCatalogLoading ? 'กำลังโหลดรายการเมนูจาก Menu Master…' : 'ไม่พบรายการเมนู'}</div>`;
+                return;
+            }
+            const q = String(lockState.search || '').trim().toLowerCase();
+            const filtered = menuCatalog.filter(m => {
+                const locked = m.unavailable || unavailableMenuSet.has(m.id);
+                if (lockState.statusFilter === 'locked' && !locked) return false;
+                if (lockState.statusFilter === 'available' && locked) return false;
+                if (lockState.category !== 'ALL' && (m.desc || m.category) !== lockState.category) return false;
+                if (lockState.station !== 'ALL' && m.station !== lockState.station) return false;
+                if (!q) return true;
+                return `${m.id} ${m.nameTh} ${m.nameEn} ${m.nameZh} ${m.desc}`.toLowerCase().includes(q);
+            });
+            if (!filtered.length) {
+                listEl.innerHTML = '<div class="report-loading" style="grid-column:1/-1">ไม่มีเมนูที่ตรงกับเงื่อนไข</div>';
+                return;
+            }
+            listEl.innerHTML = filtered.map(m => {
+                const locked = m.unavailable || unavailableMenuSet.has(m.id);
+                const busy = lockState.busyIds.has(m.id) || lockState.busyAll;
+                const nextStatus = locked ? MENU_STATUS_AVAILABLE : MENU_STATUS_UNAVAILABLE;
+                return `
+                <div class="lock-card${locked ? ' is-locked' : ''}">
+                    <div>
+                        <div class="ed-menu-title">${escapeHtml(m.nameTh)}</div>
+                        ${m.nameEn ? `<div style="font-size:12px;color:var(--muted)">${escapeHtml(m.nameEn)}</div>` : ''}
+                        <div class="ed-menu-sub" style="margin-top:4px">
+                            <span class="num">฿${escapeHtml(formatMoney(m.price))}</span>
+                            <span>· ${escapeHtml(m.id)}</span>
+                            <span>· ${escapeHtml(m.station)}</span>
+                        </div>
+                    </div>
+                    <button type="button" class="lock-toggle-btn ${locked ? 'is-off' : 'is-on'}" onclick="toggleMenuItemLock('${escapeHtml(m.id)}', '${escapeHtml(nextStatus)}')"${busy ? ' disabled' : ''}>
+                        ${busy ? 'กำลังบันทึก…' : (locked ? '🔒 งดขายชั่วคราว (แตะเพื่อเปิดขาย)' : '🟢 พร้อมขาย (แตะเพื่อล็อค)')}
+                    </button>
+                </div>`;
+            }).join('');
+        }
+
+        async function toggleMenuItemLock(menuId, nextStatus, fromEditor) {
+            if (!menuId || lockState.busyIds.has(menuId)) return;
+            const token = getActionToken();
+            if (!token) return;
+            lockState.busyIds.add(menuId);
+            if (menuLockModalOpen) renderMenuLockList();
+            setMenuLockError('');
+            try {
+                const result = await postAction({
+                    action: 'setMenuStatus',
+                    id: menuId,
+                    status: nextStatus,
+                    screen: fromEditor ? 'KDS Order Editor' : 'KDS Menu Lock',
+                    token
+                }, 'อัปเดตสถานะเมนูไม่สำเร็จ');
+                lockState.busyIds.delete(menuId);
+                if (Array.isArray(result.unavailableIds)) applyUnavailableMenuIds(result.unavailableIds);
+                showKdsToast(nextStatus === MENU_STATUS_UNAVAILABLE
+                    ? `🔒 ล็อคเมนู ${menuId} เป็นงดขายชั่วคราวแล้ว`
+                    : `🟢 เปิดขายเมนู ${menuId} แล้ว`);
+                if (menuLockModalOpen) renderMenuLockModal();
+                if (orderEditorOpen) renderOrderEditor();
+            } catch (error) {
+                console.error('Menu Lock Error:', error);
+                lockState.busyIds.delete(menuId);
+                if (fromEditor) setOrderEditorError(error.message);
+                else setMenuLockError(error.message);
+                if (menuLockModalOpen) renderMenuLockList();
+            }
+        }
+
+        async function unlockAllMenuItems() {
+            if (lockState.busyAll || unavailableMenuSet.size === 0) return;
+            if (!window.confirm(`ยืนยันปลดล็อคเมนูที่งดขายชั่วคราวทั้งหมด (${unavailableMenuSet.size} รายการ) ให้กลับมาพร้อมขายใช่หรือไม่?`)) return;
+            const token = getActionToken();
+            if (!token) return;
+            lockState.busyAll = true;
+            setMenuLockError('');
+            renderMenuLockModal();
+            try {
+                const result = await postAction({
+                    action: 'setMenuStatus',
+                    unlockAll: true,
+                    screen: 'KDS Menu Lock',
+                    token
+                }, 'ปลดล็อคเมนูไม่สำเร็จ');
+                lockState.busyAll = false;
+                applyUnavailableMenuIds(result.unavailableIds || []);
+                showKdsToast(`🔓 ปลดล็อคเมนูทั้งหมดแล้ว (${Number(result.changedCount) || 0} รายการ)`);
+                renderMenuLockModal();
+            } catch (error) {
+                console.error('Unlock All Error:', error);
+                lockState.busyAll = false;
+                setMenuLockError(error.message);
+                renderMenuLockModal();
+            }
+        }
+
+        /* ---------- After-Hours Paid Slips Banner & Modal ---------- */
+        function applyAfterHoursSlips(list) {
+            afterHoursSlipsList = Array.isArray(list) ? list : [];
+            renderAfterHoursBanner();
+            if (afterHoursModalOpen) renderAfterHoursModal();
+        }
+
+        function renderAfterHoursBanner() {
+            const banner = document.getElementById('after-hours-banner');
+            if (!banner) return;
+            const count = afterHoursSlipsList.length;
+            banner.classList.toggle('hidden', count === 0);
+            if (!count) return;
+            const title = document.getElementById('after-hours-banner-title');
+            const sub = document.getElementById('after-hours-banner-sub');
+            if (title) title.innerText = `🌙 มีสลิปลูกค้าโอนเงินตอนร้านปิดแล้ว ${count} รายการ (รอติดต่อคืนเงิน / คีย์รอบนี้)`;
+            if (sub) {
+                const rooms = afterHoursSlipsList.slice(0, 4).map(r => `ห้อง ${r.room}`).join(', ');
+                sub.innerText = `รายการยังไม่เข้าครัวและไม่รวมยอดวันเก่า · ${rooms}${count > 4 ? ` และอีก ${count - 4} รายการ` : ''}`;
+            }
+        }
+
+        function setAfterHoursError(message) {
+            const el = document.getElementById('ah-error');
+            if (!el) return;
+            el.textContent = message ? `⚠️ ${message}` : '';
+            el.classList.toggle('hidden', !message);
+        }
+
+        function openAfterHoursModal() {
+            const modal = document.getElementById('after-hours-modal');
+            if (!modal) return;
+            afterHoursModalOpen = true;
+            setAfterHoursError('');
+            modal.classList.remove('hidden');
+            renderAfterHoursModal();
+        }
+
+        function closeAfterHoursModal() {
+            afterHoursModalOpen = false;
+            const modal = document.getElementById('after-hours-modal');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        function renderAfterHoursModal() {
+            const body = document.getElementById('ah-body');
+            if (!body) return;
+            if (!afterHoursSlipsList.length) {
+                body.innerHTML = '<div class="report-loading">ไม่มีสลิปโอนนอกเวลาที่ค้างจัดการแล้ว</div>';
+                return;
+            }
+            body.innerHTML = afterHoursSlipsList.map(r => {
+                const slipUrl = safeSlipUrl(r.slip);
+                const busy = ahBusyIds.has(r.reportId);
+                return `
+                <div class="ah-item-card">
+                    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">
+                        <div>
+                            <strong style="font-size:16px;color:var(--ink)">ห้อง ${escapeHtml(r.room || '-')}</strong>
+                            ${r.name ? ` · คุณ <b>${escapeHtml(r.name)}</b>` : ''}
+                            ${r.phone ? ` · <span class="num">📞 ${escapeHtml(r.phone)}</span>` : ''}
+                            <div style="font-size:12px;color:var(--muted);margin-top:2px">
+                                รหัส ${escapeHtml(r.reportId)} · เวลาแจ้ง ${escapeHtml(r.timestamp || '-')} · ${escapeHtml(r.note || 'โอนตอนร้านปิด')}
+                            </div>
+                        </div>
+                        <div class="num" style="font-size:18px;font-weight:700;color:var(--ink)">${r.amount ? `฿${escapeHtml(formatMoney(r.amount))}` : ''}</div>
+                    </div>
+                    ${r.items ? `<div style="font-size:13px;color:var(--ink);background:#FAF6EC;padding:8px 10px;border-radius:8px;white-space:pre-line">${escapeHtml(r.items)}</div>` : ''}
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
+                        ${slipUrl ? `<a href="${escapeHtml(slipUrl)}" target="_blank" rel="noopener" class="btn btn-print" style="text-decoration:none">🧾 ดูสลิป</a>` : ''}
+                        <button type="button" class="btn btn-edit" onclick="keyOrderFromAfterHours('${escapeHtml(r.reportId)}')"${busy ? ' disabled' : ''}>➕ คีย์เป็นออร์เดอร์รอบนี้</button>
+                        <button type="button" class="btn btn-done" onclick="resolveAfterHoursReport('${escapeHtml(r.reportId)}')"${busy ? ' disabled' : ''}>${busy ? 'กำลังบันทึก…' : '✓ ดำเนินการ / คืนเงินแล้ว'}</button>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        function keyOrderFromAfterHours(reportId) {
+            const r = afterHoursSlipsList.find(item => item.reportId === reportId);
+            if (!r) return;
+            closeAfterHoursModal();
+            openOrderEditor(null, {
+                room: r.room,
+                name: r.name,
+                phone: r.phone,
+                payment: 'โอนแล้ว (สลิปหลังร้านปิด)',
+                slipUrl: r.slip,
+                staffNote: `จากสลิปหลังร้านปิด ${r.reportId}`,
+                fromAfterHoursReportId: r.reportId,
+                acceptImmediately: true,
+                parsedItemsText: r.items
+            });
+        }
+
+        async function resolveAfterHoursReport(reportId) {
+            const r = afterHoursSlipsList.find(item => item.reportId === reportId);
+            if (!r || ahBusyIds.has(reportId)) return;
+            const resolution = String(window.prompt(
+                `ระบุผลการดำเนินการสำหรับห้อง ${r.room} (${r.reportId})\nเช่น โอนคืนเงินลูกค้าแล้ว / เลื่อนจัดส่งพรุ่งนี้`,
+                'ติดต่อลูกค้าและโอนคืนเงินเรียบร้อยแล้ว'
+            ) || '').trim();
+            if (!resolution) return;
+            const token = getActionToken();
+            if (!token) return;
+            ahBusyIds.add(reportId);
+            setAfterHoursError('');
+            renderAfterHoursModal();
+            try {
+                await postAction({
+                    action: 'resolveAfterHoursSlip',
+                    reportId,
+                    resolution,
+                    resolvedBy: 'KDS',
+                    token
+                }, 'บันทึกผลการจัดการสลิปไม่สำเร็จ');
+                ahBusyIds.delete(reportId);
+                showKdsToast(`✓ บันทึกจัดการสลิปห้อง ${r.room} แล้ว`);
+                await fetchOrders();
+            } catch (error) {
+                console.error('Resolve After-Hours Error:', error);
+                ahBusyIds.delete(reportId);
+                setAfterHoursError(error.message);
+                renderAfterHoursModal();
+            }
+        }
+
         document.addEventListener && document.addEventListener('keydown', (event) => {
             if (event.key === 'Escape') {
                 closeSalesModal();
                 closeSupervisorCancel();
                 closeIntakeModal();
+                closeOrderEditor();
+                closeMenuLockModal();
+                closeAfterHoursModal();
             }
         });
         document.addEventListener && document.addEventListener('click', () => {

@@ -938,5 +938,181 @@ assert(readsFor()<=few14,'14f: getOrders property reads do not grow with the num
 delete global.CacheService;
 console.log('TEST 14 done. passed='+passed+' failed='+failed);
 
+// ====== TEST 15: editOrder (ก่อนและหลังยอมรับ + ยอดขายสรุปรายวัน + พิมพ์ใบแก้ไข) ======
+console.log('--- TEST 15: editOrder ---');
+const orders15 = new SimulatedSheet('Orders', [], 1306309405);
+global._testSpreadsheet = new SimulatedSpreadsheet([orders15]);
+global._savedProps = {};
+const post15 = body => doPostQuiet({ postData:{ contents:JSON.stringify(body) } });
+const slip15 = { data:Buffer.from('slip-15').toString('base64'), mime:'image/jpeg' };
+
+// สร้างออเดอร์ Pending ที่มี 2 เมนู พร้อมสลิป
+const create15 = post15({
+  source:'HOTEL', roomNumber:'2504', name:'คุณแนน (0812345678)', phone:'0812345678',
+  orderId:'MN-EDIT-15', payment:'Thai QR (PromptPay - slip attached)', slip:slip15,
+  items:[
+    { id:'M001', name:'พิซซ่าทรัฟเฟิล', quantity:1, price:500, station:'PIZZA' },
+    { id:'M002', name:'ชาไทยเย็น', quantity:2, price:100, station:'BAR' }
+  ],
+  price:749 // 700 + 0% SC (waiver) + 7% VAT = 749 (or 10% SC outside waiver)
+});
+assert(create15.status==='success','15a: initial Pending order created');
+const initialOrders15 = doGet({ parameter:{ action:'getOrders', skipSync:'1' } }).orders;
+const orig15 = initialOrders15.find(o=>o.orderId==='MN-EDIT-15');
+const origSlip15 = orig15.slip;
+const rowM1 = orig15.items[0].rowIndex, rowM2 = orig15.items[1].rowIndex;
+
+// 15a: แก้ไขออเดอร์ขณะที่ยัง Pending (ตัดพิซซ่าออก เปลี่ยนเป็นข้าวผัดปู x2 @ 250 + คงชาไทยเย็น x1 @ 100)
+assert(post15({ action:'editOrder', orderId:'MN-EDIT-15', token:'wrong', items:[{ name:'ข้าวผัดปู', quantity:1, price:250 }] }).message==='KDS authorization failed','15a: editOrder requires KDS token');
+const ed1 = post15({
+  action:'editOrder', orderId:'MN-EDIT-15', token:'test-kds-token',
+  editNote:'เปลี่ยนแทนพิซซ่าที่หมด',
+  items:[
+    { rowIndex:rowM2, name:'ชาไทยเย็น', quantity:1, price:100, note:'หวานน้อย', station:'BAR' },
+    { name:'ข้าวผัดปู', quantity:2, price:250, station:'KITCHEN' }
+  ]
+});
+assert(ed1.status==='success'&&ed1.editVersion===1&&ed1.reprinted===false&&ed1.removedCount===1,'15b: editOrder on Pending increments editVersion without reprinting unprinted order');
+assert(ed1.bill&&ed1.bill.subtotal===600&&ed1.bill.total>600,'15b: editOrder recalculates ++ bill accurately');
+const afterEd1 = doGet({ parameter:{ action:'getOrders', skipSync:'1' } }).orders.find(o=>o.orderId==='MN-EDIT-15');
+assert(afterEd1.editVersion===1&&afterEd1.editNote==='เปลี่ยนแทนพิซซ่าที่หมด'&&afterEd1.slip===origSlip15,'15b: slip and edit metadata preserved on active primary row');
+assert(afterEd1.items.filter(i=>i.status==='Cancelled').length===1&&afterEd1.items.filter(i=>i.status==='Pending').length===2,'15b: removed item stays as Cancelled audit row and active items updated');
+
+// 15c: ยอมรับออเดอร์ -> markPrinted -> แก้ไขอีกรอบตอน Preparing ต้องล้าง Printed เพื่อพิมพ์ใบแก้ไข (AMENDED)
+const acc15 = post15({ action:'acceptOrder', orderId:'MN-EDIT-15', token:'test-kds-token' });
+assert(acc15.status==='success'&&acc15.queueNo==='H-001','15c: edited order can be accepted normally');
+post15({ action:'markPrinted', orderId:'MN-EDIT-15', route:'KITCHEN', token:'test-kds-token' });
+const ed2 = post15({
+  action:'editOrder', orderId:'MN-EDIT-15', token:'test-kds-token',
+  editNote:'เพิ่มข้าวผัดปูอีก 1 จาน',
+  items:[
+    { rowIndex:rowM2, name:'ชาไทยเย็น [หวานน้อย]', quantity:1, price:100, station:'BAR' },
+    { name:'ข้าวผัดปู', quantity:3, price:250, station:'KITCHEN' }
+  ]
+});
+assert(ed2.status==='success'&&ed2.editVersion===2&&ed2.reprinted===true,'15d: editOrder on Preparing triggers reprint flag and increments editVersion to 2');
+const afterEd2 = doGet({ parameter:{ action:'getOrders', skipSync:'1' } }).orders.find(o=>o.orderId==='MN-EDIT-15');
+assert(afterEd2.printed===''&&afterEd2.editVersion===2,'15d: Printed column cleared on all order rows so Printer Bridge reprints amended ticket');
+const st15 = doGet({ parameter:{ action:'getOrderStatus', orderId:'MN-EDIT-15' } });
+assert(st15.status==='success'&&st15.order.editVersion===2&&st15.order.items.length===2&&Number(st15.order.price)===ed2.bill.total,'15d: getOrderStatus reflects edited items and updated bill');
+
+// 15e: เสิร์ฟเสร็จแล้ว สรุปยอดขายประจำวันต้องตรงกับยอดใหม่ (ไม่ซ้ำซ้อนจากแถวที่ถูกตัดออก)
+post15({ action:'updateStatus', orderId:'MN-EDIT-15', status:'Completed', token:'test-kds-token' });
+const sum15 = doGet({ parameter:{ action:'getDailySalesSummary' } }).summary;
+assert(sum15.completedOrderCount===1&&Math.abs(sum15.totalSales-ed2.bill.total)<0.01,'15e: daily sales summary equals edited total without double counting');
+assert(/cannot be edited/i.test(post15({ action:'editOrder', orderId:'MN-EDIT-15', token:'test-kds-token', items:[{ name:'Tea', quantity:1, price:50 }] }).message),'15e: Completed orders cannot be edited');
+console.log('TEST 15 done. passed='+passed+' failed='+failed);
+
+// ====== TEST 16: createStaffOrder (ปุ่มคีย์ออเดอร์จาก KDS) ======
+console.log('--- TEST 16: createStaffOrder ---');
+const orders16 = new SimulatedSheet('Orders', [], 1306309405);
+global._testSpreadsheet = new SimulatedSpreadsheet([orders16]);
+global._savedProps = {};
+// ปิดรับ Hotel intake ไว้ก่อน — พนักงานต้องยังคีย์ออเดอร์ทดแทนจาก KDS ได้
+post15({ action:'setHotelIntake', open:false, reason:'ครัวแน่น', supervisorName:'ผจก.แนน', supervisorCode:'sup-9999' });
+
+const stfPending = post15({
+  action:'createStaffOrder', token:'test-kds-token',
+  roomNumber:'2601', name:'คุณสมชาย', phone:'0891112222',
+  acceptImmediately:false, staffNote:'แขกโทรสั่งเพิ่ม',
+  items:[{ name:'ข้าวผัดปู', quantity:1, price:250, station:'KITCHEN' }]
+});
+assert(stfPending.status==='success'&&stfPending.orderStatus==='Pending'&&stfPending.queueNo==='','16a: createStaffOrder with acceptImmediately:false enters Pending queue even while intake paused');
+
+const stfNow = post15({
+  action:'createStaffOrder', token:'test-kds-token',
+  roomNumber:'2602', name:'คุณวิภา', phone:'0893334444',
+  acceptImmediately:true, payment:'คีย์โดยพนักงาน (KDS)',
+  items:[{ name:'ต้มยำกุ้ง', quantity:1, price:350, station:'KITCHEN' }]
+});
+assert(stfNow.status==='success'&&stfNow.orderStatus==='Preparing'&&stfNow.queueNo==='H-001','16b: createStaffOrder with acceptImmediately:true assigns H-001 and enters Preparing');
+const list16 = doGet({ parameter:{ action:'getOrders', skipSync:'1' } }).orders;
+const foundStf = list16.find(o=>o.orderId===stfNow.orderId);
+assert(foundStf&&foundStf.staffCreated===true&&foundStf.bookingMeta===null,'16b: staffCreated extracted cleanly without polluting bookingMeta');
+console.log('TEST 16 done. passed='+passed+' failed='+failed);
+
+// ====== TEST 17: unavailable menu enforcement (ยังไม่โอนบล็อก / แนบสลิปแล้วรับเข้า Pending + ป้ายแดง) ======
+console.log('--- TEST 17: unavailable menu validation ---');
+const orders17 = new SimulatedSheet('Orders', [], 1306309405);
+global._testSpreadsheet = new SimulatedSpreadsheet([orders17]);
+global._savedProps = { MENU_UNAVAILABLE_JSON: JSON.stringify({ ids:['M010', 'M025'] }) };
+
+const intake17 = doGet({ parameter:{ action:'getHotelIntake' } }).hotelIntake;
+assert(Array.isArray(intake17.unavailableMenuIds)&&intake17.unavailableMenuIds.indexOf('M010')>=0,'17a: getHotelIntake exposes unavailableMenuIds');
+const kds17 = doGet({ parameter:{ action:'getOrders', skipSync:'1' } });
+assert(Array.isArray(kds17.unavailableMenuIds)&&kds17.unavailableMenuIds.length===2,'17a: getOrders exposes unavailableMenuIds');
+
+const unpaidSoldOut = post15({
+  source:'HOTEL', roomNumber:'2701', name:'Guest', orderId:'MN-17-UNPAID', payment:'Cash', price:590,
+  items:[{ id:'M010', name:'พิซซ่าทรัฟเฟิล', quantity:1, price:590 }]
+});
+assert(unpaidSoldOut.status==='error'&&unpaidSoldOut.code==='items_unavailable'&&unpaidSoldOut.unavailableIds[0]==='M010','17b: unpaid order containing locked menu is blocked');
+assert(orders17.getLastRow()===1,'17b: blocked order is not written to sheet');
+
+const paidSoldOut = post15({
+  source:'HOTEL', roomNumber:'2702', name:'Guest Paid', orderId:'MN-17-PAID', payment:'Thai QR', price:590,
+  slip:slip15,
+  items:[{ id:'M010', name:'พิซซ่าทรัฟเฟิล', quantity:1, price:590 }]
+});
+assert(paidSoldOut.status==='success'&&paidSoldOut.hasUnavailableItems===true,'17c: Thai QR slip order with just-locked menu is accepted safely into Pending');
+const kdsPaid17 = doGet({ parameter:{ action:'getOrders', skipSync:'1' } }).orders.find(o=>o.orderId==='MN-17-PAID');
+assert(kdsPaid17&&kdsPaid17.hasUnavailableItems===true&&kdsPaid17.unavailableItemIds[0]==='M010'&&kdsPaid17.bookingMeta===null,'17c: KDS receives hasUnavailableItems flag for red warning badge');
+console.log('TEST 17 done. passed='+passed+' failed='+failed);
+
+// ====== TEST 18: ลูกค้าโอนเงินตอนร้านปิดแล้ว (Ordering Hours + Grace + Closed Day -> After-Hours Paid Slips) ======
+console.log('--- TEST 18: after-hours paid slips ---');
+const orders18 = new SimulatedSheet('Orders', [], 1306309405);
+global._testSpreadsheet = new SimulatedSpreadsheet([orders18]);
+global._savedProps = {};
+const realNow18 = Date.now;
+
+// 18a: 15:00 Bangkok (08:00 UTC) -> open
+Date.now = () => Date.UTC(2026, 11, 20, 8, 0, 0);
+assert(post15({ source:'HOTEL', roomNumber:'2801', name:'Day', orderId:'MN-18-OPEN', payment:'Cash', price:100, enforceHours:true, items:[{ name:'Tea', quantity:1, price:100 }] }).status==='success','18a: enforceHours allows order during 11:00-21:30 Bangkok');
+
+// 18b: 21:35 Bangkok (14:35 UTC) -> grace period (21:30-21:40)
+Date.now = () => Date.UTC(2026, 11, 20, 14, 35, 0);
+const graceUnpaid = post15({ source:'HOTEL', roomNumber:'2802', name:'LateCash', orderId:'MN-18-GRACE-CASH', payment:'Cash', price:100, enforceHours:true, items:[{ name:'Tea', quantity:1, price:100 }] });
+assert(graceUnpaid.status==='error'&&graceUnpaid.code==='hours_closed','18b: unpaid order during 21:30-21:40 grace is rejected');
+const gracePaid = post15({ source:'HOTEL', roomNumber:'2802', name:'LateQR', orderId:'MN-18-GRACE-QR', payment:'Thai QR', price:100, slip:slip15, enforceHours:true, items:[{ name:'Tea', quantity:1, price:100 }] });
+assert(gracePaid.status==='success'&&gracePaid.paidAfterClose===true,'18b: slip order during 10-min grace after 21:30 enters Pending with paidAfterClose flag');
+const kdsGrace18 = doGet({ parameter:{ action:'getOrders', skipSync:'1' } }).orders.find(o=>o.orderId==='MN-18-GRACE-QR');
+assert(kdsGrace18&&kdsGrace18.paidAfterClose===true,'18b: KDS shows paidAfterClose badge on grace slip order');
+
+// 18c: 22:15 Bangkok (15:15 UTC) -> completely closed!
+Date.now = () => Date.UTC(2026, 11, 20, 15, 15, 0);
+const closedUnpaid = post15({ source:'HOTEL', roomNumber:'2803', name:'NightCash', orderId:'MN-18-NIGHT-CASH', payment:'Cash', price:200, enforceHours:true, items:[{ name:'Soup', quantity:1, price:200 }] });
+assert(closedUnpaid.status==='error'&&closedUnpaid.code==='hours_closed','18c: unpaid order at 22:15 is rejected');
+const rowsBeforeNightSlip = orders18.getLastRow();
+const closedPaid = post15({ source:'HOTEL', roomNumber:'2803', name:'NightQR', phone:'0810009999', orderId:'MN-18-NIGHT-QR', payment:'Thai QR', price:200, slip:slip15, enforceHours:true, items:[{ name:'Soup', quantity:1, price:200 }] });
+assert(closedPaid.status==='success'&&closedPaid.afterHoursSlip===true&&closedPaid.reportId==='MN-18-NIGHT-QR','18c: slip order after closing is saved safely into After-Hours Paid Slips');
+assert(orders18.getLastRow()===rowsBeforeNightSlip,'18c: after-hours slip does NOT enter Orders sheet or kitchen queue');
+const ahSheet18 = global._testSpreadsheet.getSheetByName('After-Hours Paid Slips');
+assert(ahSheet18&&ahSheet18.getLastRow()===2,'18c: After-Hours Paid Slips sheet created with 1 pending record');
+
+// 18d: reportAfterHoursSlip direct endpoint + KDS visibility + resolveAfterHoursSlip + createStaffOrder auto-resolve
+const directAh = post15({ action:'reportAfterHoursSlip', reportId:'AH-DIRECT-1', roomNumber:'2804', name:'คุณฟ้า', phone:'0821112222', price:320, slip:slip15, items:[{ name:'ผัดไทย', quantity:1, price:320 }] });
+assert(directAh.status==='success'&&directAh.afterHoursSlip===true,'18d: direct reportAfterHoursSlip endpoint records slip');
+const kdsAh18 = doGet({ parameter:{ action:'getOrders', skipSync:'1' } });
+assert(Array.isArray(kdsAh18.afterHoursSlips)&&kdsAh18.afterHoursSlips.length===2,'18d: getOrders surfaces pending afterHoursSlips for KDS banner');
+
+const resolved18 = post15({ action:'resolveAfterHoursSlip', reportId:'MN-18-NIGHT-QR', resolution:'โอนคืนลูกค้าเรียบร้อย', resolvedBy:'ผจก.แนน', token:'test-kds-token' });
+assert(resolved18.status==='success','18d: resolveAfterHoursSlip marks report resolved');
+const kdsAhAfter1 = doGet({ parameter:{ action:'getOrders', skipSync:'1' } }).afterHoursSlips;
+assert(kdsAhAfter1.length===1&&kdsAhAfter1[0].reportId==='AH-DIRECT-1','18d: resolved slip disappears from pending KDS alert list');
+
+// 18e: ปิดรอบการขายวันนี้แล้ว -> แขกที่โอนสลิปเข้ามายังถูกเก็บใน After-Hours Paid Slips โดยไม่แก้ยอดปิดรอบ และ getHotelIntake.todayClosed === true
+Date.now = realNow18;
+post15({ action:'acceptOrder', orderId:'MN-18-OPEN', token:'test-kds-token' });
+post15({ action:'updateStatus', orderId:'MN-18-OPEN', status:'Completed', token:'test-kds-token' });
+post15({ action:'acceptOrder', orderId:'MN-18-GRACE-QR', token:'test-kds-token' });
+post15({ action:'updateStatus', orderId:'MN-18-GRACE-QR', status:'Completed', token:'test-kds-token' });
+const close18 = post15({ action:'closeDailySales', date:todayDateKey_(), token:'test-kds-token' });
+assert(close18.status==='success'&&close18.summary.closed===true,'18e: daily sales closed cleanly');
+assert(doGet({ parameter:{ action:'getHotelIntake' } }).hotelIntake.todayClosed===true,'18e: getHotelIntake reports todayClosed:true after closing sales');
+const postCloseSlip = post15({ source:'HOTEL', roomNumber:'2805', name:'AfterClose', phone:'0834445555', orderId:'MN-18-CLOSED-SLIP', payment:'Thai QR', price:450, slip:slip15, items:[{ name:'Steak', quantity:1, price:450 }] });
+assert(postCloseSlip.status==='success'&&postCloseSlip.afterHoursSlip===true,'18e: slip sent after daily sales close is redirected safely to After-Hours Paid Slips');
+console.log('TEST 18 done. passed='+passed+' failed='+failed);
+
 console.log('TOTAL: passed='+passed+' failed='+failed);
 if (failed) process.exitCode = 1;

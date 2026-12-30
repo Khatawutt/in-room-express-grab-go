@@ -106,6 +106,17 @@ const context = vm.createContext({
       nextPostResponse = null;
     } else if (String(url).includes('getDailySalesSummary')) {
       body = { status: 'success', summary: nextSummary };
+    } else if (String(url).includes('getMenuAdmin')) {
+      body = {
+        status: 'success',
+        items: [
+          { id: 'M001', status: 'พร้อมขาย', unavailable: false, category: 'Food', subcategory: 'Rice', desc: 'ข้าว', name: 'ข้าวผัดปู-Crab Fried Rice', nameTh: 'ข้าวผัดปู', nameEn: 'Crab Fried Rice', nameZh: '', price: 250, station: 'KITCHEN' },
+          { id: 'M010', status: 'งดขายชั่วคราว', unavailable: true, category: 'Food', subcategory: 'Pizza', desc: 'Pizza', name: 'พิซซ่าทรัฟเฟิล-Truffle Pizza', nameTh: 'พิซซ่าทรัฟเฟิล', nameEn: 'Truffle Pizza', nameZh: '', price: 590, station: 'PIZZA' }
+        ],
+        unavailableIds: ['M010'],
+        availableCount: 1,
+        unavailableCount: 1
+      };
     } else {
       body = { status: 'success', orders: [] };
     }
@@ -134,9 +145,17 @@ async function run() {
   assert(context.safeSlipUrl('https://drive.google.com/file/d/test'), 'Google Drive slip URLs are allowed');
   assert.strictEqual(context.safeSlipUrl('javascript:alert(1)'), '', 'unsafe slip URLs are rejected');
 
+  // Pending orders strictly lock printing until accepted
   context.renderOrders([order]);
+  const pendingCards = document.getElementById('orders-container').innerHTML;
+  assert(pendingCards.includes('รอยอมรับก่อนพิมพ์') && pendingCards.includes('บิลยังไม่ออก'), 'pending order locks manual print and shows hold strip');
+  context.printOrder(0);
+  assert.strictEqual(printCalls, 0, 'manual print is blocked while order is Pending');
+
+  // Once accepted (Preparing), manual Bar print button unlocks and prints ticket
+  context.renderOrders([Object.assign({}, order, { status: 'Preparing', queueNo: 'H-001' })]);
   const cards = document.getElementById('orders-container').innerHTML;
-  assert(cards.includes('พิมพ์ Bar'), 'KDS card exposes a manual Bar print button');
+  assert(cards.includes('พิมพ์ Bar'), 'accepted KDS card exposes a manual Bar print button');
   assert(cards.includes('&lt;script&gt;'), 'order text is escaped in the KDS card');
   assert.strictEqual((cards.match(/menu-item-row/g) || []).length, 2, 'each item is rendered in its own row');
   assert(cards.indexOf('Tea &lt;script&gt;') < cards.indexOf('×2'), 'quantity follows the item name');
@@ -174,7 +193,7 @@ async function run() {
     timestamp: '17:00',
     menu: 'Coffee (x1) [no sugar, oat milk], Tea (x2)',
     slip: '',
-    status: 'Pending'
+    status: 'Preparing'
   }]);
   assert(document.getElementById('orders-container').innerHTML.includes('ไม่มีสลิป'), 'legacy API still warns when its slip field is empty');
   assert.strictEqual((document.getElementById('orders-container').innerHTML.match(/menu-item-row/g) || []).length, 2, 'legacy comma-separated menu text is split into rows');
@@ -272,6 +291,7 @@ async function run() {
   assert(itemHtml.includes('is-cancelled'), 'cancelled items stay visible but struck through');
   assert(itemHtml.includes('ยกเลิก · ลูกค้าไม่เอาแล้ว'), 'cancelled item shows its reason');
   assert(itemHtml.includes('ยกเลิก 1 รายการ · ยอดยังไม่หักอัตโนมัติ'), 'card warns that the price is not reduced');
+  context.renderOrders([Object.assign({}, itemOrder, { status: 'Preparing' })]);
   context.printOrder(0);
   const itemTicket = document.getElementById('print-ticket').innerHTML;
   assert(!itemTicket.includes('Juice'), 'cancelled items are not printed on the Bar ticket');
@@ -397,18 +417,12 @@ async function run() {
   context.renderOrders([resBookingOrder]);
   assert(!document.getElementById('incoming-modal').classList.contains('hidden'), 'new pending reservation auto-opens confirmation modal');
   const resCardHtml = document.getElementById('orders-container').innerHTML;
-  assert(resCardHtml.includes('พิมพ์คิว') && resCardHtml.includes('ยืนยันรับคิว'), 'reservation card labels print button as พิมพ์คิว and action button as ยืนยันรับคิว');
+  assert(resCardHtml.includes('รอยอมรับก่อนพิมพ์') && resCardHtml.includes('ยืนยันรับคิว'), 'pending reservation locks print until accepted and exposes ยืนยันรับคิว');
   assert(resCardHtml.includes('1. ชื่อ:') && resCardHtml.includes('2. เบอร์โทร:') && resCardHtml.includes('3. วันที่/เวลา:') && resCardHtml.includes('4. การสั่งล่วงหน้า:'), 'reservation card shows all 4 required fields');
   const incBody = document.getElementById('inc-body').innerHTML;
   assert(incBody.includes('คุณมินตรา') && incBody.includes('19:00 - 21:00') && incBody.includes('BOOKING-SLIP-9'), 'confirmation modal shows guest, slot, and slip preview');
   assert(document.getElementById('inc-accept-btn').innerText.includes('ยืนยันรับคิว'), 'incoming modal confirm button says ยืนยันรับคิว');
   assert(html.includes('id="inc-cancel-btn" class="btn-cancel-tiny"'), 'confirmation modal uses the tiny cancel button');
-
-  // Printing reservation queue slip formats BAR STATION queue ticket with all 4 required fields
-  context.printOrder(0);
-  const resTicket = document.getElementById('print-ticket').innerHTML;
-  assert(resTicket.includes('ใบคิวจองโต๊ะ (BAR STATION)') && resTicket.includes('1. ชื่อ') && resTicket.includes('2. เบอร์โทร') && resTicket.includes('3. วันที่/เวลา') && resTicket.includes('4. การสั่งล่วงหน้า') && resTicket.includes('ใบคิวออกที่ Bar Station'), 'reservation queue print formats Bar Station slip with all 4 fields');
-  listeners.afterprint();
 
   // Confirm accept sends acceptOrder with token & table
   document.getElementById('inc-table-input').value = 'T07';
@@ -419,6 +433,14 @@ async function run() {
   assert.strictEqual(acceptReq.orderId, 'RT-261223-009', 'acceptOrder targets booking code');
   assert.strictEqual(acceptReq.assignedTable, 'T07', 'acceptOrder sends assigned table');
   assert.strictEqual(acceptReq.token, 'secret-token', 'acceptOrder includes KDS token');
+
+  // Printing accepted reservation queue slip formats BAR STATION queue ticket with all 4 required fields
+  context.renderOrders([Object.assign({}, resBookingOrder, { status: 'Scheduled', queueNo: 'R-001' })]);
+  assert(document.getElementById('orders-container').innerHTML.includes('พิมพ์คิว'), 'accepted reservation exposes พิมพ์คิว button');
+  context.printOrder(0);
+  const resTicket = document.getElementById('print-ticket').innerHTML;
+  assert(resTicket.includes('ใบคิวจองโต๊ะ (BAR STATION)') && resTicket.includes('1. ชื่อ') && resTicket.includes('2. เบอร์โทร') && resTicket.includes('3. วันที่/เวลา') && resTicket.includes('4. การสั่งล่วงหน้า') && resTicket.includes('ใบคิวออกที่ Bar Station'), 'reservation queue print formats Bar Station slip with all 4 fields');
+  listeners.afterprint();
 
   // Render accepted H- and R- queue badges & filter by source
   context.renderOrders([
@@ -542,6 +564,105 @@ async function run() {
   assert.strictEqual(confirmCalls, confirmsBefore + 1, 'early arrival asks for confirmation');
   assert.strictEqual(posts().length, earlyPosts, 'declining keeps the booking');
   confirmResult = true;
+
+  // ---------- Order Editor, Menu Lock Modal, After-Hours Slips & New Badges ----------
+  storage.set('kds_action_token', 'secret-token');
+  context.renderOrders([{
+    orderId: 'MN-UNAVAIL-1',
+    room: '2901',
+    name: 'คุณบี',
+    phone: '0819990000',
+    source: 'HOTEL',
+    status: 'Pending',
+    payment: 'Thai QR (PromptPay - slip attached)',
+    slip: 'https://drive.google.com/file/d/SLIP-UNAVAIL/view',
+    price: '631.3',
+    subtotal: '590',
+    hasUnavailableItems: true,
+    unavailableItemIds: ['M010'],
+    paidAfterClose: true,
+    editVersion: 1,
+    editNote: 'เปลี่ยนเมนูแทน',
+    originalTotal: 590,
+    priceDiff: 41.3,
+    items: [{ name: 'พิซซ่าทรัฟเฟิล-Truffle Pizza', quantity: 1, rowIndex: 100, status: 'Pending', station: 'PIZZA' }],
+    rowIndex: 100
+  }]);
+  const warnCards = el('orders-container').innerHTML;
+  assert(warnCards.includes('มีเมนูหมด (จ่ายแล้ว)'), 'card renders red unavailable-items paid badge');
+  assert(warnCards.includes('โอนตอนร้านปิด (จ่ายแล้ว)'), 'card renders after-hours paid badge');
+  assert(warnCards.includes('แก้ไขแล้ว v1'), 'card renders edit version badge');
+  assert(warnCards.includes('openOrderEditor(\'MN-UNAVAIL-1\')'), 'card exposes ✏️ แก้ไข button');
+
+  // Edit existing order via Order Editor modal
+  await context.loadMenuCatalog(true);
+  context.openOrderEditor('MN-UNAVAIL-1');
+  assert(!isHidden('order-editor-modal'), 'openOrderEditor opens the editor modal');
+  context.editorRemoveItem(0);
+  context.editorAddMenu('M001'); // ข้าวผัดปู 250
+  context.editorSetQty(0, 1);    // qty = 2 -> subtotal 500
+  const calc = context.kdsCalcBill([{ price: 250, quantity: 2 }], new Date('2026-12-20T05:00:00Z'));
+  assert.strictEqual(calc.subtotal, 500, 'kdsCalcBill computes exact subtotal');
+  assert.strictEqual(calc.serviceCharge, 0, 'kdsCalcBill honors service charge waiver dates');
+  assert.strictEqual(calc.vat, 35, 'kdsCalcBill computes 7% VAT');
+  assert.strictEqual(calc.total, 535, 'kdsCalcBill computes exact ++ total');
+  nextPostResponse = { status: 'success', orderId: 'MN-UNAVAIL-1', editVersion: 2, reprinted: false };
+  await context.submitOrderEditor();
+  const editReq = JSON.parse(posts().at(-1).options.body);
+  assert.strictEqual(editReq.action, 'editOrder', 'submitting editor in edit mode calls editOrder');
+  assert.strictEqual(editReq.orderId, 'MN-UNAVAIL-1', 'editOrder targets the active order');
+  assert.strictEqual(editReq.items.length, 1 && editReq.items[0].quantity === 2 ? 1 : 0, 'editOrder sends updated items');
+  assert.strictEqual(editReq.items[0].price, 250, 'editOrder includes matched menu price');
+  assert(isHidden('order-editor-modal'), 'editor modal closes after saving');
+
+  // Key new staff order from scratch
+  context.openOrderEditor(null);
+  context.editorAddMenu('M001');
+  vm.runInContext("editorState.room = '2902'; editorState.name = 'คุณเอ'; editorState.acceptImmediately = true;", context);
+  nextPostResponse = { status: 'success', orderId: 'STF-1', queueNo: 'H-005', orderStatus: 'Preparing' };
+  await context.submitOrderEditor();
+  const createReq = JSON.parse(posts().at(-1).options.body);
+  assert.strictEqual(createReq.action, 'createStaffOrder', 'creating new order calls createStaffOrder');
+  assert.strictEqual(createReq.roomNumber, '2902', 'createStaffOrder sends entered room');
+  assert.strictEqual(createReq.acceptImmediately, true, 'createStaffOrder forwards acceptImmediately');
+
+  // Menu Lock Modal & counter badge
+  context.applyUnavailableMenuIds(['M010', 'M011']);
+  assert.strictEqual(el('menu-lock-cnt').innerText, '2', 'topbar badge displays locked menu count');
+  assert(el('menu-lock-btn').classList.contains('has-locked'), 'topbar button highlights when menus are locked');
+  context.openMenuLockModal();
+  assert(!isHidden('menu-lock-modal'), 'menu lock modal opens');
+  nextPostResponse = { status: 'success', changedCount: 1, unavailableIds: ['M001', 'M010'] };
+  await context.toggleMenuItemLock('M001', 'งดขายชั่วคราว');
+  const lockReq = JSON.parse(posts().at(-1).options.body);
+  assert.strictEqual(lockReq.action, 'setMenuStatus', 'toggling menu lock calls setMenuStatus');
+  assert.strictEqual(lockReq.id, 'M001', 'setMenuStatus sends target menu ID');
+  assert.strictEqual(lockReq.status, 'งดขายชั่วคราว', 'setMenuStatus sends target status');
+  nextPostResponse = { status: 'success', changedCount: 2, unavailableIds: [] };
+  await context.unlockAllMenuItems();
+  const unlockReq = JSON.parse(posts().at(-1).options.body);
+  assert.strictEqual(unlockReq.action, 'setMenuStatus', 'unlock all calls setMenuStatus');
+  assert.strictEqual(unlockReq.unlockAll, true, 'unlock all sends unlockAll:true');
+  assert.strictEqual(el('menu-lock-cnt').innerText, '0', 'unlock all resets badge count to 0');
+  context.closeMenuLockModal();
+
+  // After-Hours Paid Slips Banner & Modal
+  context.applyAfterHoursSlips([{
+    reportId: 'AH-999', room: '2999', name: 'คุณดาว', phone: '0890001111',
+    items: 'ข้าวผัดปู (x1)', amount: '267.5', slip: 'https://drive.google.com/file/d/AH-SLIP/view',
+    timestamp: '2026-12-20 22:10', note: 'ลูกค้าโอนเงินนอกเวลาทำการ'
+  }]);
+  assert(!isHidden('after-hours-banner'), 'pending after-hours slips display prominent KDS banner');
+  context.openAfterHoursModal();
+  assert(el('ah-body').innerHTML.includes('AH-999') && el('ah-body').innerHTML.includes('2999'), 'after-hours modal renders slip details');
+  promptResult = 'โอนคืนเงินแล้ว';
+  nextPostResponse = { status: 'success', reportId: 'AH-999' };
+  await context.resolveAfterHoursReport('AH-999');
+  const resAhReq = JSON.parse(posts().at(-1).options.body);
+  assert.strictEqual(resAhReq.action, 'resolveAfterHoursSlip', 'resolve button calls resolveAfterHoursSlip');
+  assert.strictEqual(resAhReq.reportId, 'AH-999', 'resolveAfterHoursSlip targets reportId');
+  context.closeAfterHoursModal();
+  promptResult = 'secret-token';
 
   console.log('KDS print tests passed');
 }

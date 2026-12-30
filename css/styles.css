@@ -931,3 +931,53 @@ button, .card, .pick, .chip, .pay-opt, .slip-drop {
 .rc-live-box.cancelled { border-color: #e74c3c; background: rgba(231, 76, 60, 0.12); }
 .rc-live-title { font-weight: 700; font-size: 15px; color: var(--a-text); }
 .rc-queue-pill { display: inline-flex; align-items: center; justify-content: center; padding: 6px 20px; border-radius: var(--a-pill); background: var(--a-accent); color: #161412; font-size: 22px; font-weight: 800; letter-spacing: .06em; }
+
+/* ---------- Locked / Temporarily Sold-Out Menu Items ---------- */
+.card.is-soldout, .row.is-soldout, .pick.is-soldout, .ed-row.is-soldout, .ed-hero.is-soldout {
+  opacity: .68;
+}
+.card.is-soldout .media img, .row.is-soldout .media img, .pick.is-soldout .media img, .ed-hero.is-soldout .media img,
+.dish-media.is-soldout .media img {
+  filter: grayscale(.82) brightness(.78);
+}
+.card-media, .row-media, .pick-media-wrap, .dish-media { position: relative; }
+.soldout-badge {
+  position: absolute; top: 8px; right: 8px; z-index: 3;
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 3px 9px; border-radius: var(--a-pill);
+  background: rgba(169, 44, 27, 0.94); color: #fff8f6;
+  font-size: 11px; font-weight: 700; letter-spacing: .02em;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .28);
+}
+.soldout-badge.inline {
+  position: static; box-shadow: none; font-size: 10.5px; padding: 2px 7px; margin-left: 6px;
+}
+.dish-media .soldout-badge { top: 14px; left: 14px; right: auto; font-size: 12.5px; padding: 5px 12px; }
+.add.locked, .pick-quick-btn.locked {
+  opacity: .55; cursor: not-allowed !important; pointer-events: none;
+  background: var(--a-surface); color: var(--a-muted); border-color: var(--a-off-bd);
+}
+
+/* ---------- Checkout Warnings, Closing Soon & After-Hours Paid Slip ---------- */
+.co-warn-box {
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 12px 14px; border-radius: var(--a-r);
+  background: rgba(169, 44, 27, 0.14); border: 1.5px solid rgba(231, 76, 60, 0.55);
+  color: var(--a-text); font-size: 13px; line-height: 1.45;
+}
+.co-closing-warn {
+  padding: 10px 12px; border-radius: var(--a-ir);
+  background: rgba(243, 156, 18, 0.15); border: 1px solid rgba(243, 156, 18, 0.5);
+  color: var(--a-text); font-size: 12.5px; font-weight: 600; text-align: center;
+}
+.after-hours-box {
+  padding: 12px 14px; border-radius: var(--a-r);
+  background: rgba(114, 70, 178, 0.15); border: 1.5px solid rgba(155, 114, 219, 0.55);
+  color: var(--a-text); font-size: 13px; line-height: 1.45;
+}
+.rc-edited-note {
+  padding: 8px 12px; border-radius: var(--a-ir); margin-bottom: 10px;
+  background: var(--a-on-bg); border: 1px dashed var(--a-accent);
+  color: var(--a-on-fg); font-size: 12.5px; font-weight: 600; text-align: center;
+}
+

@@ -1,4 +1,4 @@
-﻿# MANA KDS 1-Click Updater (Pull latest code + update Kitchen/Pizza/Bar printer config + restart MANA Printer Bridge)
+# MANA KDS 1-Click Updater (Pull latest code + update Kitchen/Pizza/Bar printer config + restart MANA Printer Bridge)
 $ErrorActionPreference = "Continue"
 $RepoRoot = Resolve-Path (Join-Path $PSScriptRoot "..\..")
 Set-Location $RepoRoot
@@ -30,6 +30,8 @@ $cfg = Get-Content -LiteralPath $cfgPath -Raw -Encoding UTF8 | ConvertFrom-Json
 if ($null -eq $cfg.PSObject.Properties['lineWidth']) { $cfg | Add-Member -NotePropertyName lineWidth -NotePropertyValue 48 } else { $cfg.lineWidth = 48 }
 if ($null -eq $cfg.PSObject.Properties['maxFailedAttempts']) { $cfg | Add-Member -NotePropertyName maxFailedAttempts -NotePropertyValue 2 } else { $cfg.maxFailedAttempts = 2 }
 if ($null -eq $cfg.PSObject.Properties['maxSlipsPerMinute']) { $cfg | Add-Member -NotePropertyName maxSlipsPerMinute -NotePropertyValue 20 } else { $cfg.maxSlipsPerMinute = 20 }
+if ($null -eq $cfg.PSObject.Properties['printOnlyAccepted']) { $cfg | Add-Member -NotePropertyName printOnlyAccepted -NotePropertyValue $true } else { $cfg.printOnlyAccepted = $true }
+if ($null -eq $cfg.PSObject.Properties['printOnStatuses']) { $cfg | Add-Member -NotePropertyName printOnStatuses -NotePropertyValue @('preparing') } else { $cfg.printOnStatuses = @('preparing') }
 
 $kitchenObj = [pscustomobject]@{ ip='192.168.5.233'; port=9100; codePage=255; cancelChineseMode=$true; timeoutSeconds=5 }
 $pizzaObj = [pscustomobject]@{ ip='192.168.5.234'; port=9100; codePage=255; cancelChineseMode=$true; timeoutSeconds=5 }

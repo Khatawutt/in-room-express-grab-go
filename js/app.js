@@ -94,34 +94,92 @@
     const now = bangkokMinutesNow();
     return now >= parseTimeMinutes(C.orderHours.open) && now < parseTimeMinutes(C.orderHours.close);
   }
-  // สถานะรับออร์เดอร์: 'hours' นอกเวลาทำการ · 'open' รับปกติ · 'grace' ร้านเพิ่งกดพักรับ (ยังรับเฉพาะที่โอนแล้วแนบสลิป) · 'paused' พักรับ
+  function minutesUntilClose() {
+    if (!C.orderHours) return null;
+    const now = bangkokMinutesNow();
+    const openMin = parseTimeMinutes(C.orderHours.open);
+    const closeMin = parseTimeMinutes(C.orderHours.close);
+    if (now < openMin || now >= closeMin) return null;
+    return closeMin - now;
+  }
+  function isAfterHoursGrace() {
+    if (!C.orderHours || S.todayClosed) return false;
+    const now = bangkokMinutesNow();
+    const closeMin = parseTimeMinutes(C.orderHours.close);
+    const graceMin = Number(S.afterHoursGraceMin) || 10;
+    return now >= closeMin && now < closeMin + graceMin;
+  }
+  function afterHoursGraceEndLabel() {
+    if (!C.orderHours) return '21:40';
+    const endMin = parseTimeMinutes(C.orderHours.close) + (Number(S.afterHoursGraceMin) || 10);
+    const h = Math.floor(endMin / 60) % 24, m = endMin % 60;
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  }
+  // สถานะรับออร์เดอร์:
+  // 'closed-day' ปิดรอบการขายวันนี้แล้ว · 'hours-grace' เพิ่งปิดเวลาทำการไม่เกิน 10 นาที (รับเฉพาะที่โอนแนบสลิป)
+  // 'hours' นอกเวลาทำการ · 'open' รับปกติ · 'grace' ร้านเพิ่งกดพักรับ (รับเฉพาะที่โอนแนบสลิป) · 'paused' พักรับ
   // หน้าเว็บใช้แสดงผลเท่านั้น เซิร์ฟเวอร์เป็นผู้ตัดสินจริงตอนส่งออร์เดอร์
   function orderGate() {
-    if (!isOrderHoursOpen()) return 'hours';
+    if (S.todayClosed) return 'closed-day';
+    if (!isOrderHoursOpen()) return isAfterHoursGrace() ? 'hours-grace' : 'hours';
     if (!S.intake || S.intake.open) return 'open';
     return Date.now() < S.intake.graceEndsAt ? 'grace' : 'paused';
   }
   const canOrder = () => S.gate === 'open';
-  const canSubmitPaid = () => orderGate() === 'grace' && S.pay === 'qr' && !!S.slip;
-  const canCheckout = () => ['open', 'grace'].includes(orderGate()) || (orderGate() === 'paused' && !!S.slip);
+  const canSubmitPaid = () => ['grace', 'hours-grace'].includes(orderGate()) && S.pay === 'qr' && !!S.slip;
+  const canReportAfterHoursSlip = () => ['hours', 'closed-day', 'paused'].includes(orderGate()) && S.pay === 'qr' && !!S.slip;
+  const canCheckout = () => ['open', 'grace', 'hours-grace'].includes(orderGate()) || (['paused', 'hours', 'closed-day'].includes(orderGate()) && S.pay === 'qr');
+  function isItemUnavailable(item) {
+    if (!item) return false;
+    if (S.unavailableLoaded) return S.unavailableIds.has(item.id);
+    return item.unavailable === true;
+  }
   function applyIntake(state) {
     if (!state || typeof state.open !== 'boolean') return;
     S.intake = { open: state.open, graceEndsAt: Date.now() + (Number(state.graceSecondsLeft) || 0) * 1000 };
+    if (typeof state.todayClosed === 'boolean') S.todayClosed = state.todayClosed;
+    if (Number.isFinite(Number(state.afterHoursGraceMinutes)) && Number(state.afterHoursGraceMinutes) > 0) {
+      S.afterHoursGraceMin = Number(state.afterHoursGraceMinutes);
+    }
+    if (Array.isArray(state.unavailableMenuIds)) {
+      const nextIds = new Set(state.unavailableMenuIds.map(x => String(x || '').trim()).filter(Boolean));
+      const changed = !S.unavailableLoaded || nextIds.size !== S.unavailableIds.size
+        || [...nextIds].some(id => !S.unavailableIds.has(id));
+      S.unavailableIds = nextIds;
+      S.unavailableLoaded = true;
+      if (changed) { picksKey = ''; render(); }
+    }
   }
   function closedMsg() {
     const T = t(), gate = orderGate();
-    if (gate === 'hours') return T.closedOrderBlocked(orderHoursLabel());
+    if (gate === 'hours-grace') {
+      if (S.screen === 'checkout' && S.pay === 'qr') return T.afterHoursGrace(afterHoursGraceEndLabel());
+      return T.closedOrderBlocked(orderHoursLabel());
+    }
+    if (gate === 'closed-day') {
+      if (S.screen === 'checkout' && S.pay === 'qr') return T.afterHoursClosedWithSlip;
+      return T.todayClosedDesc;
+    }
+    if (gate === 'hours') {
+      if (S.screen === 'checkout' && S.pay === 'qr') return T.afterHoursClosedWithSlip;
+      return T.closedOrderBlocked(orderHoursLabel());
+    }
     if (S.screen === 'checkout' && S.pay === 'qr') {
       if (gate === 'grace') {
         return T.pausedGrace(new Date(S.intake.graceEndsAt).toLocaleTimeString('en-GB', {
           hour: '2-digit', minute: '2-digit', timeZone: (C.orderHours && C.orderHours.timeZone) || 'Asia/Bangkok'
         }));
       }
-      if (S.slip) return T.pausedPaidLate;
+      if (S.slip) return T.afterHoursClosedWithSlip;
     }
     return T.pausedOrderBlocked;
   }
-  const closedBtnLabel = () => orderGate() === 'hours' ? t().closedPlaceBtn(orderHoursLabel()) : t().pausedPlaceBtn;
+  function closedBtnLabel() {
+    const gate = orderGate();
+    if (gate === 'closed-day') return t().todayClosedTitle;
+    if (gate === 'hours' || gate === 'hours-grace') return t().closedPlaceBtn(orderHoursLabel());
+    return t().pausedPlaceBtn;
+  }
 
   // เมนูแสดงทันทีจาก snapshot ฝังไฟล์ แล้วข้อมูลสด/cache จะเข้ามาแทนเมื่อโหลดเสร็จ
   const instantMenu = (() => {
@@ -142,13 +200,16 @@
     name: store.get('localStorage', GUEST_KEY, ''),
     phone: store.get('localStorage', PHONE_KEY, ''),
     pay: 'qr', slip: null, slipInfo: null, slipChecking: false, err: '', sending: false, pendingOrderId: null,
-    rc: null, history: savedHistory.length ? savedHistory : (savedLast ? [savedLast] : []),
+    rc: null, afterHoursReport: null,
+    history: savedHistory.length ? savedHistory : (savedLast ? [savedLast] : []),
     bestsellers: store.get('localStorage', LOCAL_SALES_KEY, {}),
     remote: {}, staged: store.get('localStorage', STAGED_KEY, {}), failed: {},
     dev: store.get('sessionStorage', DEV_FLAG, false) === true, devLogin: false,
     saving: false, saveDone: 0, saveTotal: 0, crop: null, cz: 1,
     shopOpen: false, ordersOpen: false, qrRetry: 0, historicalOrder: null, addMenu: null,
-    intake: null, gate: isOrderHoursOpen() ? 'open' : 'hours'
+    intake: null, todayClosed: false, afterHoursGraceMin: 10,
+    unavailableIds: new Set(), unavailableLoaded: false,
+    gate: isOrderHoursOpen() ? 'open' : 'hours'
   };
   const layout = ['grid', 'list', 'editorial'].includes(params.get('layout')) ? params.get('layout') : 'grid';
   document.documentElement.dataset.layout = layout;
@@ -277,8 +338,8 @@
     const gate = orderGate();
     const changed = S.gate !== gate;
     S.gate = gate;
-    // ตอนร้านกดพักรับไม่พาออกจากหน้าชำระเงิน เพราะแขกอาจโอนแล้วและยังต้องแนบสลิป
-    if (gate === 'hours' && S.screen === 'checkout') { go('menu', 'replace'); return; }
+    // ไม่พาแขกออกจากหน้าชำระเงินหากอยู่ช่องทาง Thai QR เพราะแขกอาจโอนเงินไปแล้วและต้องแนบสลิปแจ้งร้าน
+    if ((gate === 'hours' || gate === 'closed-day') && S.screen === 'checkout' && S.pay !== 'qr') { go('menu', 'replace'); return; }
     if (changed) { picksKey = ''; render(); }
     else renderKitchenBanner();
   }
@@ -287,24 +348,34 @@
     const el = $('#kitchen-banner');
     const promo = $('#closed-promo');
     if (!el) return;
-    const T = t(), hrs = orderHoursLabel(), isOpen = canOrder(), paused = !isOpen && S.gate !== 'hours';
+    const T = t(), hrs = orderHoursLabel(), isOpen = canOrder();
+    const isDayClosed = S.gate === 'closed-day';
+    const isHoursClosed = S.gate === 'hours' || S.gate === 'hours-grace';
+    const paused = !isOpen && !isHoursClosed && !isDayClosed;
     el.hidden = false;
     el.className = 'kitchen-banner ' + (isOpen ? 'open' : 'closed');
-    el.innerHTML = `<span class="kb-dot"></span><span>${esc(isOpen ? T.kitchenOpen(hrs, C.etaMinutes || '20–30') : (paused ? T.kitchenPaused : T.kitchenClosed(hrs)))}</span>`;
+    const bannerText = isOpen
+      ? T.kitchenOpen(hrs, C.etaMinutes || '20–30')
+      : (isDayClosed ? T.todayClosedBanner(hrs) : (paused ? T.kitchenPaused : T.kitchenClosed(hrs)));
+    el.innerHTML = `<span class="kb-dot"></span><span>${esc(bannerText)}</span>`;
 
     if (promo) {
       promo.hidden = isOpen;
       if (!isOpen) {
         const siteUrl = C.promoWebsiteUrl || 'https://www.manabkk.com';
         const siteLbl = C.promoWebsiteLabel || 'www.manabkk.com';
+        const badgeText = isDayClosed ? T.closedPromoKicker : (paused ? T.pausedKicker : T.closedPromoKicker);
+        const titleText = isDayClosed ? T.todayClosedTitle : (paused ? T.pausedTitle : T.closedPromoTitle(hrs));
+        const descText = isDayClosed ? T.todayClosedDesc : (paused ? T.pausedDesc : T.closedPromoDesc);
         promo.innerHTML = `
-          <div class="cp-badge">${esc(paused ? T.pausedKicker : T.closedPromoKicker)}</div>
-          <h2 class="cp-title">${esc(paused ? T.pausedTitle : T.closedPromoTitle(hrs))}</h2>
-          <p class="cp-desc">${esc(paused ? T.pausedDesc : T.closedPromoDesc)}</p>
+          <div class="cp-badge">${esc(badgeText)}</div>
+          <h2 class="cp-title">${esc(titleText)}</h2>
+          <p class="cp-desc">${esc(descText)}</p>
           <a href="${esc(siteUrl)}" target="_blank" rel="noopener" class="cp-domain">${esc(siteLbl)}</a>
           <div class="cp-actions">
             <a href="${esc(siteUrl)}" target="_blank" rel="noopener" class="btn primary grow">${esc(T.closedPromoBtn(siteLbl))} →</a>
             <a href="tel:${esc(C.storePhone || '0958577819')}" class="btn outline">${esc('📞 ' + (C.storePhoneDisplay || C.storePhone))}</a>
+            <button type="button" class="btn outline block" data-action="open-after-hours-slip">🧾 ${esc(T.afterHoursReportPrompt)}</button>
           </div>`;
       }
     }
@@ -473,22 +544,26 @@
     const T = t();
     $('#picks-title').textContent = T.picks;
     $('#picks-by').textContent = T.byChef;
-    const key = S.lang + '|' + (canOrder() ? '1' : '0') + '|' + picks.map(i => i.id + ':' + i.price + ':' + itemQty(i) + ':' + imgOf(i)).join('|');
+    const key = S.lang + '|' + (canOrder() ? '1' : '0') + '|' + picks.map(i => i.id + ':' + i.price + ':' + itemQty(i) + ':' + (isItemUnavailable(i) ? 'X' : 'O') + ':' + imgOf(i)).join('|');
     if (key !== picksKey) {
       picksKey = key;
       $('#picks-row').innerHTML = picks.map((i, idx) => {
         const q = itemQty(i);
+        const soldOut = isItemUnavailable(i);
         const soldCount = S.bestsellers && S.bestsellers[i.id] ? Number(S.bestsellers[i.id]) : 0;
         const badge = idx < 3 ? `<span class="pick-rank">#${idx + 1}${soldCount > 0 ? ' 🔥' : ''}</span>` : '';
-        const actionBtn = !canOrder() ? '' : (q > 0
-          ? `<div class="mini-stepper" data-stop="1">
-               <button type="button" data-action="quick-dec" data-id="${esc(i.id)}" aria-label="−">−</button>
-               <span class="num">${q}</span>
-               <button type="button" data-action="quick-add" data-id="${esc(i.id)}" aria-label="+">+</button>
-             </div>`
-          : `<button type="button" class="pick-quick-btn" data-action="quick-add" data-id="${esc(i.id)}" title="${esc(T.quickOrder)}">+ ${esc(T.quickOrder)}</button>`);
-        return `<div class="pick" data-action="open" data-id="${esc(i.id)}" role="button" tabindex="0">
-          <div class="pick-media-wrap">${media(i, 'pick-img')}${badge}</div>
+        const soldOutBadge = soldOut ? `<span class="soldout-badge">${esc(T.soldOut)}</span>` : '';
+        const actionBtn = !canOrder() ? '' : (soldOut
+          ? `<span class="pick-quick-btn locked" aria-disabled="true">🔒 ${esc(T.soldOut)}</span>`
+          : (q > 0
+            ? `<div class="mini-stepper" data-stop="1">
+                 <button type="button" data-action="quick-dec" data-id="${esc(i.id)}" aria-label="−">−</button>
+                 <span class="num">${q}</span>
+                 <button type="button" data-action="quick-add" data-id="${esc(i.id)}" aria-label="+">+</button>
+               </div>`
+            : `<button type="button" class="pick-quick-btn" data-action="quick-add" data-id="${esc(i.id)}" title="${esc(T.quickOrder)}">+ ${esc(T.quickOrder)}</button>`));
+        return `<div class="pick${soldOut ? ' is-soldout' : ''}" data-action="open" data-id="${esc(i.id)}" role="button" tabindex="0">
+          <div class="pick-media-wrap">${media(i, 'pick-img')}${badge}${soldOutBadge}</div>
           <span class="pick-title">${esc(names(i).title)}</span>
           <div class="pick-foot">
             <span class="price">${baht(i.price)}</span>
@@ -503,6 +578,9 @@
   function itemQty(i) { const c = S.cart[i.id]; return c ? c.qty : 0; }
   function addControl(i, cls) {
     if (!canOrder()) return '';
+    if (isItemUnavailable(i)) {
+      return `<span class="add ${cls} locked" title="${esc(t().soldOutBtn)}" aria-disabled="true">🔒</span>`;
+    }
     const q = itemQty(i);
     if (q > 0 && cls === '') {
       return `<span class="mini-stepper" data-stop="1">
@@ -514,7 +592,7 @@
     return `<span class="add ${cls} ${q ? 'on' : ''}" data-action="quick-add" data-id="${esc(i.id)}" title="${esc(t().add)}" aria-hidden="true">${q ? '×' + q : '+'}</span>`;
   }
   const devBadge = () => S.dev ? `<span class="dev-badge">${ICON.camera}${esc(t().editImg)}</span>` : '';
-  const itemLabel = i => { const q = itemQty(i); return names(i).title + ', ' + baht(i.price) + (q ? ' ×' + q : ''); };
+  const itemLabel = i => { const q = itemQty(i); return names(i).title + ', ' + baht(i.price) + (isItemUnavailable(i) ? ', ' + t().soldOut : '') + (q ? ' ×' + q : ''); };
 
   function skeletonHtml() {
     return `<div class="grid">${Array.from({ length: 8 }).map(() => `
@@ -536,16 +614,16 @@
     if (!list.length) { box.innerHTML = `<p class="state">${esc(T.empty)}</p>`; return; }
 
     if (layout === 'grid') {
-      box.innerHTML = `<div class="grid">${list.map(i => { const n = names(i); return `
-        <button type="button" class="card" data-action="open" data-id="${esc(i.id)}" aria-label="${esc(itemLabel(i))}">
-          <span class="card-media">${media(i, 'card-img')}${devBadge()}</span>
+      box.innerHTML = `<div class="grid">${list.map(i => { const n = names(i), soldOut = isItemUnavailable(i); return `
+        <button type="button" class="card${soldOut ? ' is-soldout' : ''}" data-action="open" data-id="${esc(i.id)}" aria-label="${esc(itemLabel(i))}">
+          <span class="card-media">${media(i, 'card-img')}${soldOut ? `<span class="soldout-badge">${esc(T.soldOut)}</span>` : ''}${devBadge()}</span>
           <span class="card-body"><span class="card-title">${esc(n.title)}</span><span class="sub">${esc(n.sub)}</span>
           <span class="card-foot"><span class="price">${baht(i.price)}</span>${addControl(i, '')}</span></span>
         </button>`; }).join('')}</div>`;
     } else if (layout === 'list') {
-      box.innerHTML = `<div class="list">${list.map(i => { const n = names(i); return `
-        <button type="button" class="row" data-action="open" data-id="${esc(i.id)}" aria-label="${esc(itemLabel(i))}">
-          <span class="row-text"><span class="kicker">${esc(catLabel(i.desc))}</span><span class="row-title">${esc(n.title)}</span>
+      box.innerHTML = `<div class="list">${list.map(i => { const n = names(i), soldOut = isItemUnavailable(i); return `
+        <button type="button" class="row${soldOut ? ' is-soldout' : ''}" data-action="open" data-id="${esc(i.id)}" aria-label="${esc(itemLabel(i))}">
+          <span class="row-text"><span class="kicker">${esc(catLabel(i.desc))}</span><span class="row-title">${esc(n.title)}${soldOut ? `<span class="soldout-badge inline">${esc(T.soldOut)}</span>` : ''}</span>
           <span class="sub">${esc(n.sub)}</span><span class="price">${baht(i.price)}</span></span>
           <span class="row-media">${media(i, 'row-img')}${addControl(i, 'float')}${devBadge()}</span>
         </button>`; }).join('')}</div>`;
@@ -555,13 +633,13 @@
       const qn = i => itemQty(i) ? ' · ×' + itemQty(i) : '';
       box.innerHTML = groups.map(g => {
         const items = gm[g], hero = items.find(hasImg);
-        const rows = items.filter(i => i !== hero).map(i => { const n = names(i); return `
-          <button type="button" class="ed-row" data-action="open" data-id="${esc(i.id)}" aria-label="${esc(itemLabel(i))}">
-            <span class="leader"><span>${esc(n.title)}</span><span class="dots"></span><span class="price">${baht(i.price)}</span></span>
+        const rows = items.filter(i => i !== hero).map(i => { const n = names(i), soldOut = isItemUnavailable(i); return `
+          <button type="button" class="ed-row${soldOut ? ' is-soldout' : ''}" data-action="open" data-id="${esc(i.id)}" aria-label="${esc(itemLabel(i))}">
+            <span class="leader"><span>${esc(n.title)}${soldOut ? `<span class="soldout-badge inline">${esc(T.soldOut)}</span>` : ''}</span><span class="dots"></span><span class="price">${baht(i.price)}</span></span>
             <span class="sub it">${esc(n.sub)}${qn(i)}</span></button>`; }).join('');
-        const heroHtml = hero ? (() => { const n = names(hero); return `
-          <button type="button" class="ed-hero" data-action="open" data-id="${esc(hero.id)}" aria-label="${esc(itemLabel(hero))}">
-            ${media(hero, 'hero-img')}${devBadge()}
+        const heroHtml = hero ? (() => { const n = names(hero), soldOut = isItemUnavailable(hero); return `
+          <button type="button" class="ed-hero${soldOut ? ' is-soldout' : ''}" data-action="open" data-id="${esc(hero.id)}" aria-label="${esc(itemLabel(hero))}">
+            ${media(hero, 'hero-img')}${soldOut ? `<span class="soldout-badge">${esc(T.soldOut)}</span>` : ''}${devBadge()}
             <span class="leader"><span class="hero-title">${esc(n.title)}</span><span class="dots"></span><span class="price">${baht(hero.price)}</span></span>
             <span class="sub it">${esc(n.sub)}${qn(hero)}</span></button>`; })() : '';
         return `<section class="ed-group"><h2 class="ed-head"><span class="ed-num">${String(all.indexOf(g)).padStart(2, '0')}</span>
@@ -572,7 +650,8 @@
 
   function renderBar() {
     const n = count(), bar = $('#cartbar');
-    bar.hidden = !(S.screen === 'menu' && n > 0 && canCheckout());
+    const allowBar = ['open', 'grace', 'hours-grace'].includes(orderGate()) || !!S.slip;
+    bar.hidden = !(S.screen === 'menu' && n > 0 && allowBar);
     if (bar.hidden) return;
     $('#bar-count').textContent = t().item(n);
     $('#bar-total').textContent = baht(total());
@@ -585,11 +664,12 @@
     wrap.hidden = !i;
     syncBodyLock();
     if (!i) return;
-    const T = t(), n = names(i), inCart = !!S.cart[i.id];
+    const T = t(), n = names(i), inCart = !!S.cart[i.id], soldOut = isItemUnavailable(i);
     const modGroups = Menu.modifiersFor ? Menu.modifiersFor(i) : [];
     const modInfo = modifierExtras(i, S.dmods);
     const unit = i.price + modInfo.extraPrice;
     const cta = S.dq === 0 ? T.remove : inCart ? T.update : T.add;
+    const orderable = canOrder() && !soldOut;
 
     const modsHtml = modGroups.map(g => {
       const sel = S.dmods[g.id];
@@ -610,25 +690,27 @@
     }).join('');
 
     $('#dish-body').innerHTML = `
-      <div class="dish-media">${hasImg(i) ? media(i, 'dish-img') : `<span class="ph dish-img">${esc(i.id)} · ${esc(T.photoSoon)}</span>`}
+      <div class="dish-media${soldOut ? ' is-soldout' : ''}">${hasImg(i) ? media(i, 'dish-img') : `<span class="ph dish-img">${esc(i.id)} · ${esc(T.photoSoon)}</span>`}
+        ${soldOut ? `<span class="soldout-badge">🔒 ${esc(T.soldOut)}</span>` : ''}
         <button type="button" class="icon-btn dish-close" data-action="dish-close" aria-label="${esc(T.close)}">${ICON.close}</button></div>
       <div class="dish-info"><div class="kicker">${esc(catLabel(i.desc))}</div>
         <h2 class="dish-title" id="dish-title">${esc(n.title)}</h2>
         ${n.alts.map(a => `<div class="sub it">${esc(a)}</div>`).join('')}
         <div class="price big">${baht(unit)}</div></div>
-      ${canOrder() && modsHtml ? `<hr class="rule"><div class="dish-mods">${modsHtml}</div>` : ''}
-      ${canOrder() ? `<hr class="rule">
+      ${orderable && modsHtml ? `<hr class="rule"><div class="dish-mods">${modsHtml}</div>` : ''}
+      ${orderable ? `<hr class="rule">
       <div class="dish-notes"><div class="kicker">${esc(T.notes)}</div>
         <div class="chips">${T.quick.map((q, k) => `<button type="button" class="chip ${S.dnotes.includes(k) ? 'on' : ''}" aria-pressed="${S.dnotes.includes(k)}" data-action="dish-note" data-k="${k}">${esc(q)}</button>`).join('')}</div>
         <textarea id="dish-text" rows="2" maxlength="200" placeholder="${esc(T.notesPh)}" aria-label="${esc(T.notes)}">${esc(S.dtext)}</textarea>
         ${S.derr ? `<p class="err-text" role="alert">${esc(S.derr)}</p>` : ''}
       </div>` : ''}`;
 
-    $('#dish-foot').innerHTML = canOrder() ? `
+    $('#dish-foot').innerHTML = orderable ? `
       <div class="stepper big" role="group"><button type="button" data-action="dish-dec" aria-label="−">${ICON.minus}</button>
         <span aria-live="polite">${S.dq}</span><button type="button" data-action="dish-inc" aria-label="+">${ICON.plus}</button></div>
-      <button type="button" class="btn primary grow" data-action="dish-commit"><span>${esc(cta)}</span>${S.dq ? `<span class="num">· ${baht(unit * S.dq)}</span>` : ''}</button>` : `
-      <button type="button" class="btn primary block" disabled>${esc(closedBtnLabel())}</button>`;
+      <button type="button" class="btn primary grow" data-action="dish-commit"><span>${esc(cta)}</span>${S.dq ? `<span class="num">· ${baht(unit * S.dq)}</span>` : ''}</button>` : (soldOut && inCart ? `
+      <button type="button" class="btn outline block" data-action="line-dec" data-id="${esc(i.id)}">${esc(T.remove)}</button>` : `
+      <button type="button" class="btn primary block" disabled>${esc(soldOut ? '🔒 ' + T.soldOutBtn : closedBtnLabel())}</button>`);
   }
 
   let qrCache = { amt: null, node: null };
@@ -672,7 +754,7 @@
     if (hasBar) return [];
     const sales = S.bestsellers || {};
     return S.menu
-      .filter(i => Menu.stationOf(i) === 'BAR' && hasImg(i) && !S.cart[i.id])
+      .filter(i => Menu.stationOf(i) === 'BAR' && hasImg(i) && !S.cart[i.id] && !isItemUnavailable(i))
       .sort((a, b) => (sales[b.id] || 0) - (sales[a.id] || 0))
       .slice(0, 4);
   }
@@ -681,7 +763,8 @@
     const box = $('#checkout');
     box.hidden = S.screen !== 'checkout';
     if (box.hidden) { clearTimeout(qrTimer); return; }
-    const T = t(), m = byId(), b = bill(), tot = b.total;
+    const T = t(), m = byId(), b = bill(), tot = b.total, itemCount = count();
+    const soldOutIds = Object.keys(S.cart).filter(id => m[id] && isItemUnavailable(m[id]));
     const lineDetail = (item, c) => {
       const mod = modifierExtras(item, c.mods);
       return [...mod.labels, ...(c.notes || []).map(k => T.quick[k]), c.text].filter(Boolean).join(' · ');
@@ -689,14 +772,26 @@
     const lines = Object.entries(S.cart).filter(([id]) => m[id]).map(([id, c]) => {
       const unit = unitPriceOf(m[id], c);
       const det = lineDetail(m[id], c);
+      const soldOut = isItemUnavailable(m[id]);
       return `
-      <div class="line"><div class="line-text"><span>${esc(names(m[id]).title)}</span>
+      <div class="line"><div class="line-text"><span>${esc(names(m[id]).title)}${soldOut ? `<span class="soldout-badge inline">${esc(T.soldOut)}</span>` : ''}</span>
         ${det ? `<span class="sub it">${esc(det)}</span>` : ''}
-        ${canOrder() ? `<button type="button" class="link" data-action="line-edit" data-id="${esc(id)}">${esc(T.editNote)}</button>` : ''}</div>
+        ${canOrder() && !soldOut ? `<button type="button" class="link" data-action="line-edit" data-id="${esc(id)}">${esc(T.editNote)}</button>` : ''}</div>
         <div class="line-right"><span class="num">${baht(unit * c.qty)}</span>
           ${canOrder() ? `<div class="stepper" role="group"><button type="button" data-action="line-dec" data-id="${esc(id)}" aria-label="−">${ICON.minus}</button>
-          <span>${c.qty}</span><button type="button" data-action="line-inc" data-id="${esc(id)}" aria-label="+">${ICON.plus}</button></div>` : `<span class="num">×${c.qty}</span>`}</div></div>`;
+          <span>${c.qty}</span><button type="button" data-action="line-inc" data-id="${esc(id)}" aria-label="+"${soldOut ? ' disabled' : ''}>${ICON.plus}</button></div>` : `<span class="num">×${c.qty}</span>`}</div></div>`;
     }).join('');
+
+    const soldOutWarnHtml = soldOutIds.length ? `
+      <div class="co-warn-box" role="alert">
+        <span>⚠️ ${esc(T.soldOutCartWarn)}</span>
+        ${canOrder() ? `<button type="button" class="btn outline sm" data-action="remove-soldout">${esc(T.removeSoldOut)}</button>` : ''}
+      </div>` : '';
+
+    const remMin = canOrder() ? minutesUntilClose() : null;
+    const closingSoonHtml = (remMin != null && remMin > 0 && remMin <= 15)
+      ? `<div class="co-closing-warn" role="status">⏰ ${esc(T.closingSoonWarn(remMin, C.orderHours.close))}</div>`
+      : '';
 
     const upsells = canOrder() ? upsellSuggestions() : [];
     const upsellHtml = upsells.length ? `
@@ -740,12 +835,13 @@
     }
 
     let payPanel = '';
-    // พักรับแล้วต้องไม่มี QR ให้โอนเพิ่ม เหลือเฉพาะช่องแนบสลิปสำหรับคนที่โอนไปแล้ว
+    // พักรับ / ปิดเวลาทำการ / ปิดรอบแล้วต้องซ่อน PromptPay QR ทันทีไม่ให้สแกนโอนเพิ่ม เหลือเฉพาะช่องแนบสลิปสำหรับคนที่โอนไปแล้ว
     if (S.pay === 'qr') payPanel = `
       ${canOrder() ? `<div class="panel center"><div class="qr-band">THAI QR PAYMENT · PromptPay</div><div id="qr-slot" class="qr-slot"></div>
         <div>${esc(T.amount)} <span class="price big num">${fixed(tot)}</span> THB</div>
         <div class="sub small">${esc(T.acct)}</div>
-        <button type="button" class="btn outline block" data-action="save-qr">${ICON.download}${esc(T.saveQr)}</button></div>` : ''}
+        <button type="button" class="btn outline block" data-action="save-qr">${ICON.download}${esc(T.saveQr)}</button></div>`
+        : `<div class="after-hours-box" role="status">🌙 ${esc(closedMsg())}</div>`}
       <div class="slip"><div class="slip-head"><span class="tag">${esc(T.afterPay)}</span>${esc(T.slip)}</div>
         <label class="slip-drop ${S.slip ? 'has' : ''}">
           ${S.slip ? `<img src="${esc(S.slip.url)}" alt="" class="slip-thumb"><span class="slip-name"><span>${esc(S.slip.name)}</span><span class="link">${esc(T.change)}</span></span><span class="ok">${ICON.check}</span>`
@@ -773,14 +869,28 @@
       </div>`;
     else payPanel = `<div class="panel center"><p>${esc(T.storeMsg)}</p><div>${esc(T.amount)}: <span class="price big num">${fixed(tot)}</span> THB</div></div>`;
 
-    const placeable = canOrder() || canSubmitPaid();
-    const closedLink = S.gate === 'hours'
-      ? `<a href="${esc(C.promoWebsiteUrl || 'https://www.manabkk.com')}" target="_blank" rel="noopener">${esc(C.promoWebsiteLabel || 'www.manabkk.com')} →</a>`
-      : `<a href="tel:${esc(C.storePhone || '0958577819')}">${esc('📞 ' + (C.storePhoneDisplay || C.storePhone))}</a>`;
+    const isAfterHoursReport = canReportAfterHoursSlip();
+    const unpaidBlockedBySoldOut = soldOutIds.length > 0 && !(S.pay === 'qr' && !!S.slip);
+    const placeable = !unpaidBlockedBySoldOut && itemCount > 0 && (canOrder() || canSubmitPaid());
+    const closedLink = `<a href="tel:${esc(C.storePhone || '0958577819')}">${esc('📞 ' + (C.storePhoneDisplay || C.storePhone))}</a>`;
+    const itemsSectionHtml = itemCount > 0 ? `
+        <section><div class="sec-head"><span class="kicker">${esc(T.orderItems)}</span><span class="sub">${esc(T.item(itemCount))}</span></div>
+          ${soldOutWarnHtml}
+          ${lines}
+          ${billRowsHtml(b, T)}
+          ${b.serviceChargePercent === 0 ? promoSavedHtml(b.subtotal, T) : ''}
+          <p class="sub small price-note">${esc(priceNoteText(T))}</p></section>`
+      : `<section><div class="kicker">${esc(T.afterHoursOptionalItems)}</div></section>`;
+
+    const actionButtonHtml = isAfterHoursReport
+      ? `<button type="button" class="btn primary block lg" data-action="send-after-hours-slip" ${S.sending ? 'disabled aria-busy="true"' : ''}>${esc(S.sending ? T.sending : '🧾 ' + T.afterHoursSendSlipBtn)}</button>`
+      : `<button type="button" class="btn primary block lg" data-action="place" ${(S.sending || !placeable) ? 'disabled' : ''} ${S.sending ? 'aria-busy="true"' : ''}>${esc(S.sending ? T.sending : (unpaidBlockedBySoldOut ? '🔒 ' + T.soldOutBtn : (!placeable ? closedBtnLabel() : T.place + ' · ' + baht(tot))))}</button>`;
+
     box.innerHTML = `
       <header class="sub-hdr"><button type="button" class="icon-btn" data-action="go-menu" aria-label="${esc(T.back)}">${ICON.left}</button>
         <h1 class="sub-title">${esc(T.yourOrder)}</h1><div class="langs" data-lang-switch></div></header>
       <div class="co-body">
+        ${closingSoonHtml}
         ${promoStripHtml(T, Pricing.serviceChargeWaiverAt(new Date()))}
         <section><div class="kicker">${esc(T.deliverTo)}</div>
           <div class="panel">
@@ -792,22 +902,18 @@
             <label class="field"><span class="lbl">${esc(T.phone)}</span>
               <input id="phone" type="tel" value="${esc(S.phone)}" placeholder="${esc(T.phonePh)}" autocomplete="tel" maxlength="20" required></label>
           </div></section>
-        <section><div class="sec-head"><span class="kicker">${esc(T.orderItems)}</span><span class="sub">${esc(T.item(count()))}</span></div>
-          ${lines}
-          ${billRowsHtml(b, T)}
-          ${b.serviceChargePercent === 0 ? promoSavedHtml(b.subtotal, T) : ''}
-          <p class="sub small price-note">${esc(priceNoteText(T))}</p></section>
+        ${itemsSectionHtml}
         ${upsellHtml}
-        <section><div class="kicker">${esc(T.payment)}</div><div class="pay-opts" role="radiogroup" aria-label="${esc(T.payment)}">${payOpts}</div></section>
+        ${canOrder() ? `<section><div class="kicker">${esc(T.payment)}</div><div class="pay-opts" role="radiogroup" aria-label="${esc(T.payment)}">${payOpts}</div></section>` : ''}
         ${payPanel}
       </div>
       <footer class="co-foot">
         <p class="err-text" role="alert" ${S.err ? '' : 'hidden'}>${esc(S.err)}</p>
         ${!canOrder() ? `<div class="co-closed-note" role="status"><span>${esc(closedMsg())}</span> ${closedLink}</div>` : ''}
-        <button type="button" class="btn primary block lg" data-action="place" ${(S.sending || !placeable) ? 'disabled' : ''} ${S.sending ? 'aria-busy="true"' : ''}>${esc(S.sending ? T.sending : (!placeable ? closedBtnLabel() : T.place + ' · ' + baht(tot)))}</button>
+        ${actionButtonHtml}
       </footer>`;
     renderHeader();
-    if (S.pay === 'qr') mountQrIntoSlot(tot);
+    if (S.pay === 'qr' && canOrder()) mountQrIntoSlot(tot);
   }
 
   function receiptData() {
@@ -871,24 +977,38 @@
       };
     });
 
+    const displayItems = (Array.isArray(r.editedItems) && r.editedItems.length)
+      ? r.editedItems.map(it => ({
+        label: String(it.name || '') + (it.quantity ? ' ×' + it.quantity : ''),
+        note: '',
+        station: String(it.station || 'KITCHEN').toUpperCase(),
+        amount: ''
+      }))
+      : r.items.map(i => ({
+        label: itemDisplayName(i).title + ' ×' + i.qty,
+        note: itemNoteLocal(i),
+        station: String(i.station || Menu.stationOf(i.item)).toUpperCase(),
+        amount: fixed(i.price * i.qty)
+      }));
+
+    const stLow = String(r.liveStatus || 'Pending').toLowerCase();
+    const acceptedFoot = r.pay === 'delivery' ? T.footDelivery : r.pay === 'card' ? T.footCard : r.pay === 'store' ? T.footStore : r.pay === 'alipay' ? T.footAli : (r.slipFailed ? T.footQrShowSlip : T.footQr);
+
     return {
       orderId: r.orderId, room: r.room, name: r.name, phone: r.phone || '',
       timeStr: new Intl.DateTimeFormat(S.lang === 'zh' ? 'zh-CN' : S.lang === 'th' ? 'th-TH' : 'en-GB', {
         dateStyle: 'medium', timeStyle: 'short', timeZone: C.orderHours.timeZone
       }).format(r.time instanceof Date ? r.time : new Date(r.time)),
-      items: r.items.map(i => ({
-        label: itemDisplayName(i).title + ' ×' + i.qty,
-        note: itemNoteLocal(i),
-        station: String(i.station || Menu.stationOf(i.item)).toUpperCase(),
-        amount: fixed(i.price * i.qty)
-      })),
+      items: displayItems,
       bill: r.subtotal == null ? null : { subtotal: r.subtotal, serviceCharge: r.serviceCharge, serviceChargePercent: r.serviceChargePercent, vat: r.vat, total: r.total },
       queueNo: r.queueNo || '',
       liveStatus: r.liveStatus || 'Pending',
       cancelReason: r.cancelReason || '',
+      editVersion: Number(r.editVersion) || 0,
+      editNote: r.editNote || '',
       total: fixed(r.total), totalLabel: (r.pay === 'store' || r.pay === 'card' || r.pay === 'alipay' || r.pay === 'delivery') ? T.dueLabel : T.totalLabel,
       payText: r.pay === 'delivery' ? T.payDelivery : r.pay === 'card' ? T.payCard : r.pay === 'store' ? T.payStore : r.pay === 'alipay' ? T.payAli : T.payQr,
-      foot: r.pay === 'delivery' ? T.footDelivery : r.pay === 'card' ? T.footCard : r.pay === 'store' ? T.footStore : r.pay === 'alipay' ? T.footAli : (r.slipFailed ? T.footQrShowSlip : T.footQr),
+      foot: stLow === 'pending' ? T.footPending : acceptedFoot,
       stationSlips,
       totalSlips
     };
@@ -905,11 +1025,28 @@
       const res = await fetch(url, { cache: 'no-store' });
       const j = await res.json();
       if (!j || j.status !== 'success' || !j.order || !S.rc || S.rc.orderId !== j.order.orderId) return;
-      const changed = S.rc.liveStatus !== j.order.status || S.rc.queueNo !== (j.order.queueNo || '') || S.rc.cancelReason !== (j.order.cancelReason || '');
+      const nextEditVer = Number(j.order.editVersion) || 0;
+      const changed = S.rc.liveStatus !== j.order.status
+        || S.rc.queueNo !== (j.order.queueNo || '')
+        || S.rc.cancelReason !== (j.order.cancelReason || '')
+        || (Number(S.rc.editVersion) || 0) !== nextEditVer;
       S.rc.liveStatus = j.order.status || 'Pending';
       S.rc.queueNo = j.order.queueNo || '';
       S.rc.acceptedAt = j.order.acceptedAt || '';
       S.rc.cancelReason = j.order.cancelReason || '';
+      if (nextEditVer > 0) {
+        S.rc.editVersion = nextEditVer;
+        S.rc.editNote = String(j.order.editNote || '');
+        if (Array.isArray(j.order.items) && j.order.items.length) S.rc.editedItems = j.order.items;
+        const pNum = Number(String(j.order.price || '').replace(/,/g, ''));
+        if (Number.isFinite(pNum) && pNum >= 0) S.rc.total = pNum;
+        const subNum = Number(String(j.order.subtotal || '').replace(/,/g, ''));
+        const scNum = Number(String(j.order.serviceCharge || '').replace(/,/g, ''));
+        const vatNum = Number(String(j.order.vat || '').replace(/,/g, ''));
+        if (Number.isFinite(subNum) && j.order.subtotal !== '') S.rc.subtotal = subNum;
+        if (Number.isFinite(scNum) && j.order.serviceCharge !== '') S.rc.serviceCharge = scNum;
+        if (Number.isFinite(vatNum) && j.order.vat !== '') S.rc.vat = vatNum;
+      }
       if (changed) {
         saveOrderHistory(S.rc);
         renderReceipt();
@@ -930,8 +1067,39 @@
 
   function renderReceipt() {
     const box = $('#receipt');
-    box.hidden = !(S.screen === 'receipt' && S.rc);
+    const showingAfterHours = S.screen === 'receipt' && !S.rc && !!S.afterHoursReport;
+    box.hidden = !(S.screen === 'receipt' && (S.rc || S.afterHoursReport));
     if (box.hidden) { stopOrderStatusPoll(); return; }
+    if (showingAfterHours) {
+      stopOrderStatusPoll();
+      const T = t(), rep = S.afterHoursReport;
+      box.classList.remove('has-station-slips');
+      box.innerHTML = `
+        <div class="rc-top">
+          <button type="button" class="icon-btn" data-action="order-more" aria-label="${esc(T.back)}">${ICON.left}</button>
+          <div class="langs" data-lang-switch></div>
+        </div>
+        <div class="rc-hero">
+          <div class="rc-check">${ICON.check}</div>
+          <h1 class="rc-title">${esc(T.afterHoursSlipSentTitle)}</h1>
+          <div class="sub">${esc(T.afterHoursRefNo)} <strong class="num">${esc(rep.reportId)}</strong> · ${esc(T.room)} ${esc(rep.room)}</div>
+        </div>
+        <div class="after-hours-box" role="status">${esc(T.afterHoursSlipSentDesc(rep.reportId))}</div>
+        <div class="panel">
+          <div class="kv"><span>${esc(T.afterHoursRefNo)}</span><strong class="num">${esc(rep.reportId)}</strong></div>
+          <div class="kv"><span>${esc(T.roomL.replace(/\s*\*$/, ''))}</span><strong>${esc(rep.room)}</strong></div>
+          ${rep.name ? `<div class="kv"><span>${esc(T.guestR)}</span><strong>${esc(rep.name)}</strong></div>` : ''}
+          ${rep.phone ? `<div class="kv"><span>${esc(T.phoneR)}</span><strong class="num">${esc(rep.phone)}</strong></div>` : ''}
+          ${rep.total > 0 ? `<div class="kv"><span>${esc(T.totalLabel)}</span><strong class="num">${fixed(rep.total)} THB</strong></div>` : ''}
+        </div>
+        <div class="rc-actions">
+          <a href="tel:${esc(C.storePhone || '0958577819')}" class="btn outline grow" style="text-decoration:none">📞 ${esc(C.storePhoneDisplay || C.storePhone)}</a>
+          <button type="button" class="btn primary grow" data-action="order-more">${esc(T.back)}</button>
+        </div>`;
+      renderHeader();
+      return;
+    }
+
     syncOrderStatusPoll();
     const T = t(), d = receiptData();
     box.classList.toggle('has-station-slips', d.stationSlips.length > 0);
@@ -1010,6 +1178,7 @@
       <div class="rc-hero"><div class="rc-check">${ICON.check}</div><h1 class="rc-title">${esc(T.received)}</h1>
         <div class="sub">${esc(T.orderNo)} <strong class="num">${esc(d.orderId)}</strong> · ${esc(T.room)} ${esc(d.room)}</div></div>
       ${liveBannerHtml}
+      ${d.editVersion > 0 ? `<div class="rc-edited-note">✏️ ${esc(T.orderEditedBanner(d.editVersion, d.editNote))}</div>` : ''}
       <ol class="panel steps">${steps}</ol>
       <p class="sub small center rc-step-hint">${esc(T.stepHint)}</p>
       <div class="panel slip-receipt print-slip customer-slip" data-slip="customer">
@@ -1455,19 +1624,30 @@
   }
   window.addEventListener('popstate', () => {
     const h = location.hash.slice(1);
-    const target = h === 'checkout' && count() && canCheckout() ? 'checkout' : h === 'receipt' && S.rc ? 'receipt' : 'menu';
+    const target = h === 'checkout' && (count() || (!canOrder() && S.pay === 'qr')) && canCheckout()
+      ? 'checkout'
+      : h === 'receipt' && (S.rc || S.afterHoursReport) ? 'receipt' : 'menu';
     S.dish = null; S.shopOpen = false; S.ordersOpen = false;
     go(target);
   });
 
   function setQty(id, q) {
-    if (orderGate() !== 'open') { syncOrderGate(); return; }
-    if (q <= 0) delete S.cart[id];
-    else S.cart[id] = { ...(S.cart[id] || { notes: [], text: '', mods: {} }), qty: q };
+    if (orderGate() !== 'open' && q > 0) { syncOrderGate(); return; }
+    const item = byId()[id];
+    if (q > 0 && item && isItemUnavailable(item)) {
+      toast(t().soldOutToast);
+      return;
+    }
+    if (q <= 0) {
+      delete S.cart[id];
+      if (S.dish === id) S.dish = null;
+    } else {
+      S.cart[id] = { ...(S.cart[id] || { notes: [], text: '', mods: {} }), qty: q };
+    }
     S.pendingOrderId = null;
     picksKey = '';
     saveCart();
-    if (S.screen === 'checkout' && !count()) go('menu', 'replace');
+    if (S.screen === 'checkout' && !count() && canOrder()) go('menu', 'replace');
     else render();
   }
   function openDish(id) {
@@ -1481,8 +1661,13 @@
     setTimeout(() => { const b = $('#dish .dish-close'); if (b) b.focus({ preventScroll: true }); }, 30);
   }
   function commitDish() {
-    if (orderGate() !== 'open') { syncOrderGate(); toast(closedMsg()); return; }
+    if (orderGate() !== 'open' && S.dq > 0) { syncOrderGate(); toast(closedMsg()); return; }
     const item = byId()[S.dish];
+    if (S.dq > 0 && item && isItemUnavailable(item)) {
+      toast(t().soldOutToast);
+      renderDish();
+      return;
+    }
     if (S.dq > 0 && item && Menu.modifiersFor) {
       const reqMissing = Menu.modifiersFor(item).find(g => {
         if (!g.required) return false;
@@ -1501,7 +1686,7 @@
     S.dish = null; S.derr = ''; S.pendingOrderId = null;
     picksKey = '';
     saveCart();
-    if (S.screen === 'checkout' && !count()) go('menu', 'replace');
+    if (S.screen === 'checkout' && !count() && canOrder()) go('menu', 'replace');
     else render();
   }
 
@@ -1556,7 +1741,11 @@
   async function placeOrder() {
     const T = t();
     if (S.sending) return;
-    if (orderGate() !== 'open' && !canSubmitPaid()) { syncOrderGate(); S.err = ''; renderCheckout(); return; }
+    const gate = orderGate();
+    if (gate !== 'open' && !canSubmitPaid()) {
+      if (canReportAfterHoursSlip()) return submitAfterHoursSlip();
+      syncOrderGate(); S.err = ''; renderCheckout(); return;
+    }
     if (!S.room.trim()) { S.err = T.needRoom; renderCheckout(); $('#room').focus(); return; }
     if (!S.phone.trim()) { S.err = T.needPhone; renderCheckout(); $('#phone').focus(); return; }
     if (S.pay === 'qr' && !S.slip) { S.err = T.needSlip; renderCheckout(); return; }
@@ -1577,10 +1766,16 @@
       };
     });
     if (!items.length) { S.err = T.selectOne; renderCheckout(); return; }
+    if (items.some(it => isItemUnavailable(it.item)) && !(S.pay === 'qr' && S.slip)) {
+      S.err = T.soldOutCartWarn;
+      renderCheckout();
+      return;
+    }
+
     const b = bill(), tot = b.total, room = S.room.trim(), name = S.name.trim(), phone = S.phone.trim();
     const orderId = S.pendingOrderId || (S.pendingOrderId = newOrderId());
 
-    // 100% compatible with live OrderSystem.gs v26: embeds phone inside `name` so Sheet, KDS & printed slips show Phone immediately!
+    // 100% compatible with live OrderSystem.gs v26+: embeds phone inside `name` so Sheet, KDS & printed slips show Phone immediately!
     const payload = {
       source: 'HOTEL',
       room: room,
@@ -1590,7 +1785,9 @@
       menu: items.map(i => `${i.name} (x${i.qty})` + (i.note ? ` [${i.note}]` : '')).join(', '),
       items: items.map(i => ({ id: i.id, name: i.name, quantity: i.qty, price: i.price, note: i.note, station: i.station })),
       price: tot, subtotal: b.subtotal, serviceCharge: b.serviceCharge, serviceChargePercent: b.serviceChargePercent, vat: b.vat,
-      orderId, payment: C.payBackend[S.pay]
+      orderId, payment: C.payBackend[S.pay],
+      enforceHours: true,
+      afterHoursPaid: gate === 'hours-grace'
     };
 
     S.sending = true; S.err = ''; renderCheckout();
@@ -1598,9 +1795,6 @@
     try {
       if (S.pay === 'qr' && S.slip && S.slip.file) {
         payload.slip = { data: await compressImage(S.slip.file), mime: 'image/jpeg' };
-      }
-      if (orderGate() !== 'open' && !canSubmitPaid()) {
-        S.sending = false; syncOrderGate(); renderCheckout(); return;
       }
       result = await sendOrder(payload);
     } catch (e) {
@@ -1614,9 +1808,37 @@
       renderCheckout();
       return;
     }
+    if (result && result.code === 'items_unavailable') {
+      if (Array.isArray(result.unavailableMenuIds)) {
+        S.unavailableIds = new Set(result.unavailableMenuIds);
+        S.unavailableLoaded = true;
+        picksKey = '';
+      }
+      S.err = T.soldOutCartWarn;
+      renderCheckout();
+      return;
+    }
+    if (result && result.code === 'hours_closed') {
+      syncOrderGate();
+      S.err = T.closedOrderBlocked(orderHoursLabel());
+      renderCheckout();
+      return;
+    }
     if (!result || result.status !== 'success') {
       S.err = T.sendFail + (result && result.message ? ' (' + result.message + ')' : '');
       renderCheckout();
+      return;
+    }
+
+    // กรณีโอนตอนร้านปิดแล้วหรือปิดรอบการขายแล้ว เซิร์ฟเวอร์จะบันทึกสลิปไว้ในแท็บ After-Hours Paid Slips แทนการส่งเข้าครัว
+    if (result.afterHoursSlip === true) {
+      if (S.slip) URL.revokeObjectURL(S.slip.url);
+      S.rc = null;
+      S.afterHoursReport = { reportId: result.reportId || orderId, room, name, phone, total: tot, time: new Date(), items };
+      S.cart = {}; S.slip = null; S.slipInfo = null; S.pendingOrderId = null; S.err = '';
+      picksKey = '';
+      saveCart();
+      go('receipt', 'replace');
       return;
     }
 
@@ -1626,8 +1848,62 @@
     store.set('localStorage', LOCAL_SALES_KEY, localSales);
 
     if (S.slip) URL.revokeObjectURL(S.slip.url);
-    S.rc = { orderId, room, name, phone, items, total: tot, subtotal: b.subtotal, serviceCharge: b.serviceCharge, serviceChargePercent: b.serviceChargePercent, vat: b.vat, time: new Date(), pay: S.pay, slipFailed: result.slip === 'failed', liveStatus: 'Pending', queueNo: '', cancelReason: '' };
+    S.afterHoursReport = null;
+    S.rc = { orderId, room, name, phone, items, total: tot, subtotal: b.subtotal, serviceCharge: b.serviceCharge, serviceChargePercent: b.serviceChargePercent, vat: b.vat, time: new Date(), pay: S.pay, slipFailed: result.slip === 'failed', liveStatus: 'Pending', queueNo: '', cancelReason: '', editVersion: 0, editNote: '' };
     saveOrderHistory(S.rc);
+    S.cart = {}; S.slip = null; S.slipInfo = null; S.pendingOrderId = null; S.err = '';
+    picksKey = '';
+    saveCart();
+    go('receipt', 'replace');
+  }
+
+  async function submitAfterHoursSlip() {
+    const T = t();
+    if (S.sending) return;
+    if (!S.room.trim()) { S.err = T.needRoom; renderCheckout(); $('#room').focus(); return; }
+    if (!S.phone.trim()) { S.err = T.needPhone; renderCheckout(); $('#phone').focus(); return; }
+    if (!S.slip || !S.slip.file) { S.err = T.needSlip; renderCheckout(); return; }
+
+    const m = byId(), EN = I18N.en;
+    const items = Object.entries(S.cart).filter(([id]) => m[id]).map(([id, c]) => {
+      const modInfo = modifierExtras(m[id], c.mods);
+      const unit = m[id].price + modInfo.extraPrice;
+      const enNote = [...modInfo.labelsEn, ...(c.notes || []).map(k => EN.quick[k]), c.text].filter(Boolean).join(', ');
+      return { id, name: m[id].name, quantity: c.qty, price: unit, note: enNote, station: Menu.stationOf ? Menu.stationOf(m[id]) : 'KITCHEN' };
+    });
+    const b = bill(), tot = items.length ? b.total : 0;
+    const room = S.room.trim(), name = S.name.trim(), phone = S.phone.trim();
+    const reportId = S.pendingOrderId || (S.pendingOrderId = 'AH-' + newOrderId());
+
+    S.sending = true; S.err = ''; renderCheckout();
+    let result;
+    try {
+      const slipData = await compressImage(S.slip.file);
+      result = await sendOrder({
+        action: 'reportAfterHoursSlip',
+        reportId,
+        roomNumber: room,
+        name: phone ? `${name} (${phone})` : name,
+        phone,
+        items,
+        price: tot > 0 ? tot : '',
+        note: S.todayClosed ? 'ลูกค้าโอนเงินหลังปิดรอบการขาย' : 'ลูกค้าโอนเงินตอนร้านปิดแล้ว',
+        slip: { data: slipData, mime: 'image/jpeg' }
+      });
+    } catch (e) {
+      console.error('After-hours slip submit failed:', e);
+      result = { status: 'error', message: e.message };
+    }
+    S.sending = false;
+    if (!result || result.status !== 'success') {
+      S.err = T.sendFail + (result && result.message ? ' (' + result.message + ')' : '');
+      renderCheckout();
+      return;
+    }
+
+    if (S.slip) URL.revokeObjectURL(S.slip.url);
+    S.rc = null;
+    S.afterHoursReport = { reportId: result.reportId || reportId, room, name, phone, total: tot, time: new Date(), items };
     S.cart = {}; S.slip = null; S.slipInfo = null; S.pendingOrderId = null; S.err = '';
     picksKey = '';
     saveCart();
@@ -1792,8 +2068,9 @@
         const o = S.history[Number(b.dataset.idx)];
         const m = byId();
         if (o && Array.isArray(o.items)) {
+          let added = 0;
           o.items.forEach(i => {
-            if (!m[i.id]) return;
+            if (!m[i.id] || isItemUnavailable(m[i.id])) return;
             const prev = S.cart[i.id];
             S.cart[i.id] = {
               qty: (prev ? prev.qty : 0) + i.qty,
@@ -1801,8 +2078,10 @@
               text: i.text || '',
               mods: i.mods ? JSON.parse(JSON.stringify(i.mods)) : {}
             };
+            added++;
           });
-          S.ordersOpen = false; picksKey = ''; saveCart(); render(); toast(T.reordered);
+          S.ordersOpen = false; picksKey = ''; saveCart(); render();
+          toast(added ? T.reordered : T.soldOutToast);
         }
         break;
       }
@@ -1821,6 +2100,7 @@
         if (orderGate() !== 'open') { syncOrderGate(); toast(closedMsg()); break; }
         const item = byId()[id];
         if (!item) break;
+        if (isItemUnavailable(item)) { toast(T.soldOutToast); break; }
         const needsReq = !S.cart[id] && Menu.modifiersFor && Menu.modifiersFor(item).some(g => g.required);
         if (needsReq) { openDish(id); break; }
         setQty(id, itemQty(item) + 1);
@@ -1863,6 +2143,23 @@
       case 'line-inc': setQty(id, S.cart[id].qty + 1); break;
       case 'line-dec': setQty(id, S.cart[id].qty - 1); break;
       case 'line-edit': openDish(id); break;
+      case 'remove-soldout': {
+        const m = byId();
+        Object.keys(S.cart).forEach(cid => { if (m[cid] && isItemUnavailable(m[cid])) delete S.cart[cid]; });
+        S.pendingOrderId = null; S.err = ''; picksKey = '';
+        saveCart();
+        if (S.screen === 'checkout' && !count() && canOrder()) go('menu', 'replace');
+        else render();
+        break;
+      }
+      case 'open-after-hours-slip':
+        S.pay = 'qr'; S.err = '';
+        go('checkout', 'push');
+        refreshIntake();
+        break;
+      case 'send-after-hours-slip':
+        submitAfterHoursSlip();
+        break;
       case 'pay': S.pay = b.dataset.v; S.err = ''; renderCheckout(); break;
       case 'retry-qr': S.qrRetry = 0; mountQrIntoSlot(total()); break;
       case 'save-qr': {
@@ -1875,7 +2172,7 @@
       case 'save-receipt': saveReceiptImage(); break;
       case 'print-receipt': printReceiptSlips('all'); break;
       case 'print-one': printReceiptSlips(b.dataset.slip); break;
-      case 'order-more': S.rc = null; menuScrollY = 0; go('menu', 'replace'); break;
+      case 'order-more': S.rc = null; S.afterHoursReport = null; menuScrollY = 0; go('menu', 'replace'); break;
       case 'dev-save': saveAllPhotos(); break;
       case 'dev-history': openHistoricalOrder(); break;
       case 'dev-add-menu': openAddMenu(); break;

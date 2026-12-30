@@ -456,6 +456,79 @@ class PrinterBridgeTests(unittest.TestCase):
         loaded = bridge.load_config(bom_cfg, allow_example_fallback=False)
         self.assertEqual(loaded["listenPort"], 8787)
 
+    def test_pending_orders_never_print_even_if_config_disables_flag(self):
+        prev_only = bridge.CONFIG.get("printOnlyAccepted")
+        prev_statuses = bridge.CONFIG.get("printOnStatuses")
+        try:
+            bridge.CONFIG["printOnlyAccepted"] = False
+            bridge.CONFIG["printOnStatuses"] = ["pending", "preparing"]
+            pending_order = dict(self.order, orderId="PEND-LOCK-1", status="Pending")
+            self.assertIn("pending", bridge.SKIP_STATUSES)
+            with (
+                patch.dict(os.environ, {"MANA_KDS_ACTION_TOKEN": "test-token"}),
+                patch.object(bridge, "api_get_orders", return_value={"status": "success", "orders": [pending_order]}),
+                patch.object(bridge, "print_route") as print_mock,
+            ):
+                bridge.poll_once()
+            self.assertEqual(print_mock.call_count, 0)
+        finally:
+            bridge.CONFIG["printOnlyAccepted"] = prev_only
+            bridge.CONFIG["printOnStatuses"] = prev_statuses
+
+    def test_amended_order_prints_banner_and_reprints_once_per_edit_version(self):
+        edited_v1 = dict(
+            self.order,
+            orderId="MN-EDIT-1",
+            status="Preparing",
+            editVersion=1,
+            editNote="เปลี่ยนเป็นข้าวผัดปูแทน",
+            editedAt=self.future_iso,
+        )
+        job_k = bridge.escpos_job(edited_v1, "KITCHEN").decode("cp874", "replace")
+        self.assertIn("แก้ไขออเดอร์ครั้งที่ 1", job_k)
+        self.assertIn("หมายเหตุแก้ไข: เปลี่ยนเป็นข้าวผัดปูแทน", job_k)
+        job_r = bridge.escpos_job(edited_v1, "RECEIPT").decode("cp874", "replace")
+        self.assertIn("(AMENDED)", job_r)
+
+        printed_keys = []
+
+        def fake_print(order, route, items=None):
+            printed_keys.append((bridge.ledger_order_key(order), route))
+
+        with (
+            patch.dict(os.environ, {"MANA_KDS_ACTION_TOKEN": "test-token"}),
+            patch.object(bridge, "api_get_orders", return_value={"status": "success", "orders": [edited_v1]}),
+            patch.object(bridge, "print_route", side_effect=fake_print),
+            patch.object(bridge, "api_mark_printed"),
+        ):
+            bridge.poll_once()
+            bridge.poll_once()
+        self.assertEqual(len(printed_keys), 4)
+        self.assertTrue(all(k == "MN-EDIT-1#v1" for k, _ in printed_keys))
+
+        edited_v2 = dict(edited_v1, editVersion=2, printed="")
+        printed_keys.clear()
+        with (
+            patch.dict(os.environ, {"MANA_KDS_ACTION_TOKEN": "test-token"}),
+            patch.object(bridge, "api_get_orders", return_value={"status": "success", "orders": [edited_v2]}),
+            patch.object(bridge, "print_route", side_effect=fake_print),
+            patch.object(bridge, "api_mark_printed"),
+        ):
+            bridge.poll_once()
+        self.assertEqual(len(printed_keys), 4)
+        self.assertTrue(all(k == "MN-EDIT-1#v2" for k, _ in printed_keys))
+
+    def test_order_is_after_start_checks_edited_at(self):
+        previous = bridge.CONFIG.pop("startAfter", None)
+        try:
+            old_created = "2020-01-01T00:00:00Z"
+            future_edit = bridge.BRIDGE_STARTED_AT.replace(year=bridge.BRIDGE_STARTED_AT.year + 1).isoformat()
+            self.assertFalse(bridge.order_is_after_start({"createdAt": old_created}))
+            self.assertTrue(bridge.order_is_after_start({"createdAt": old_created, "editedAt": future_edit}))
+        finally:
+            if previous is not None:
+                bridge.CONFIG["startAfter"] = previous
+
 
 if __name__ == "__main__":
     unittest.main()
