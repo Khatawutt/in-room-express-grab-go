@@ -2597,6 +2597,16 @@ function updateStatus_(sheet, data) {
   if (activeStatuses.some(current => allowedPrevious.indexOf(current) < 0)) {
     throw new Error('Order status has changed; refresh the queue and try again');
   }
+  // คิวจองปิดเป็น "มาถึงแล้ว" ก่อนวันนัดไม่ได้ (กันจอที่ยังไม่รีเฟรชและการกดผิด)
+  if (status === 'Completed' && source === 'RESERVATION') {
+    const first = rows[activeRowIndexes[0] - 1];
+    const meta = (map.bookingMeta == null ? null : parseBookingMeta_(first[map.bookingMeta])) || {};
+    const scheduled = map.scheduledFor == null ? '' : scheduledText_(first[map.scheduledFor]);
+    const visitDate = String(meta.iso || scheduled).slice(0, 10);
+    if (validDateKey_(visitDate) && visitDate > todayDateKey_()) {
+      throw new Error('คิวนี้นัดวันที่ ' + visitDate.split('-').reverse().join('/') + ' ยังไม่ถึงวันนัด จึงบันทึกว่ามาถึงแล้วไม่ได้ (ถ้าลูกค้าเลื่อนมาวันนี้ ให้หัวหน้างานแก้วันจองก่อน)');
+    }
+  }
 
   let queueNo = map.queueNo == null ? '' : String(rows[activeRowIndexes[0] - 1][map.queueNo] || '').trim();
   if ((status === 'Preparing' || status === 'Scheduled') && !queueNo) {
