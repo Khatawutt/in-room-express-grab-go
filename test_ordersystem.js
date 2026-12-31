@@ -658,9 +658,12 @@ const sumDate11 = dailySalesSummary_(sheet11, todayDateKey_());
 assert(sumDate11.pendingOrderCount===0&&sumDate11.scheduledOrderCount===1,'11h: booking date stored as a Date does not block closing');
 assert(getOrders_(sheet11).orders.some(o => o.scheduledFor === day11 + ' 17:00'),'11h: getOrders returns a Date as yyyy-MM-dd HH:mm');
 assert(scheduledText_('31/12/2026')==='2026-12-31'&&scheduledText_(new Date('2026-12-31T00:00:00+07:00'))==='2026-12-31','11h: d/M/yyyy text and date-only cells become ISO');
+const meta11 = future11[map11.bookingMeta];
 future11[map11.scheduledFor] = new Date(todayDateKey_() + 'T17:00:00+07:00');
+future11[map11.bookingMeta] = JSON.stringify(Object.assign({}, parseBookingMeta_(meta11), { iso: todayDateKey_(), dmy: '' }));
 assert(dailySalesSummary_(sheet11, todayDateKey_()).pendingOrderCount===1,'11h: a booking due today still blocks closing');
 future11[map11.scheduledFor] = original11;
+future11[map11.bookingMeta] = meta11;
 const close11 = closeDailySales_(sheet11, { date: todayDateKey_() });
 assert(close11.status==='success'&&close11.summary.closed,'11h: daily close succeeds while future booking is Scheduled');
 
@@ -1171,6 +1174,17 @@ global._testSpreadsheet = new SimulatedSpreadsheet([sheet19]);
 });
 assert(sheet19.data[1][8] === 'Scheduled' && sheet19.data[2][8] === 'Scheduled', '19b: blocked bookings stay Scheduled');
 assert(updateStatus_(sheet19, { orderId: 'RT-19-TODAY', status: 'Completed' }).status === 'success', '19c: a booking due today can be completed');
+// 19d: คิวที่ช่อง Scheduled For เป็นวันนี้ แต่วันนัดจริงใน bookingMeta เป็นเลขดิบของอนาคต ต้องไม่ขวางการปิดรอบ
+const serial19 = Math.round((Date.parse(isoIn19(32) + 'T00:00:00Z') - Date.UTC(1899, 11, 30)) / 86400000);
+const sheet19d = new SimulatedSheet('Reservation Queue', [head19,
+  row19('RT-19-SERIAL', 'RESERVATION', new Date(isoIn19(0) + 'T00:00:00+07:00'), JSON.stringify({ iso: isoIn19(0), dmy: String(serial19), slot: '0.4791666667' }))], 19020);
+global._testSpreadsheet = new SimulatedSpreadsheet([sheet19d]);
+const day19 = dailySalesSummary_(sheet19d, todayDateKey_());
+assert(day19.pendingOrderCount === 0 && day19.scheduledOrderCount === 1, '19d: a future booking stored with today in Scheduled For does not block the daily close');
+const [y19, m19] = todayDateKey_().split('-').map(Number);
+assert(monthlySalesSummary_(sheet19d, y19, m19).pendingOrderCount === 0, '19d: nor the monthly close');
+sheet19d.data[1][14] = JSON.stringify({ iso: isoIn19(0), slot: '19:00' });
+assert(dailySalesSummary_(sheet19d, todayDateKey_()).pendingOrderCount === 1, '19d: a booking due today still blocks the close');
 console.log('TEST 19 done. passed='+passed+' failed='+failed);
 
 console.log('TOTAL: passed='+passed+' failed='+failed);
