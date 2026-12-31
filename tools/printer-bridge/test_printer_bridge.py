@@ -249,10 +249,13 @@ class PrinterBridgeTests(unittest.TestCase):
         self.assertIn("ใบคิวจองโต๊ะ (BAR STATION)", decoded)
         self.assertIn("คิว: R-001", decoded)
         self.assertIn("T05", decoded)
-        self.assertIn("1. ชื่อ: คุณสมหญิง", decoded)
-        self.assertIn("2. โทร: 0812345678", decoded)
-        self.assertIn("3. วัน/เวลา: 23/12/2026 19:00 - 21:00", decoded)
-        self.assertIn("4. สั่งล่วงหน้า: ไม่ได้สั่งอาหารล่วงหน้า", decoded)
+        # Name, phone, booking date and time are bold and double size (same as the queue number)
+        big = decoded[decoded.index("\x1b\x45\x01\x1d\x21\x11ชื่อ:"):]
+        big = big[:big.index("\x1d\x21\x00")]
+        big_flat = re.sub(r"\s+", " ", big)
+        for text in ("ชื่อ: คุณสมหญิง", "โทร: 0812345678", "วันที่จอง: 23 ธันวาคม 2569", "เวลาจอง: 19:00 - 21:00 น."):
+            self.assertIn(text, big_flat)
+        self.assertIn("สั่งล่วงหน้า: ไม่ได้สั่งอาหารล่วงหน้า", decoded)
         self.assertIn("ใบคิวออกที่ Bar Station (BAR)", decoded)
 
         # Pre-order reservation with 📅 summary row + PIZZA item:
@@ -288,13 +291,21 @@ class PrinterBridgeTests(unittest.TestCase):
         self.assertEqual(prep_routes["PIZZA"][0]["name"], "พิซซ่ามาร์เกริต้า")
         bar_pre_decoded = bridge.escpos_job(preorder_preparing, "BAR", items=prep_routes["BAR"]).decode("cp874", "replace")
         bar_pre_flat = re.sub(r"\s+", " ", bar_pre_decoded)
-        self.assertIn("4. สั่งล่วงหน้า: สั่งอาหารล่วงหน้า (ยอด 780 THB) มัดจำ 500 THB", bar_pre_flat)
+        self.assertIn("สั่งล่วงหน้า: สั่งอาหารล่วงหน้า (ยอด 780 THB) มัดจำ 500 THB", bar_pre_flat)
         self.assertIn("1 x พิซซ่ามาร์เกริต้า", bar_pre_decoded)
         self.assertNotIn("? ห้องแอร์", bar_pre_decoded)
 
         # Hotel order ticket includes Queue H-001
         hotel_job = bridge.escpos_job(self.order, "KITCHEN").decode("cp874", "replace")
         self.assertIn("คิว: H-001", hotel_job)
+
+    def test_booking_when_reads_sheet_serial_numbers_as_thai_date_and_time(self):
+        self.assertEqual(bridge.booking_when({"dmy": "31/12/2026", "slot": "0.7916666667"}), ("31 ธันวาคม 2569", "19:00 น."))
+        self.assertEqual(bridge.booking_when({"dmy": "46419", "iso": "2026-12-31", "slot": "0.4791666667"}), ("1 กุมภาพันธ์ 2570", "11:30 น."))
+        self.assertEqual(bridge.booking_when({"iso": "2027-01-02", "slot": "17:00 - 19:00"}), ("2 มกราคม 2570", "17:00 - 19:00 น."))
+        self.assertEqual(bridge.booking_when({"dmy": "31/12/2569", "slot": ""}), ("31 ธันวาคม 2569", ""))
+        self.assertEqual(bridge.booking_when({"dmy": "31/2/2027", "slot": "ช่วงเย็น"}), ("31/2/2027", "ช่วงเย็น"))
+        self.assertEqual(bridge.booking_when(None), ("", ""))
 
     def test_resolve_printer_falls_back_to_kitchen_for_legacy_config(self):
         prev_printers = bridge.CONFIG["printers"]

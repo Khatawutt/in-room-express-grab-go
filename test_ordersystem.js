@@ -687,7 +687,7 @@ const rsvSheetMock = new SimulatedSheet('Master Database', [
   rsvHeaders,
   // Row 2: Pending pre-order booking with Drive slip in note -> enters as Pending for KDS confirmation modal
   [new Date(), 'เว็บ Web', 'RT-261223-101', 'คุณอารยา', '0811112222', '', todayIso12, '19:00 - 21:00', 4, 1, 'ห้องแอร์', 'ติดหน้าต่าง', 'รอตรวจสอบสลิป', 500, '12:15/REF101', 'รอยืนยัน', '', 'สลิป: https://drive.google.com/file/d/SLIP101/view', 'Web', 780, 'พิซซ่ามาร์เกริต้า x 1\nมัทฉะลาเต้ x 2'],
-  // Row 3: Already confirmed in sheet -> enters directly as Scheduled with R-001 queue
+  // Row 3: Already confirmed in sheet -> still enters as Pending (staff must confirm on the KDS before anything prints)
   [new Date(), 'เว็บ Web', 'RT-261223-102', 'คุณธนพล', '0822223333', '', '2027-01-20', '17:00 - 19:00', 2, 1, 'ห้องแอร์', '', 'ไม่ต้องมัดจำ', 0, '', 'ยืนยันแล้ว', '', '', 'Web', 0, ''],
   // Row 4: Cancelled booking -> skipped
   [new Date(), 'เว็บ Web', 'RT-261223-103', 'คุณยกเลิก', '0833334444', '', todayIso12, '13:00 - 15:00', 2, 1, 'ห้องแอร์', '', 'ไม่ต้องมัดจำ', 0, '', 'ยกเลิก', '', '', 'Web', 0, ''],
@@ -720,15 +720,17 @@ assert(r101&&r101.status==='Pending'&&r101.source==='RESERVATION'&&r101.slip.inc
 assert(r101.name.includes('คุณอารยา')&&r101.name.includes('0811112222'),'12d: booking includes name and phone for all KDS screens');
 assert(r101.items[0].name.includes('19:00 - 21:00')&&r101.items[0].name.includes('สั่งอาหารล่วงหน้า')&&r101.items[0].station==='BAR','12d: summary row includes booking date/time, pre-order status, and BAR station');
 assert(r101.items.length===3&&r101.items[1].station==='PIZZA'&&r101.items[2].station==='BAR','12d: pre-ordered food items parsed with stations after summary row');
-assert(r102&&r102.status==='Scheduled'&&r102.queueNo==='R-001','12e: pre-confirmed sheet booking gets Scheduled + R-001 queue');
+assert(r102&&r102.status==='Pending'&&!r102.queueNo&&!r102.acceptedAt,'12e: pre-confirmed sheet booking still waits for KDS confirmation before printing');
 assert(r102.name.includes('คุณธนพล')&&r102.name.includes('0822223333')&&r102.items[0].name.includes('20/1/2027')&&r102.items[0].name.includes('17:00 - 19:00')&&r102.items[0].name.includes('ไม่ได้สั่งอาหารล่วงหน้า'),'12e: table-only booking shows name, phone, date/time and no-preorder status');
 // Refreshing Pending bookings updates existing sheet row in-place with updated phone/slot
 rsvSheetMock.data[1][4] = '0899998888';
 rsvSheetMock.data[1][7] = '20:00 - 22:00';
 const refreshRes = doGet({ parameter: { action: 'syncReservations', refresh: '1' } });
-assert(refreshRes.status==='success'&&refreshRes.updated===1&&refreshRes.updatedCodes[0]==='RT-261223-101','12e2: refresh=1 updates pending booking row in-place');
+assert(refreshRes.status==='success'&&refreshRes.updated===2&&refreshRes.updatedCodes[0]==='RT-261223-101','12e2: refresh=1 updates pending booking row in-place');
 const r101Refreshed = getOrders_(sheet12).orders.find(o=>o.orderId==='RT-261223-101');
 assert(r101Refreshed.name.includes('0899998888')&&r101Refreshed.items[0].name.includes('20:00 - 22:00'),'12e2: refreshed pending booking reflects updated phone and slot');
+const acc102 = doPostQuiet({ postData:{ contents:JSON.stringify({ action:'acceptOrder', orderId:'RT-261223-102', targetStatus:'Scheduled', token:'test-kds-token' }) } });
+assert(acc102.status==='success'&&acc102.queueNo==='R-001'&&acc102.orderStatus==='Scheduled','12f: KDS confirmation moves the pre-confirmed booking to Scheduled + R-001');
 // Confirming RT-261223-101 on KDS assigns R-002 and writes back directly to 1T-gB3TEeho61NTtK35bBNTmsML5DL8dm7s956yqu1n8
 const acc101 = doPostQuiet({ postData:{ contents:JSON.stringify({ action:'acceptOrder', orderId:'RT-261223-101', targetStatus:'Preparing', assignedTable:'T09', token:'test-kds-token' }) } });
 assert(acc101.status==='success'&&acc101.queueNo==='R-002','12f: confirming imported booking assigns next R-002 queue');
@@ -775,6 +777,35 @@ assert(o25.bookingMeta.dmy==='23/12/2026'&&o25.bookingMeta.slot==='19:00 - 21:00
 const acc25 = doPostQuiet({ postData:{ contents:JSON.stringify({ action:'acceptOrder', orderId:'RT-261221-002', targetStatus:'Scheduled', assignedTable:'T05', token:'test-kds-token' }) } });
 assert(acc25.status==='success'&&acc25.queueNo==='R-001','12i: acceptOrder assigns R-001');
 assert(prod25Sheet.data[1][2]==='R-001'&&prod25Sheet.data[1][19]==='ยืนยันแล้ว'&&prod25Sheet.data[1][20]==='T05'&&String(prod25Sheet.data[1][21]).includes('R-001'),'12i: writes queueNo->col2, status->col19, tableNo->col20, kdsNote->col21');
+
+// 12j: Sheets ส่งวันที่/เวลาเป็นเลขดิบเมื่อช่องไม่ได้ตั้งรูปแบบไว้ (ข้อมูลจริง 31/12/2026)
+assert(normalizeBookingSlot_('0.7916666667')==='19:00'&&normalizeBookingSlot_(0.4791666667)==='11:30'&&normalizeBookingSlot_('0.5416666667')==='13:00','12j: time fractions become HH:mm');
+assert(normalizeBookingSlot_('19:00:00')==='19:00'&&normalizeBookingSlot_('7:30 PM')==='19:30'&&normalizeBookingSlot_('12:15:00 AM')==='00:15','12j: seconds and AM/PM become 24-hour HH:mm');
+assert(normalizeBookingSlot_('19:00 - 21:00')==='19:00 - 21:00'&&normalizeBookingSlot_('')===''&&normalizeBookingSlot_('ช่วงเย็น')==='ช่วงเย็น','12j: ranges and free text stay as typed');
+assert(parseReservationDate_(46419).iso==='2027-02-01'&&parseReservationDate_('46387').dmy==='31/12/2026'&&parseReservationDate_('12345').iso==='','12j: date serials become real dates');
+const serialDay = Math.round((Date.parse(todayDateKey_() + 'T00:00:00Z') - Date.UTC(1899, 11, 30)) / 86400000);
+const serialSheet = new SimulatedSheet('Master Database', [
+  prod25Headers,
+  [new Date(), 'RT-SERIAL-1', 'R-007', 'รัชโยธิน', 'เว็บ', '', serialDay + 33, 0.7916666667, 'ห้องแอร์', 'คุณ เลขดิบ', '0812345678', '', 2, 1, '', 'ไม่สั่ง', 'ไม่ต้องมัดจำ', 0, '', 'ยืนยันแล้ว', '', '', 'Web', 0, '']
+], 0);
+serialSheet.getType = () => 'GRID';
+const sheet12j = new SimulatedSheet('Orders', [], 1306309405);
+global._testSpreadsheet = new SimulatedSpreadsheet([sheet12j]);
+ensureOrderColumns_(sheet12j);
+SpreadsheetApp.openById = () => new SimulatedSpreadsheet([serialSheet]);
+doGet({ parameter: { action: 'syncReservations' } });
+const oSerial = getOrders_(sheet12j).orders[0];
+const serialIso = new Date(Date.parse(todayDateKey_() + 'T00:00:00Z') + 33 * 86400000).toISOString().slice(0, 10);
+assert(oSerial.bookingMeta.iso===serialIso&&oSerial.bookingMeta.slot==='19:00'&&oSerial.scheduledFor===serialIso+' 19:00','12j: serial date/time import as the real booking day and time, not today');
+assert(oSerial.status==='Pending'&&oSerial.queueNo==='R-007','12j: a queue number already in the booking sheet is kept while waiting for confirmation');
+// คิวเก่าที่บันทึกเลขดิบไว้แล้ว ต้องอ่านออกมาถูกโดยไม่แก้ชีต
+const queue12j = getSourceSheet_('RESERVATION', false, sheet12j), map12j = headerMap_(queue12j);
+queue12j.data[1][map12j.bookingMeta] = JSON.stringify({ iso: todayDateKey_(), dmy: '46419', slot: '0.4791666667', guests: 2 });
+queue12j.data[1][map12j.scheduledFor] = todayDateKey_();
+queue12j.data[1][map12j.menu] = '📅 วันที่ 46419 เวลา 0.4791666667 (2 ท่าน · ห้องแอร์) [การสั่งล่วงหน้า: ไม่ได้สั่งอาหารล่วงหน้า]';
+const oStored = getOrders_(sheet12j).orders[0];
+assert(oStored.bookingMeta.iso==='2027-02-01'&&oStored.bookingMeta.dmy==='1/2/2027'&&oStored.bookingMeta.slot==='11:30'&&oStored.scheduledFor==='2027-02-01 11:30','12j: raw numbers stored by older imports are corrected when read');
+assert(oStored.items[0].name.indexOf('📅 วันที่ 1/2/2027 เวลา 11:30 (')===0,'12j: the booking summary line is corrected too');
 
 SpreadsheetApp.openById = origOpenById;
 console.log('TEST 12 done. passed='+passed+' failed='+failed);
@@ -1074,14 +1105,18 @@ const realNow18 = Date.now;
 
 // 18a: 15:00 Bangkok (08:00 UTC) -> open
 Date.now = () => Date.UTC(2026, 11, 20, 8, 0, 0);
-assert(post15({ source:'HOTEL', roomNumber:'2801', name:'Day', orderId:'MN-18-OPEN', payment:'Cash', price:100, enforceHours:true, items:[{ name:'Tea', quantity:1, price:100 }] }).status==='success','18a: enforceHours allows order during 11:00-21:30 Bangkok');
+assert(post15({ source:'HOTEL', roomNumber:'2801', name:'Day', orderId:'MN-18-OPEN', payment:'Cash', price:100, enforceHours:true, items:[{ name:'Tea', quantity:1, price:100 }] }).status==='success','18a: enforceHours allows order during 11:00-21:00 Bangkok');
 
-// 18b: 21:35 Bangkok (14:35 UTC) -> grace period (21:30-21:40)
-Date.now = () => Date.UTC(2026, 11, 20, 14, 35, 0);
+// 18a2: เวลาปิดรับ 21:00 — 20:59 ยังสั่งได้, 21:10 พ้นช่วงผ่อนผันแล้ว
+const hoursAt = (h, m) => orderingHoursState_(Date.UTC(2026, 11, 20, h - 7, m, 0));
+assert(hoursAt(10,59)==='closed'&&hoursAt(11,0)==='open'&&hoursAt(20,59)==='open'&&hoursAt(21,0)==='grace'&&hoursAt(21,9)==='grace'&&hoursAt(21,10)==='closed','18a2: orders close at 21:00 with a 10-minute paid-slip grace');
+
+// 18b: 21:05 Bangkok (14:05 UTC) -> grace period (21:00-21:10)
+Date.now = () => Date.UTC(2026, 11, 20, 14, 5, 0);
 const graceUnpaid = post15({ source:'HOTEL', roomNumber:'2802', name:'LateCash', orderId:'MN-18-GRACE-CASH', payment:'Cash', price:100, enforceHours:true, items:[{ name:'Tea', quantity:1, price:100 }] });
-assert(graceUnpaid.status==='error'&&graceUnpaid.code==='hours_closed','18b: unpaid order during 21:30-21:40 grace is rejected');
+assert(graceUnpaid.status==='error'&&graceUnpaid.code==='hours_closed','18b: unpaid order during 21:00-21:10 grace is rejected');
 const gracePaid = post15({ source:'HOTEL', roomNumber:'2802', name:'LateQR', orderId:'MN-18-GRACE-QR', payment:'Thai QR', price:100, slip:slip15, enforceHours:true, items:[{ name:'Tea', quantity:1, price:100 }] });
-assert(gracePaid.status==='success'&&gracePaid.paidAfterClose===true,'18b: slip order during 10-min grace after 21:30 enters Pending with paidAfterClose flag');
+assert(gracePaid.status==='success'&&gracePaid.paidAfterClose===true,'18b: slip order during 10-min grace after 21:00 enters Pending with paidAfterClose flag');
 const kdsGrace18 = doGet({ parameter:{ action:'getOrders', skipSync:'1' } }).orders.find(o=>o.orderId==='MN-18-GRACE-QR');
 assert(kdsGrace18&&kdsGrace18.paidAfterClose===true,'18b: KDS shows paidAfterClose badge on grace slip order');
 

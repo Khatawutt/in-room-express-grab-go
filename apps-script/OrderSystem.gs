@@ -56,7 +56,7 @@ const SUPERVISOR_CANCEL_REASON_OPTIONS = [
 const PAYMENT_TIMEOUT_MS = 60 * 60 * 1000;
 const DAILY_SALES_TIMEZONE = 'Asia/Bangkok';
 const ORDERING_HOURS_OPEN_MIN = 11 * 60;
-const ORDERING_HOURS_CLOSE_MIN = 21 * 60 + 30;
+const ORDERING_HOURS_CLOSE_MIN = 21 * 60;
 const ORDERING_HOURS_GRACE_MIN = 10;
 const DAILY_CLOSING_SHEET_NAME = 'Daily Sales Closing';
 const DAILY_CLOSING_HEADERS = [
@@ -1122,8 +1122,53 @@ function reservationHeaderMap_(headers) {
   return map;
 }
 
+// Google Sheets เก็บวันที่/เวลาเป็นเลข (46387 = 31/12/2026, 0.7916666667 = 19:00)
+// ช่องที่ไม่ได้ตั้งรูปแบบวันที่/เวลาไว้จะส่งเลขดิบออกมา จึงต้องแปลงกลับก่อนใช้
+function sheetSerialDateIso_(value) {
+  const text = String(value == null ? '' : value).trim();
+  if (!/^\d{5}(\.\d+)?$/.test(text)) return '';
+  const day = Math.floor(Number(text));
+  if (day < 40000 || day > 60000) return '';
+  return new Date(Date.UTC(1899, 11, 30) + day * 86400000).toISOString().slice(0, 10);
+}
+
+// คืนรอบเวลาเป็น "HH:mm" เมื่อค่าที่ได้เป็นเลขดิบ เวลามีวินาที หรือ AM/PM ช่วงเวลาอย่าง "19:00 - 21:00" คงเดิม
+function normalizeBookingSlot_(value) {
+  if (value instanceof Date) return isNaN(value.getTime()) ? '' : Utilities.formatDate(value, DAILY_SALES_TIMEZONE, 'HH:mm');
+  const text = String(value == null ? '' : value).trim();
+  if (/^\d*\.\d+$/.test(text)) {
+    const minutes = Math.round((Number(text) % 1) * 1440) % 1440;
+    return String(Math.floor(minutes / 60)).padStart(2, '0') + ':' + String(minutes % 60).padStart(2, '0');
+  }
+  const clock = text.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(am|pm)?$/i);
+  if (!clock) return text;
+  let hour = Number(clock[1]);
+  if (clock[3]) hour = hour % 12 + (/pm/i.test(clock[3]) ? 12 : 0);
+  return String(hour).padStart(2, '0') + ':' + clock[2];
+}
+
+// คิวที่นำเข้าก่อนมีตัวแปลงนี้ยังเก็บเลขดิบไว้ใน bookingMeta จึงแปลงทุกครั้งที่อ่าน (ไม่เขียนทับชีต)
+function normalizeReservationMeta_(meta) {
+  if (!meta || typeof meta !== 'object') return meta;
+  const serialIso = sheetSerialDateIso_(meta.dmy) || sheetSerialDateIso_(meta.iso);
+  const fixed = Object.assign({}, meta, { slot: normalizeBookingSlot_(meta.slot) });
+  if (serialIso) {
+    const parsed = parseReservationDate_(serialIso);
+    fixed.iso = parsed.iso;
+    fixed.dmy = parsed.dmy;
+  }
+  return fixed;
+}
+
+function reservationScheduledFor_(iso, slot) {
+  const start = String(slot || '').match(/^(\d{1,2}:\d{2})/);
+  return iso ? iso + (start ? ' ' + start[1] : '') : String(slot || '');
+}
+
 function parseReservationDate_(value) {
   if (value == null || value === '') return { iso: '', dmy: '' };
+  const serialIso = sheetSerialDateIso_(value);
+  if (serialIso) return parseReservationDate_(serialIso);
   if (value instanceof Date && !isNaN(value.getTime())) {
     const iso = Utilities.formatDate(value, DAILY_SALES_TIMEZONE, 'yyyy-MM-dd');
     const p = iso.split('-');
@@ -1290,7 +1335,7 @@ function syncReservationSheet_(sheet, options) {
     }
 
     const bookingCode = codeRaw || ('RSV-' + (parsedDate.iso || today).replace(/-/g, '') + '-R' + (i + 1));
-    const slot = cellVal(row, disp, 'slot');
+    const slot = normalizeBookingSlot_(cellVal(row, disp, 'slot'));
     const guestsNum = Math.max(1, parseInt(String(cellVal(row, disp, 'guests')).replace(/[^\d]/g, ''), 10) || 2);
     const tablesRaw = parseInt(String(cellVal(row, disp, 'tables')).replace(/[^\d]/g, ''), 10);
     const tablesNum = tablesRaw > 0 ? tablesRaw : Math.max(1, Math.ceil(guestsNum / 4));
@@ -1325,8 +1370,7 @@ function syncReservationSheet_(sheet, options) {
         const minSpend = guestsNum <= 2 ? 300 : 500;
         const isoVal = parsedDate.iso || today;
         const dmyVal = parsedDate.dmy || isoVal;
-        const startMatch = slot.match(/^(\d{1,2}:\d{2})/);
-        const scheduledFor = isoVal ? (isoVal + (startMatch ? ' ' + startMatch[1] : '')) : slot;
+        const scheduledFor = reservationScheduledFor_(isoVal, slot);
         const existingMeta = orderMap.bookingMeta != null ? (parseBookingMeta_(orderRows[firstIdx - 1][orderMap.bookingMeta]) || {}) : {};
         const refreshedMeta = Object.assign({}, existingMeta, {
           branch: 'ratch',
@@ -1380,17 +1424,9 @@ function syncReservationSheet_(sheet, options) {
       continue;
     }
 
-    const alreadyConfirmed = /ยืนยันแล้ว|confirmed|รับแล้ว/i.test(statusText);
-    let initialStatus = 'Pending';
-    let initialQueueNo = '';
-    let initialAcceptedAt = '';
-    if (alreadyConfirmed) {
-      initialStatus = 'Scheduled';
-      const qMatch = (sheetQueueText + ' ' + kdsNoteText).match(/\b(R-\d{3,})\b/i);
-      const currentRows = targetSheet.getDataRange().getValues();
-      initialQueueNo = qMatch ? qMatch[1].toUpperCase() : nextQueueNo_(currentRows, orderMap, 'RESERVATION', today);
-      initialAcceptedAt = Utilities.formatDate(new Date(), DAILY_SALES_TIMEZONE, 'yyyy-MM-dd HH:mm:ss');
-    }
+    // ทุกคิวจองเข้าเป็น Pending เสมอ แม้ชีตจองจะเป็น "ยืนยันแล้ว": ใบคิวพิมพ์ได้หลังพนักงานกดยืนยันบน KDS เท่านั้น
+    // ถ้าชีตมีเลขคิวอยู่แล้วให้ใช้เลขเดิม
+    const sheetQueue = (sheetQueueText + ' ' + kdsNoteText).match(/\b(R-\d{3,})\b/i);
 
     const rawTs = rMap.timestamp != null ? row[rMap.timestamp] : null;
     const rowTs = rawTs instanceof Date && !isNaN(rawTs.getTime()) ? rawTs : new Date();
@@ -1417,9 +1453,8 @@ function syncReservationSheet_(sheet, options) {
       sheetRow: i + 1,
       syncedFromSheet: true
     }, {
-      status: initialStatus,
-      queueNo: initialQueueNo,
-      acceptedAt: initialAcceptedAt,
+      status: 'Pending',
+      queueNo: sheetQueue ? sheetQueue[1].toUpperCase() : '',
       timestamp: rowTs
     });
 
@@ -1860,14 +1895,14 @@ function appendOrder_(sheet, data, options) {
         if (hasSlip) return recordAfterHoursSlip_(data, 'ลูกค้าโอนเงินนอกเวลาทำการ');
         return json({
           status: 'error', code: 'hours_closed',
-          message: 'นอกเวลาทำการรับออร์เดอร์ (11:00 – 21:30 น.) / Outside ordering hours (11:00 – 21:30)'
+          message: 'นอกเวลาทำการรับออร์เดอร์ (11:00 – 21:00 น.) / Outside ordering hours (11:00 – 21:00)'
         });
       }
       if (hoursState === 'grace') {
         if (!hasSlip) {
           return json({
             status: 'error', code: 'hours_closed',
-            message: 'นอกเวลาทำการรับออร์เดอร์ (11:00 – 21:30 น.) / Outside ordering hours (11:00 – 21:30)'
+            message: 'นอกเวลาทำการรับออร์เดอร์ (11:00 – 21:00 น.) / Outside ordering hours (11:00 – 21:00)'
           });
         }
         paidAfterClose = true;
@@ -1997,11 +2032,9 @@ function createReservationOrder_(sheet, data, appendOptions) {
 
   const guests = Math.max(1, parseInt(data.guests, 10) || 1);
   const tables = Math.max(1, parseInt(data.tables, 10) || Math.ceil(guests / 4));
-  const iso = String(data.iso || '').trim();
-  const dmy = String(data.dmy || '').trim();
-  const slot = String(data.slot || '').trim();
-  const startMatch = slot.match(/^(\d{1,2}:\d{2})/);
-  const scheduledFor = iso ? (iso + (startMatch ? ' ' + startMatch[1] : '')) : slot;
+  const when = normalizeReservationMeta_({ iso: String(data.iso || '').trim(), dmy: String(data.dmy || '').trim(), slot: data.slot });
+  const iso = when.iso, dmy = when.dmy, slot = when.slot;
+  const scheduledFor = reservationScheduledFor_(iso, slot);
   const preorder = data.preorder === true || data.preorder === 'true';
   const foodTotal = Number(data.foodTotal) || 0;
   const depositAmount = Number(data.depositAmount != null ? data.depositAmount : data.amount) || 0;
@@ -2301,6 +2334,17 @@ function getOrders_(sheet, options) {
     // ให้ทุกหน้า KDS (รวม mana-smart-crm) แสดงข้อมูลการจองครบทั้ง ชื่อ + เบอร์โทร + วันที่/เวลา + การสั่งล่วงหน้า
     if (order.source === 'RESERVATION') {
       order.name = formatReservationGuestName_(order.name, order.phone);
+      if (meta) {
+        const fixed = normalizeReservationMeta_(meta);
+        if (fixed.slot !== String(meta.slot || '').trim() || fixed.iso !== meta.iso || fixed.dmy !== meta.dmy) {
+          order.scheduledFor = reservationScheduledFor_(fixed.iso, fixed.slot);
+          order.items.forEach(item => {
+            if (String(item.name || '').indexOf('📅 ') !== 0) return;
+            item.name = item.name.replace('วันที่ ' + meta.dmy, 'วันที่ ' + fixed.dmy).replace('เวลา ' + meta.slot, 'เวลา ' + fixed.slot);
+          });
+        }
+        order.bookingMeta = fixed;
+      }
       if (order.bookingMeta && order.items.length) {
         const firstName = String(order.items[0].name || '');
         if (firstName.indexOf('📅 ') !== 0) {
@@ -2600,7 +2644,7 @@ function updateStatus_(sheet, data) {
   // คิวจองปิดเป็น "มาถึงแล้ว" ก่อนวันนัดไม่ได้ (กันจอที่ยังไม่รีเฟรชและการกดผิด)
   if (status === 'Completed' && source === 'RESERVATION') {
     const first = rows[activeRowIndexes[0] - 1];
-    const meta = (map.bookingMeta == null ? null : parseBookingMeta_(first[map.bookingMeta])) || {};
+    const meta = normalizeReservationMeta_(map.bookingMeta == null ? null : parseBookingMeta_(first[map.bookingMeta])) || {};
     const scheduled = map.scheduledFor == null ? '' : scheduledText_(first[map.scheduledFor]);
     const visitDate = String(meta.iso || scheduled).slice(0, 10);
     if (validDateKey_(visitDate) && visitDate > todayDateKey_()) {

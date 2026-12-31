@@ -1,4 +1,4 @@
-// MANA In-Room Dining — Production app (11:00-21:30 strict hours + manabkk.com promo, Modifiers, Free Slip Mini-QR, Station Slips, Order History, PWA)
+// MANA In-Room Dining — Production app (11:00-21:00 strict hours + manabkk.com promo, Modifiers, Free Slip Mini-QR, Station Slips, Order History, PWA)
 (function () {
   'use strict';
 
@@ -87,7 +87,7 @@
     return bkk.getUTCHours() * 60 + bkk.getUTCMinutes();
   }
   function orderHoursLabel() {
-    return C.orderHours ? `${C.orderHours.open} – ${C.orderHours.close}` : '11:00 – 21:30';
+    return C.orderHours ? `${C.orderHours.open} – ${C.orderHours.close}` : '11:00 – 21:00';
   }
   function isOrderHoursOpen() {
     if (!C.orderHours) return true;
@@ -110,7 +110,7 @@
     return now >= closeMin && now < closeMin + graceMin;
   }
   function afterHoursGraceEndLabel() {
-    if (!C.orderHours) return '21:40';
+    if (!C.orderHours) return '21:10';
     const endMin = parseTimeMinutes(C.orderHours.close) + (Number(S.afterHoursGraceMin) || 10);
     const h = Math.floor(endMin / 60) % 24, m = endMin % 60;
     return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;

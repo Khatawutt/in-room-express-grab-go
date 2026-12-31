@@ -21,7 +21,7 @@ CONFIG_ARGS = [arg for arg in sys.argv[1:] if arg.lower().endswith(".json")]
 CONFIG_PATH = Path(CONFIG_ARGS[0]) if CONFIG_ARGS else ROOT / "config.json"
 EXAMPLE_CONFIG_PATH = ROOT / "config.example.json"
 
-BRIDGE_VERSION = "2026-12-30-accept-edit-flow"
+BRIDGE_VERSION = "2026-12-31-booking-slip"
 STATION_ROUTES = ("KITCHEN", "PIZZA", "BAR")
 PRINT_ROUTES = ("KITCHEN", "PIZZA", "BAR", "RECEIPT")
 SKIP_STATUSES = {"pending", "cancelled", "completed"}
@@ -300,6 +300,41 @@ def order_booking_meta(order):
         except ValueError:
             return None
     return None
+
+
+THAI_MONTHS = ("มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน",
+               "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม")
+
+
+def booking_when(meta):
+    """คืน (วันที่จอง, เวลาจอง) แบบไทย เช่น ("31 ธันวาคม 2569", "19:00 น.")
+
+    Google Sheets อาจส่งวันที่/เวลามาเป็นเลขดิบ (46387, 0.7916666667) จึงแปลงกลับที่นี่ด้วย
+    ชื่อเดือนเป็นตัวหนังสือ เพื่อไม่ให้อ่านวันกับเดือนสลับกัน
+    """
+    meta = meta or {}
+    raw_date = str(meta.get("dmy") or meta.get("iso") or "").strip()
+    day = None
+    try:
+        if re.fullmatch(r"\d{5}(\.\d+)?", raw_date) and 40000 <= float(raw_date) <= 60000:
+            day = datetime(1899, 12, 30) + timedelta(days=int(float(raw_date)))
+        elif re.match(r"\d{4}-\d{1,2}-\d{1,2}", raw_date):
+            year, month, date = re.match(r"(\d{4})-(\d{1,2})-(\d{1,2})", raw_date).groups()
+            day = datetime(int(year), int(month), int(date))
+        elif re.match(r"\d{1,2}/\d{1,2}/\d{4}", raw_date):
+            date, month, year = re.match(r"(\d{1,2})/(\d{1,2})/(\d{4})", raw_date).groups()
+            day = datetime(int(year) - (543 if int(year) > 2400 else 0), int(month), int(date))
+    except ValueError:
+        day = None
+    date_text = "{} {} {}".format(day.day, THAI_MONTHS[day.month - 1], day.year + 543) if day else raw_date
+
+    slot = str(meta.get("slot") or "").strip()
+    if re.fullmatch(r"\d*\.\d+", slot):
+        minutes = round((float(slot) % 1) * 1440) % 1440
+        slot = "{:02d}:{:02d}".format(minutes // 60, minutes % 60)
+    if re.search(r"\d:\d{2}$", slot):
+        slot += " น."
+    return date_text, slot
 
 
 def is_reservation_order(order):
@@ -746,11 +781,14 @@ def escpos_job(order, route, items=None):
     commands += b"\x1d\x21\x00\x1b\x45\x00"
     clean_guest_name = str(order.get("name", "") or "").split(" · โทร ")[0].strip()
     if is_res:
-        commands += b"\x1b\x45\x01"
-        commands.line("1. ชื่อ: " + (clean_guest_name or "-"), "  ")
-        commands.line("2. โทร: " + (str(order.get("phone", "") or "").strip() or "-"), "  ")
-        slot_str = " ".join(x for x in [str((meta or {}).get("dmy") or (meta or {}).get("iso") or ""), str((meta or {}).get("slot") or "")] if x)
-        commands.line("3. วัน/เวลา: " + (slot_str or "-"), "  ")
+        # ข้อมูลที่พนักงานต้องอ่านได้ทันที: ตัวหนาขนาดเดียวกับเลขคิว
+        booking_date, booking_time = booking_when(meta)
+        commands += b"\x1b\x45\x01\x1d\x21\x11"
+        commands.line("ชื่อ: " + (clean_guest_name or "-"), "  ")
+        commands.line("โทร: " + (str(order.get("phone", "") or "").strip() or "-"), "  ")
+        commands.line("วันที่จอง: " + (booking_date or "-"), "  ")
+        commands.line("เวลาจอง: " + (booking_time or "-"), "  ")
+        commands += b"\x1d\x21\x00"
         if meta and meta.get("preorder"):
             pre_desc = "สั่งอาหารล่วงหน้า"
             if meta.get("foodTotal"):
@@ -759,7 +797,7 @@ def escpos_job(order, route, items=None):
                 pre_desc += " มัดจำ " + str(meta.get("depositAmount")) + " THB"
         else:
             pre_desc = "ไม่ได้สั่งอาหารล่วงหน้า (จองโต๊ะอย่างเดียว)"
-        commands.line("4. สั่งล่วงหน้า: " + pre_desc, "  ")
+        commands.line("สั่งล่วงหน้า: " + pre_desc, "  ")
         commands += b"\x1b\x45\x00"
         if meta and meta.get("guests"):
             zone_part = (" · " + str(meta.get("zone"))) if meta.get("zone") else ""
@@ -767,7 +805,7 @@ def escpos_job(order, route, items=None):
         if meta and meta.get("special"):
             commands.line("พิเศษ: " + str(meta.get("special")), "  ")
         commands.line(label("ออร์เดอร์", "Order") + ": " + str(order.get("orderId", "")), "  ")
-        commands.line(label("เวลา", "Time") + ": " + str(order.get("time", "")), "  ")
+        commands.line("ส่งคำขอจองเมื่อ: " + str(order.get("time", "")) + " น.", "  ")
     else:
         commands.line(label("ออร์เดอร์", "Order") + ": " + str(order.get("orderId", "")), "  ")
         commands.line(label("เวลา", "Time") + ": " + str(order.get("time", "")), "  ")
