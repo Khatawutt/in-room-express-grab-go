@@ -122,7 +122,8 @@ const context = vm.createContext({
     }
     return { ok: true, text: async () => JSON.stringify(body) };
   },
-  setInterval() {}
+  setInterval() {},
+  setTimeout() {}
 });
 
 vm.runInContext(inlineScript, context);
@@ -148,7 +149,7 @@ async function run() {
   // Pending orders strictly lock printing until accepted
   context.renderOrders([order]);
   const pendingCards = document.getElementById('orders-container').innerHTML;
-  assert(pendingCards.includes('รอยอมรับก่อนพิมพ์') && pendingCards.includes('บิลยังไม่ออก'), 'pending order locks manual print and shows hold strip');
+  assert(pendingCards.includes('รอยืนยันก่อนพิมพ์') && pendingCards.includes('ยังไม่พิมพ์เข้า Station'), 'pending order locks manual print and shows hold strip');
   context.printOrder(0);
   assert.strictEqual(printCalls, 0, 'manual print is blocked while order is Pending');
 
@@ -248,14 +249,20 @@ async function run() {
   assert.strictEqual(document.getElementById('order-count').innerText, '0', 'completed and cancelled orders are removed from the active queue');
 
   const parsed = context.parseOrderTime('20/9/2026, 13:42:09');
-  assert(parsed && parsed.getFullYear() === 2026 && parsed.getMonth() === 8 && parsed.getDate() === 20 && parsed.getHours() === 13, 'sheet timestamps are parsed');
+  assert.strictEqual(parsed.toISOString(), '2026-09-20T06:42:09.000Z', 'sheet timestamps are read as Bangkok time');
+  assert.strictEqual(context.formatClock(parsed), '13:42', 'clock text is always Bangkok time');
   assert.strictEqual(context.parseOrderTime('26/11/2569, 9:05:00').getFullYear(), 2026, 'Buddhist-era years are converted');
   assert.strictEqual(context.parseOrderTime('-'), null, 'unparseable timestamps are ignored');
-  const placed = new Date(Date.now() - 25 * 60000);
-  const sheetTime = `${placed.getDate()}/${placed.getMonth() + 1}/${placed.getFullYear()}, ${placed.getHours()}:${String(placed.getMinutes()).padStart(2, '0')}:00`;
+  const placed = new Date(Date.now() - 25 * 60000 + 7 * 3600000);
+  const sheetTime = `${placed.getUTCDate()}/${placed.getUTCMonth() + 1}/${placed.getUTCFullYear()}, ${placed.getUTCHours()}:${String(placed.getUTCMinutes()).padStart(2, '0')}:00`;
   context.renderOrders([{ orderId: 'LATE-1', room: '201', timestamp: sheetTime, menu: 'Soup (x1)', status: 'Pending' }]);
   assert(document.getElementById('orders-container').innerHTML.includes('level-late'), 'orders waiting 20+ minutes are flagged late');
   assert.strictEqual(document.getElementById('late-count').innerText, '1', 'late orders are counted in the header');
+  // ข้อมูลจริง: timestamp มีแต่วันที่ เวลาอยู่ใน createdAt
+  const live = context.waitInfo({ timestamp: '30/12/2026', createdAt: '2026-12-30T13:28:00.000Z', status: 'Pending' }, new Date('2026-12-30T13:53:00.000Z'));
+  assert.strictEqual(live.minutes, 25, 'wait time uses createdAt when the sheet timestamp has no time');
+  assert.strictEqual(context.formatClock(live.placed), '20:28', 'placed time is shown in Bangkok time');
+  assert.strictEqual(context.waitInfo({ source: 'RESERVATION', createdAt: '2026-12-01T00:00:00.000Z', status: 'Scheduled' }, new Date()).minutes, null, 'confirmed bookings are not counted as late orders');
 
   context.renderOrders([{ orderId: 'OLDFMT', room: '101', menu: 'ปีกไก่ x 1, เฟรนช์ฟรายส์ (French Fries) x 2', status: 'Pending' }]);
   const oldFmt = document.getElementById('orders-container').innerHTML;
@@ -417,17 +424,43 @@ async function run() {
   context.renderOrders([resBookingOrder]);
   assert(!document.getElementById('incoming-modal').classList.contains('hidden'), 'new pending reservation auto-opens confirmation modal');
   const resCardHtml = document.getElementById('orders-container').innerHTML;
-  assert(resCardHtml.includes('รอยอมรับก่อนพิมพ์') && resCardHtml.includes('ยืนยันรับคิว'), 'pending reservation locks print until accepted and exposes ยืนยันรับคิว');
-  assert(resCardHtml.includes('1. ชื่อ:') && resCardHtml.includes('2. เบอร์โทร:') && resCardHtml.includes('3. วันที่/เวลา:') && resCardHtml.includes('4. การสั่งล่วงหน้า:'), 'reservation card shows all 4 required fields');
+  assert(resCardHtml.includes('รอยืนยันก่อนพิมพ์') && resCardHtml.includes("receiveBill("), 'pending reservation locks print and first asks staff to receive the bill');
+  assert(resCardHtml.includes('class="edit-bar"'), 'pre-order booking card has the edit bar');
+  context.renderOrders([Object.assign({}, resBookingOrder, { bookingMeta: Object.assign({}, resBookingOrder.bookingMeta, { preorder: false }) })]);
+  assert(!document.getElementById('orders-container').innerHTML.includes('class="edit-bar"'), 'table-only booking has no food to edit, so no edit bar');
+  // เลขดิบจาก Google Sheets ต้องอ่านเป็นวันเวลาไทยแม้หลังบ้านยังเป็นรุ่นเก่า
+  context.renderOrders([Object.assign({}, resBookingOrder, {
+    bookingMeta: Object.assign({}, resBookingOrder.bookingMeta, { dmy: '46419', slot: '0.7916666667' }),
+    items: [{ name: '📅 วันที่ 46419 เวลา 0.7916666667 (4 ท่าน · ห้องแอร์) [สั่งอาหารล่วงหน้า]', quantity: 1, rowIndex: 50, status: 'Pending' }]
+  })]);
+  const serialCard = document.getElementById('orders-container').innerHTML;
+  assert(serialCard.includes('1 กุมภาพันธ์ 2570') && serialCard.includes('19:00 น.') && !serialCard.includes('46419') && !serialCard.includes('0.79'), 'raw sheet numbers are shown as a Thai date and time');
+  context.renderOrders([resBookingOrder]);
+  assert(resCardHtml.includes('booking-key') && resCardHtml.includes('เบอร์โทร') && resCardHtml.includes('23 ธันวาคม 2569') && resCardHtml.includes('19:00 - 21:00 น.') && resCardHtml.includes('การสั่งล่วงหน้า:'), 'reservation card shows all 4 required fields');
   const incBody = document.getElementById('inc-body').innerHTML;
   assert(incBody.includes('คุณมินตรา') && incBody.includes('19:00 - 21:00') && incBody.includes('BOOKING-SLIP-9'), 'confirmation modal shows guest, slot, and slip preview');
-  assert(document.getElementById('inc-accept-btn').innerText.includes('ยืนยันรับคิว'), 'incoming modal confirm button says ยืนยันรับคิว');
+  // ขั้นที่ 1 รับบิล: ไม่ส่งอะไรไปหลังบ้าน จึงยังไม่พิมพ์
+  assert.strictEqual(document.getElementById('inc-accept-btn').innerText, 'รับบิล', 'first step only receives the bill');
+  assert(!incBody.includes('inc-note-input') && document.getElementById('inc-edit-btn').classList.contains('hidden'), 'review fields appear only after the bill is received');
+  const postCount = () => requests.filter(r => r.options.method === 'POST').length;
+  const postsBeforeReceive = postCount();
+  await context.confirmAcceptIncoming();
+  assert.strictEqual(postCount(), postsBeforeReceive, 'an unreceived bill can never be confirmed');
+  await context.incomingPrimaryAction();
+  assert.strictEqual(postCount(), postsBeforeReceive, 'receiving the bill sends nothing to the backend');
+  assert(document.getElementById('inc-accept-btn').innerText.includes('ยืนยันออเดอร์ & พิมพ์'), 'second step confirms and prints');
+  assert(document.getElementById('inc-body').innerHTML.includes('inc-note-input') && !document.getElementById('inc-edit-btn').classList.contains('hidden'), 'received bill can be reviewed and edited');
+  assert(document.getElementById('orders-container').innerHTML.includes('รับบิลแล้ว — รอยืนยันออเดอร์'), 'card shows the bill is received but not confirmed');
+  await context.incomingPrimaryAction();
+  assert.strictEqual(postCount(), postsBeforeReceive, 'a double tap on รับบิล does not confirm the order');
+  vm.runInContext('confirmHeldAt = 0; receivedBills = null;', context);
+  assert(context.isBillReceived('RT-261223-009'), 'received bills survive a page reload');
   assert(html.includes('id="inc-cancel-btn" class="btn-cancel-tiny"'), 'confirmation modal uses the tiny cancel button');
 
   // Confirm accept sends acceptOrder with token & table
   document.getElementById('inc-table-input').value = 'T07';
   nextPostResponse = { status: 'success', orderId: 'RT-261223-009', queueNo: 'R-001', orderStatus: 'Preparing' };
-  await context.confirmAcceptIncoming();
+  await context.incomingPrimaryAction();
   const acceptReq = JSON.parse(requests.findLast(r => r.options.method === 'POST').options.body);
   assert.strictEqual(acceptReq.action, 'acceptOrder', 'confirming uses acceptOrder action');
   assert.strictEqual(acceptReq.orderId, 'RT-261223-009', 'acceptOrder targets booking code');
@@ -439,7 +472,7 @@ async function run() {
   assert(document.getElementById('orders-container').innerHTML.includes('พิมพ์คิว'), 'accepted reservation exposes พิมพ์คิว button');
   context.printOrder(0);
   const resTicket = document.getElementById('print-ticket').innerHTML;
-  assert(resTicket.includes('ใบคิวจองโต๊ะ (BAR STATION)') && resTicket.includes('1. ชื่อ') && resTicket.includes('2. เบอร์โทร') && resTicket.includes('3. วันที่/เวลา') && resTicket.includes('4. การสั่งล่วงหน้า') && resTicket.includes('ใบคิวออกที่ Bar Station'), 'reservation queue print formats Bar Station slip with all 4 fields');
+  assert(resTicket.includes('ใบคิวจองโต๊ะ (BAR STATION)') && (resTicket.match(/ticket-key/g) || []).length === 4 && resTicket.includes('23 ธันวาคม 2569') && resTicket.includes('19:00 - 21:00 น.') && resTicket.includes('การสั่งล่วงหน้า') && resTicket.includes('ใบคิวออกที่ Bar Station'), 'reservation queue print formats Bar Station slip with all 4 fields');
   listeners.afterprint();
 
   // Render accepted H- and R- queue badges & filter by source
@@ -592,7 +625,8 @@ async function run() {
   assert(warnCards.includes('มีเมนูหมด (จ่ายแล้ว)'), 'card renders red unavailable-items paid badge');
   assert(warnCards.includes('โอนตอนร้านปิด (จ่ายแล้ว)'), 'card renders after-hours paid badge');
   assert(warnCards.includes('แก้ไขแล้ว v1'), 'card renders edit version badge');
-  assert(warnCards.includes('openOrderEditor(\'MN-UNAVAIL-1\')'), 'card exposes ✏️ แก้ไข button');
+  assert(warnCards.includes('openOrderEditor(\'MN-UNAVAIL-1\')'), 'card exposes the edit bar');
+  assert(warnCards.includes('class="edit-bar"'), 'edit bar is a full-width button on the card');
 
   // Edit existing order via Order Editor modal
   await context.loadMenuCatalog(true);
@@ -618,13 +652,14 @@ async function run() {
   // Key new staff order from scratch
   context.openOrderEditor(null);
   context.editorAddMenu('M001');
-  vm.runInContext("editorState.room = '2902'; editorState.name = 'คุณเอ'; editorState.acceptImmediately = true;", context);
+  vm.runInContext("editorState.room = '2902'; editorState.name = 'คุณเอ';", context);
   nextPostResponse = { status: 'success', orderId: 'STF-1', queueNo: 'H-005', orderStatus: 'Preparing' };
   await context.submitOrderEditor();
   const createReq = JSON.parse(posts().at(-1).options.body);
   assert.strictEqual(createReq.action, 'createStaffOrder', 'creating new order calls createStaffOrder');
   assert.strictEqual(createReq.roomNumber, '2902', 'createStaffOrder sends entered room');
-  assert.strictEqual(createReq.acceptImmediately, true, 'createStaffOrder forwards acceptImmediately');
+  assert.strictEqual(createReq.acceptImmediately, false, 'staff-keyed orders wait for confirmation before printing');
+  assert(context.isBillReceived('STF-1'), 'staff-keyed orders go straight to the confirm step');
 
   // Menu Lock Modal & counter badge
   context.applyUnavailableMenuIds(['M010', 'M011']);

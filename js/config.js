@@ -5,7 +5,7 @@ window.CONFIG = {
   // Daily in-room ordering hours (Asia/Bangkok) — strictly enforced
   orderHours: {
     open: '11:00',
-    close: '21:30',
+    close: '21:00',
     timeZone: 'Asia/Bangkok'
   },
   etaMinutes: '20–30',

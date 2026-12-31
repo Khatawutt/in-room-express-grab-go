@@ -365,6 +365,31 @@
             font-size: 12.5px; display: flex; flex-wrap: wrap; gap: 4px 12px;
         }
         .booking-strip b { font-weight: 700; }
+        /* ชื่อ เบอร์โทร วันที่ และเวลาจอง: อ่านได้จากระยะไกล */
+        .booking-key { flex: 1 0 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 14px; padding-bottom: 6px; border-bottom: 1px solid #D3E3F7; }
+        .booking-key .lbl { display: block; font-size: 11.5px; color: #48657F; }
+        .booking-key b { display: block; font-size: 19px; line-height: 1.3; color: #12304D; overflow-wrap: anywhere; }
+        .booking-key a { color: inherit; text-decoration: none; }
+
+        /* แถบแก้ไขออเดอร์เต็มความกว้างการ์ด */
+        .edit-bar {
+            display: flex; align-items: center; justify-content: center; gap: 8px;
+            width: calc(100% - 40px); margin: 10px 18px 0 22px; min-height: 46px; padding: 8px 14px;
+            border-radius: 11px; border: 1.5px solid #DFC88E; background: #FAF3E2; color: #6E4B10;
+            font: inherit; font-size: 15px; font-weight: 700; cursor: pointer;
+        }
+        .edit-bar:hover { background: #F3E5C2; border-color: var(--gold); }
+        .edit-bar:disabled { opacity: .55; cursor: wait; }
+
+        /* ขั้นตอน รับบิล → ยืนยันออเดอร์ */
+        .inc-steps { display: flex; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+        .inc-steps li {
+            flex: 1; padding: 8px 11px; border-radius: 10px; border: 1.5px solid var(--line);
+            background: #fff; color: var(--muted); font-size: 13px; font-weight: 600;
+        }
+        .inc-steps li small { display: block; font-size: 11.5px; font-weight: 500; }
+        .inc-steps li.is-now { border-color: #214B3F; background: #EEF4EF; color: #18382F; }
+        .inc-steps li.is-done { border-color: #BCD0B6; background: var(--ok-bg); color: var(--ok); }
 
         /* ---------- Buttons: Accept hero, Secondary & Tiny Cancel ---------- */
         .btn-accept-hero {
@@ -626,6 +651,8 @@
                 gap: 4mm;
                 margin: 2mm 0;
             }
+            #print-ticket .ticket-key { margin: 2mm 0; font-size: 18pt; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+            #print-ticket .ticket-key small { display: block; font-size: 10pt; font-weight: 400; }
             #print-ticket .ticket-items {
                 border-bottom: 1px dashed #000;
                 border-top: 1px dashed #000;
@@ -775,16 +802,16 @@
             <span id="pending-banner-icon">🔔</span>
             <div>
                 <span id="pending-banner-title">มีรายการรอยืนยันรับ</span>
-                <span id="pending-banner-sub" class="pending-banner-sub">กรุณาตรวจสอบและกดยอมรับออเดอร์ — บิลจึงจะออกและครัวจึงจะเริ่มทำ</span>
+                <span id="pending-banner-sub" class="pending-banner-sub">กดรับบิล ตรวจรายการ แล้วกดยืนยันออเดอร์ — จึงจะพิมพ์เข้า Station</span>
             </div>
         </div>
-        <button type="button" class="btn-open-inc" onclick="openIncomingModal()">เปิดหน้าต่างยอมรับออเดอร์</button>
+        <button type="button" class="btn-open-inc" onclick="openIncomingModal()">เปิดหน้าต่างรับบิล</button>
     </div>
 
     <nav id="queue-bar" class="queue-bar" aria-label="ตัวกรองคิวออเดอร์">
         <div class="qtabs">
             <button type="button" id="qtab-all" class="qtab is-on" onclick="setQueueTab('all')">ทั้งหมด <span id="qcnt-all" class="qtab-cnt">0</span></button>
-            <button type="button" id="qtab-pending" class="qtab" onclick="setQueueTab('pending')">🔔 รอยอมรับ (บิลยังไม่ออก) <span id="qcnt-pending" class="qtab-cnt">0</span></button>
+            <button type="button" id="qtab-pending" class="qtab" onclick="setQueueTab('pending')">🔔 รอยืนยัน (ยังไม่พิมพ์) <span id="qcnt-pending" class="qtab-cnt">0</span></button>
             <button type="button" id="qtab-active" class="qtab" onclick="setQueueTab('active')">🔥 กำลังทำ (ส่งครัวแล้ว) <span id="qcnt-active" class="qtab-cnt">0</span></button>
             <button type="button" id="qtab-scheduled" class="qtab" onclick="setQueueTab('scheduled')">🗓️ จองล่วงหน้า <span id="qcnt-scheduled" class="qtab-cnt">0</span></button>
         </div>
@@ -824,7 +851,7 @@
                 <div class="inc-foot-right">
                     <button type="button" class="btn btn-print" onclick="closeIncomingModal(true)">พับไว้ก่อน</button>
                     <button type="button" id="inc-edit-btn" class="btn btn-edit" onclick="openOrderEditorFromIncoming()">✏️ แก้ไขออเดอร์</button>
-                    <button type="button" id="inc-accept-btn" class="btn-accept-hero" onclick="confirmAcceptIncoming()">✓ ยอมรับออเดอร์ &amp; ออกบิล</button>
+                    <button type="button" id="inc-accept-btn" class="btn-accept-hero" onclick="incomingPrimaryAction()">รับบิล</button>
                 </div>
             </div>
         </div>
@@ -1073,7 +1100,8 @@
             if (m) {
                 let year = Number(m[3]);
                 if (year > 2400) year -= 543;
-                const d = new Date(year, Number(m[2]) - 1, Number(m[1]), Number(m[4]), Number(m[5]), Number(m[6] || 0));
+                // เวลาในชีตเป็นเวลาไทยเสมอ ไม่ว่าเครื่องที่เปิดจอจะตั้งเขตเวลาไว้อย่างไร
+                const d = new Date(Date.UTC(year, Number(m[2]) - 1, Number(m[1]), Number(m[4]) - 7, Number(m[5]), Number(m[6] || 0)));
                 return isNaN(d.getTime()) ? null : d;
             }
             if (/^\d{4}-\d{2}-\d{2}T/.test(text)) {
@@ -1085,11 +1113,16 @@
 
         function pad2(n) { return String(n).padStart(2, '0'); }
 
-        function formatClock(d) { return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; }
+        function formatClock(d) {
+            const thai = new Date(d.getTime() + 7 * 3600000);
+            return `${pad2(thai.getUTCHours())}:${pad2(thai.getUTCMinutes())}`;
+        }
 
         function waitInfo(order, now) {
-            const placed = parseOrderTime(order.timestamp || order.time);
-            if (!placed) return { placed: null, minutes: null, level: 'ok' };
+            const placed = parseOrderTime(order.createdAt) || parseOrderTime(order.timestamp || order.time);
+            // คิวจองที่ยืนยันแล้วรอเวลานัด ไม่ใช่ออเดอร์ที่ทำช้า
+            const bookedAhead = orderSource(order) === 'RESERVATION' && String(order.status || '').trim().toLowerCase() !== 'pending';
+            if (!placed || bookedAhead) return { placed, minutes: null, level: 'ok' };
             const minutes = Math.max(0, Math.floor((now - placed) / 60000));
             const level = minutes >= LATE_MINUTES ? 'late' : (minutes >= WARN_MINUTES ? 'warn' : 'ok');
             return { placed, minutes, level };
@@ -1126,6 +1159,14 @@
             return String(row.status || order.status || '').trim().toLowerCase() === 'pending' ? rowIndex : null;
         }
 
+        // บรรทัดสรุปคิวจอง "📅 วันที่ … เวลา … (" ใช้วันเวลาแบบไทยชุดเดียวกับหัวการ์ด
+        function displayItemName(order, name) {
+            if (name.indexOf('📅 วันที่ ') !== 0) return name;
+            const when = bookingWhen(bookingMetaOf(order));
+            if (!when.date) return name;
+            return name.replace(/^📅 วันที่ [^(]*\(/, `📅 ${when.date}${when.time ? ` เวลา ${when.time}` : ''} (`);
+        }
+
         function menuItemsForDisplay(order) {
             if (Array.isArray(order.items) && order.items.length && order.orderId) {
                 return order.items.map((item, index) => {
@@ -1134,7 +1175,7 @@
                         : null;
                     return {
                         index,
-                        name: String(item && (item.name || item.menu) || '').trim(),
+                        name: displayItemName(order, String(item && (item.name || item.menu) || '').trim()),
                         quantity: Number.isInteger(quantity) && quantity > 0 ? quantity : null,
                         cancelled: isCancelledItem(item),
                         cancelReason: String(item && item.cancelReason || '').trim(),
@@ -1240,8 +1281,43 @@
 
         function bookingMetaOf(order) {
             if (!order || !order.bookingMeta) return null;
-            if (typeof order.bookingMeta === 'object') return order.bookingMeta;
-            try { return JSON.parse(String(order.bookingMeta)); } catch (e) { return null; }
+            let meta = order.bookingMeta;
+            if (typeof meta !== 'object') {
+                try { meta = JSON.parse(String(meta)); } catch (e) { return null; }
+            }
+            if (!meta) return null;
+            // Google Sheets อาจส่งวันที่/เวลามาเป็นเลขดิบ (46387 = 31/12/2026, 0.7916666667 = 19:00)
+            const fixed = Object.assign({}, meta);
+            const serial = String(meta.dmy || '').trim();
+            if (/^[45]\d{4}(\.\d+)?$/.test(serial)) {
+                fixed.iso = new Date(Date.UTC(1899, 11, 30) + Math.floor(Number(serial)) * 86400000).toISOString().slice(0, 10);
+                fixed.dmy = fixed.iso.split('-').reverse().map(Number).join('/');
+            }
+            if (/^\d*\.\d+$/.test(String(meta.slot || '').trim())) {
+                const minutes = Math.round((Number(meta.slot) % 1) * 1440) % 1440;
+                fixed.slot = `${pad2(Math.floor(minutes / 60))}:${pad2(minutes % 60)}`;
+            }
+            return fixed;
+        }
+
+        // วันที่และเวลาจองแบบไทย — ชื่อเดือนเป็นตัวหนังสือ กันอ่านวันกับเดือนสลับกัน
+        function bookingWhen(meta) {
+            if (!meta) return { date: '', time: '' };
+            const dmy = String(meta.dmy || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+            const iso = dmy
+                ? `${Number(dmy[3]) > 2400 ? Number(dmy[3]) - 543 : dmy[3]}-${pad2(dmy[2])}-${pad2(dmy[1])}`
+                : String(meta.iso || meta.dmy || '');
+            const slot = String(meta.slot || '').trim();
+            return {
+                date: /^\d{4}-\d{2}-\d{2}$/.test(iso) ? formatThaiDate(iso) : String(meta.dmy || meta.iso || ''),
+                time: /\d:\d{2}$/.test(slot) ? `${slot} น.` : slot
+            };
+        }
+
+        // จองโต๊ะอย่างเดียวไม่มีรายการอาหารให้แก้ และอาหารที่เพิ่มเข้าไปจะไม่ถูกพิมพ์เข้าครัว
+        function isTableOnlyBooking(order) {
+            const meta = bookingMetaOf(order);
+            return orderSource(order) === 'RESERVATION' && !!meta && !meta.preorder;
         }
 
         function drivePreviewUrl(url) {
@@ -1267,7 +1343,7 @@
             if (!order) return;
             const stLow = String(order.status || '').trim().toLowerCase();
             if (stLow === 'pending') {
-                showKdsToast('⚠️ กรุณากดยอมรับออเดอร์ก่อน บิลจึงจะออก');
+                showKdsToast('⚠️ กรุณารับบิลและยืนยันออเดอร์ก่อน จึงจะพิมพ์ได้');
                 return;
             }
 
@@ -1277,7 +1353,8 @@
             const isRes = src === 'RESERVATION';
             const meta = bookingMetaOf(order);
             const room = String(order.room || 'ไม่ระบุ');
-            const timestamp = String(order.timestamp || order.time || '-');
+            const placedAt = waitInfo(order, new Date()).placed;
+            const timestamp = placedAt ? `${formatClock(placedAt)} น.` : String(order.timestamp || order.time || '-');
             const rawName = String(order.name || '');
             const cleanName = rawName.split(' · โทร ')[0].trim();
             const phone = String(order.phone || '');
@@ -1285,7 +1362,7 @@
             const previousTitle = document.title;
 
             if (isRes) {
-                const whenText = meta ? [meta.dmy || meta.iso, meta.slot].filter(Boolean).join(' · ') : '';
+                const when = bookingWhen(meta);
                 const preorderText = meta && meta.preorder
                     ? `สั่งอาหารล่วงหน้า${meta.foodTotal ? ' (฿' + formatMoney(meta.foodTotal) + ')' : ''}${meta.depositAmount ? ' · มัดจำ ฿' + formatMoney(meta.depositAmount) : ''}`
                     : 'ไม่ได้สั่งอาหารล่วงหน้า (จองโต๊ะอย่างเดียว)';
@@ -1293,10 +1370,11 @@
                     <div class="ticket-header">ใบคิวจองโต๊ะ (BAR STATION)${queueNo ? `<br><small>QUEUE ${escapeHtml(queueNo)}</small>` : ''}</div>
                     ${queueNo ? `<div class="ticket-meta"><span>เลขคิว</span><strong>${escapeHtml(queueNo)} (จองโต๊ะ)</strong></div>` : ''}
                     <div class="ticket-meta"><span>รหัสจอง</span><strong>${escapeHtml(room)}${meta && meta.assignedTable ? ` · โต๊ะ ${escapeHtml(meta.assignedTable)}` : ''}</strong></div>
-                    <div class="ticket-meta"><span>1. ชื่อ</span><strong>${escapeHtml(cleanName || '-')}</strong></div>
-                    <div class="ticket-meta"><span>2. เบอร์โทร</span><strong>${escapeHtml(phone || '-')}</strong></div>
-                    <div class="ticket-meta"><span>3. วันที่/เวลา</span><strong>${escapeHtml(whenText || '-')}</strong></div>
-                    <div class="ticket-meta"><span>4. การสั่งล่วงหน้า</span><strong>${escapeHtml(preorderText)}</strong></div>
+                    <div class="ticket-key"><small>ชื่อ</small>${escapeHtml(cleanName || '-')}</div>
+                    <div class="ticket-key"><small>เบอร์โทร</small>${escapeHtml(phone || '-')}</div>
+                    <div class="ticket-key"><small>วันที่จอง</small>${escapeHtml(when.date || '-')}</div>
+                    <div class="ticket-key"><small>เวลาจอง</small>${escapeHtml(when.time || '-')}</div>
+                    <div class="ticket-meta"><span>การสั่งล่วงหน้า</span><strong>${escapeHtml(preorderText)}</strong></div>
                     ${meta && meta.guests ? `<div class="ticket-meta"><span>จำนวน</span><span>${escapeHtml(meta.guests)} ท่าน (${escapeHtml(meta.tables || 1)} โต๊ะ · ${escapeHtml(meta.zone || 'ห้องแอร์')})</span></div>` : ''}
                     ${meta && meta.special ? `<div class="ticket-meta"><span>พิเศษ</span><span>${escapeHtml(meta.special)}</span></div>` : ''}
                     <div class="ticket-items"><strong>รายการ</strong><ol>${printableItems(order)}</ol></div>
@@ -1483,9 +1561,12 @@
             const newlyEscalated = overdue.filter(x => !alarmTriggeredKeys.has(x.key));
             if (newlyEscalated.length) {
                 // บังคับเด้งหน้าต่างยืนยันรับกลับมาเมื่อเกิน 5 นาที
+                // ถ้าพนักงานกำลังตรวจบิลอื่นหรือแก้ไขอยู่ ไม่สลับบิลใต้มือ เสียงเตือนดังตามปกติ
                 incomingDismissedKeys.delete(newlyEscalated[0].key);
-                incomingActiveKey = newlyEscalated[0].key;
-                incomingModalOpen = true;
+                if (!incomingModalOpen && !orderEditorOpen) {
+                    incomingActiveKey = newlyEscalated[0].key;
+                    incomingModalOpen = true;
+                }
                 startEscalationAlarm(newlyEscalated.map(x => x.key));
             }
             return overdue.map(x => x.key);
@@ -1777,7 +1858,7 @@
 
         function statusLabelHtml(status) {
             const low = String(status || '').trim().toLowerCase();
-            if (low === 'pending') return '<span class="status-pill st-pending">🔔 รอยอมรับ</span>';
+            if (low === 'pending') return '<span class="status-pill st-pending">🔔 รอยืนยัน</span>';
             if (low === 'scheduled') return '<span class="status-pill st-scheduled">🗓️ จองล่วงหน้า</span>';
             if (low === 'preparing') return '<span class="status-pill st-preparing">🔥 กำลังทำ</span>';
             if (low === 'ready') return '<span class="status-pill st-ready">🍽 พร้อมเสิร์ฟ</span>';
@@ -1789,15 +1870,17 @@
             const meta = bookingMetaOf(order);
             if (!meta) return '';
             const parts = [];
-            if (order.name) parts.push(`<span>1. ชื่อ: <b>${escapeHtml(String(order.name).split(' · โทร ')[0])}</b></span>`);
-            if (order.phone) parts.push(`<span>2. เบอร์โทร: <b class="num"><a href="tel:${escapeHtml(order.phone)}" style="color:inherit;text-decoration:none">${escapeHtml(order.phone)}</a></b></span>`);
-            if (meta.dmy || meta.iso || meta.slot) {
-                parts.push(`<span>3. วันที่/เวลา: <b>${escapeHtml([meta.dmy || meta.iso, meta.slot].filter(Boolean).join(' · '))}</b></span>`);
-            }
+            const when = bookingWhen(meta);
+            parts.push(`<div class="booking-key">
+                <div><span class="lbl">ชื่อ</span><b>${escapeHtml(String(order.name || '-').split(' · โทร ')[0])}</b></div>
+                <div><span class="lbl">เบอร์โทร</span><b class="num">${order.phone ? `<a href="tel:${escapeHtml(order.phone)}">${escapeHtml(order.phone)}</a>` : '-'}</b></div>
+                <div><span class="lbl">วันที่จอง</span><b>${escapeHtml(when.date || '-')}</b></div>
+                <div><span class="lbl">เวลาจอง</span><b>${escapeHtml(when.time || '-')}</b></div>
+            </div>`);
             const preorderText = meta.preorder
                 ? `สั่งอาหารล่วงหน้า${meta.foodTotal ? ' (฿' + formatMoney(meta.foodTotal) + ')' : ''}${meta.depositAmount ? ' · มัดจำ ฿' + formatMoney(meta.depositAmount) : ''}`
                 : `ไม่ได้สั่งอาหารล่วงหน้า (ขั้นต่ำ ฿${formatMoney(meta.minSpend || 0)})`;
-            parts.push(`<span>4. การสั่งล่วงหน้า: <b>${escapeHtml(preorderText)}</b></span>`);
+            parts.push(`<span>การสั่งล่วงหน้า: <b>${escapeHtml(preorderText)}</b></span>`);
             if (meta.guests) parts.push(`<span>จำนวน <b>${escapeHtml(meta.guests)} ท่าน</b>${meta.tables ? ` (${escapeHtml(meta.tables)} โต๊ะ)` : ''}</span>`);
             if (meta.zone) parts.push(`<span>โซน <b>${escapeHtml(meta.zone)}</b></span>`);
             if (meta.assignedTable) parts.push(`<span>โต๊ะ <b>${escapeHtml(meta.assignedTable)}</b></span>`);
@@ -1820,6 +1903,55 @@
             return (lastOrders || []).filter(order => String(order.status || '').trim().toLowerCase() === 'pending');
         }
 
+        /* ---------- รับบิล (ขั้นที่ 1) → ยืนยันออเดอร์ (ขั้นที่ 2 จึงพิมพ์) ----------
+           การรับบิลจำไว้ในเครื่องนี้เท่านั้น สถานะในชีตยังเป็น Pending โปรแกรมพิมพ์จึงยังไม่พิมพ์ */
+        const RECEIVED_BILLS_KEY = 'kds_received_bills';
+        const RECEIVED_BILLS_KEEP_MS = 14 * 86400000;
+        const CONFIRM_GUARD_MS = 800;    // กันกดซ้ำเร็วจนรับบิลแล้วยืนยันต่อโดยไม่ได้ตรวจ
+        let receivedBills = null;
+        let confirmHeldAt = 0;
+
+        function loadReceivedBills() {
+            if (!receivedBills) {
+                try { receivedBills = JSON.parse(localStorage.getItem(RECEIVED_BILLS_KEY) || '{}') || {}; } catch (e) { receivedBills = {}; }
+            }
+            return receivedBills;
+        }
+
+        function isBillReceived(key) {
+            return !!loadReceivedBills()[key];
+        }
+
+        function markBillReceived(key) {
+            const bills = loadReceivedBills();
+            const now = Date.now();
+            Object.keys(bills).forEach(k => { if (now - bills[k] > RECEIVED_BILLS_KEEP_MS) delete bills[k]; });
+            bills[key] = now;
+            try { localStorage.setItem(RECEIVED_BILLS_KEY, JSON.stringify(bills)); } catch (e) { /* จำไว้ในหน้านี้แทน */ }
+        }
+
+        function receiveBill(key) {
+            markBillReceived(key);
+            holdConfirmButton();
+            openIncomingModal(key);
+            renderOrders(lastOrders);
+        }
+
+        function holdConfirmButton() {
+            confirmHeldAt = Date.now();
+            setTimeout(renderIncomingModal, CONFIRM_GUARD_MS + 20);
+        }
+
+        function incomingPrimaryAction() {
+            if (incomingBusy) return;
+            const pending = unconfirmedPendingOrders();
+            const order = pending.find(o => orderKey(o) === incomingActiveKey);
+            if (!order) { renderIncomingModal(); return; }
+            if (!isBillReceived(orderKey(order))) return receiveBill(orderKey(order));
+            if (Date.now() - confirmHeldAt < CONFIRM_GUARD_MS) return;
+            return confirmAcceptIncoming();
+        }
+
         function defaultTargetStatusFor(order) {
             if (orderSource(order) !== 'RESERVATION') return 'Preparing';
             const meta = bookingMetaOf(order);
@@ -1840,6 +1972,7 @@
                 return;
             }
             if (key) {
+                if (key !== incomingActiveKey) holdConfirmButton();
                 incomingActiveKey = key;
                 incomingDismissedKeys.delete(key);
             } else if (!pending.some(o => orderKey(o) === incomingActiveKey)) {
@@ -1875,6 +2008,26 @@
             el.classList.toggle('hidden', !message);
         }
 
+        let incomingBodyKey = '';
+        let incomingBodyHtml = '';
+
+        function readIncomingInputs() {
+            const table = document.getElementById('inc-table-input');
+            const note = document.getElementById('inc-note-input');
+            const mode = typeof document.querySelector === 'function' ? document.querySelector('input[name="inc-target-mode"]:checked') : null;
+            return { table: table && table.value, note: note && note.value, mode: mode && mode.value };
+        }
+
+        function restoreIncomingInputs(keep) {
+            const table = document.getElementById('inc-table-input');
+            const note = document.getElementById('inc-note-input');
+            if (table && keep.table) table.value = keep.table;
+            if (note && keep.note) note.value = keep.note;
+            const mode = keep.mode && typeof document.querySelector === 'function'
+                ? document.querySelector(`input[name="inc-target-mode"][value="${keep.mode}"]`) : null;
+            if (mode) mode.checked = true;
+        }
+
         function renderIncomingModal() {
             const modal = document.getElementById('incoming-modal');
             if (!modal) return;
@@ -1884,7 +2037,12 @@
                 return;
             }
             let idx = pending.findIndex(o => orderKey(o) === incomingActiveKey);
-            if (idx < 0) { idx = 0; incomingActiveKey = orderKey(pending[0]); }
+            if (idx < 0) {
+                // บิลเดิมหายไปแล้วเลื่อนมาบิลถัดไป: พักปุ่มไว้ครู่หนึ่ง กันการกดซ้ำไปยืนยันผิดบิล
+                idx = 0;
+                incomingActiveKey = orderKey(pending[0]);
+                holdConfirmButton();
+            }
             const order = pending[idx];
             const src = orderSource(order);
             const isRes = src === 'RESERVATION';
@@ -1897,6 +2055,8 @@
             const slipUrl = safeSlipUrl(order.slip);
             const previewUrl = drivePreviewUrl(order.slip);
             const defaultTarget = defaultTargetStatusFor(order);
+            const received = isBillReceived(orderKey(order));
+            const when = bookingWhen(meta);
 
             modal.classList.remove('hidden');
             updateAlarmUi();
@@ -1909,9 +2069,9 @@
                     + extraOrderBadgesHtml(order);
             }
             const title = document.getElementById('inc-title');
-            if (title) title.innerText = isRes ? `ยืนยันการจอง ${meta && meta.bookingCode ? meta.bookingCode : roomParts.room}` : `ยอมรับออเดอร์ห้อง ${roomParts.room}`;
+            if (title) title.innerText = `${received ? 'ตรวจและยืนยัน' : 'รับบิล'}${isRes ? `คิวจอง ${meta && meta.bookingCode ? meta.bookingCode : roomParts.room}` : `ออเดอร์ห้อง ${roomParts.room}`}`;
             const sub = document.getElementById('inc-sub');
-            if (sub) sub.innerText = `เวลาส่งคำสั่ง ${wait.placed ? formatClock(wait.placed) : String(order.time || order.timestamp || '-')}${order.orderId ? ` · #${order.orderId}` : ''} · บิลยังไม่ออกจนกว่าจะกดยอมรับ`;
+            if (sub) sub.innerText = `เวลาส่งคำสั่ง ${wait.placed ? formatClock(wait.placed) : String(order.time || order.timestamp || '-')}${order.orderId ? ` · #${order.orderId}` : ''} · ยังไม่พิมพ์จนกว่าจะกดยืนยันออเดอร์`;
 
             const nav = document.getElementById('inc-nav');
             if (nav) nav.classList.toggle('hidden', pending.length <= 1);
@@ -1927,10 +2087,13 @@
             }).join('') || '<div class="empty-items">ไม่พบรายการ</div>';
 
             const infoCells = isRes && meta ? `
-                <div><span class="lbl">1. ชื่อผู้จอง</span><b>${escapeHtml(String(guest).split(' · โทร ')[0])}</b></div>
-                <div><span class="lbl">2. เบอร์โทรศัพท์</span><b class="num">${escapeHtml(phone || '-')}</b></div>
-                <div><span class="lbl">3. วันที่ และ เวลาจอง</span><b>${escapeHtml((meta.dmy || meta.iso || '-') + ' · ' + (meta.slot || '-'))}</b></div>
-                <div><span class="lbl">4. การสั่งอาหารล่วงหน้า</span><b>${meta.preorder ? `🍽 สั่งอาหารล่วงหน้า (฿${escapeHtml(formatMoney(meta.foodTotal || 0))})` : `🪑 ไม่ได้สั่งอาหารล่วงหน้า (จองโต๊ะอย่างเดียว)`}</b></div>
+                <div class="booking-key" style="grid-column:1/-1">
+                    <div><span class="lbl">ชื่อผู้จอง</span><b>${escapeHtml(String(guest).split(' · โทร ')[0])}</b></div>
+                    <div><span class="lbl">เบอร์โทร</span><b class="num">${escapeHtml(phone || '-')}</b></div>
+                    <div><span class="lbl">วันที่จอง</span><b>${escapeHtml(when.date || '-')}</b></div>
+                    <div><span class="lbl">เวลาจอง</span><b>${escapeHtml(when.time || '-')}</b></div>
+                </div>
+                <div><span class="lbl">การสั่งอาหารล่วงหน้า</span><b>${meta.preorder ? `🍽 สั่งอาหารล่วงหน้า (฿${escapeHtml(formatMoney(meta.foodTotal || 0))})` : `🪑 ไม่ได้สั่งอาหารล่วงหน้า (จองโต๊ะอย่างเดียว)`}</b></div>
                 <div><span class="lbl">จำนวนผู้เข้าใช้บริการ</span><b>${escapeHtml(meta.guests || '-')} ท่าน (${escapeHtml(meta.tables || 1)} โต๊ะ · ${escapeHtml(meta.zone || 'ห้องแอร์')})</b></div>
                 <div><span class="lbl">มัดจำ / ขั้นต่ำ</span><b>${meta.preorder ? `มัดจำ ฿${escapeHtml(formatMoney(meta.depositAmount || 0))}${meta.reference ? ' (' + escapeHtml(meta.reference) + ')' : ''}` : `ชำระที่ร้าน (ขั้นต่ำ ฿${escapeHtml(formatMoney(meta.minSpend || 0))})`}</b></div>
                 ${meta.special ? `<div style="grid-column:1/-1"><span class="lbl">ความต้องการพิเศษ</span><b>${escapeHtml(meta.special)}</b></div>` : ''}
@@ -1942,7 +2105,7 @@
             `;
 
             const warnHtml = order.hasUnavailableItems
-                ? `<div class="notice is-block">⚠️ ออเดอร์นี้มีเมนูที่ถูกล็อคว่าหมดชั่วคราว (ลูกค้าแนบสลิปแล้ว) — กดปุ่ม <b>"✏️ แก้ไขออเดอร์"</b> ด้านล่างเพื่อโทรเปลี่ยนเมนูให้ลูกค้าก่อนกดยอมรับ</div>`
+                ? `<div class="notice is-block">⚠️ ออเดอร์นี้มีเมนูที่ถูกล็อคว่าหมดชั่วคราว (ลูกค้าแนบสลิปแล้ว) — กดปุ่ม <b>"✏️ แก้ไขออเดอร์"</b> ${received ? 'ด้านล่าง' : '(แสดงหลังกดรับบิล)'} เพื่อเปลี่ยนเมนูตามที่ตกลงกับลูกค้าก่อนยืนยัน</div>`
                 : (order.paidAfterClose
                     ? `<div class="notice is-block">🌙 ลูกค้าโอนเงินเข้ามาหลังร้านปิดทำการ — ตรวจสอบว่าครัวยังทำให้ได้หรือไม่ หรือกด "ยกเลิก" เพื่อบันทึกคืนเงิน/นัดส่งรอบถัดไป</div>`
                     : '');
@@ -1977,13 +2140,19 @@
                 <div class="inc-opts single">
                     <div class="inc-field">
                         <label for="inc-note-input">หมายเหตุถึงครัว (ไม่บังคับ)</label>
-                        <input type="text" id="inc-note-input" maxlength="120" placeholder="บันทึกเพิ่มเติมก่อนออกบิลและลงคิว H">
+                        <input type="text" id="inc-note-input" maxlength="120" placeholder="บันทึกเพิ่มเติมก่อนพิมพ์และลงคิว H">
                     </div>
                 </div>`;
 
+            const stepsHtml = `
+                <ol class="inc-steps">
+                    <li class="${received ? 'is-done' : 'is-now'}">${received ? '✓' : '1.'} รับบิล<small>${received ? 'รับแล้ว' : 'รับทราบออเดอร์ ยังไม่พิมพ์'}</small></li>
+                    <li class="${received ? 'is-now' : ''}">2. ยืนยันออเดอร์<small>ตรวจหรือแก้ไขแล้วพิมพ์เข้า Station</small></li>
+                </ol>`;
+
             const body = document.getElementById('inc-body');
-            if (body) {
-                body.innerHTML = `
+            const bodyHtml = `
+                    ${stepsHtml}
                     ${warnHtml}
                     <div class="inc-info-grid">${infoCells}</div>
                     ${slipHtml}
@@ -1992,15 +2161,26 @@
                         <span style="font-size:13px;color:var(--muted)">${isRes && meta && !meta.preorder ? `ยอดขั้นต่ำที่ร้าน ฿${escapeHtml(formatMoney(meta.minSpend || 0))}` : 'ยอดรวมออเดอร์'}</span>
                         <span class="price num"><small>฿</small>${escapeHtml(formatPrice(order.price))}</span>
                     </div>
-                    ${optsHtml}`;
+                    ${received ? optsHtml : ''}`;
+            // จอรีเฟรชทุกไม่กี่วินาที: วาดใหม่เฉพาะเมื่อข้อมูลเปลี่ยน ไม่ให้เลขโต๊ะ/หมายเหตุที่กำลังพิมพ์หาย
+            if (body && (incomingBodyKey !== orderKey(order) || incomingBodyHtml !== bodyHtml)) {
+                const keep = incomingBodyKey === orderKey(order) ? readIncomingInputs() : null;
+                body.innerHTML = bodyHtml;
+                incomingBodyKey = orderKey(order);
+                incomingBodyHtml = bodyHtml;
+                if (keep) restoreIncomingInputs(keep);
             }
+            const guarding = received && Date.now() - confirmHeldAt < CONFIRM_GUARD_MS;
             const acceptBtn = document.getElementById('inc-accept-btn');
             if (acceptBtn) {
-                acceptBtn.disabled = incomingBusy;
-                acceptBtn.innerText = incomingBusy ? 'กำลังยอมรับ & ออกบิล…' : `✓ ยืนยันรับคิว · ออกบิล & ส่งครัว (คิว ${sourceQueueLetter(src)})`;
+                acceptBtn.disabled = incomingBusy || guarding;
+                acceptBtn.innerText = incomingBusy ? 'กำลังยืนยัน & ส่งพิมพ์…' : (received ? '✓ ยืนยันออเดอร์ & พิมพ์' : 'รับบิล');
             }
             const editBtn = document.getElementById('inc-edit-btn');
-            if (editBtn) editBtn.disabled = incomingBusy;
+            if (editBtn) {
+                editBtn.disabled = incomingBusy;
+                editBtn.classList.toggle('hidden', !received || isTableOnlyBooking(order));
+            }
             const cancelBtn = document.getElementById('inc-cancel-btn');
             if (cancelBtn) cancelBtn.disabled = incomingBusy;
         }
@@ -2015,8 +2195,9 @@
         async function confirmAcceptIncoming() {
             if (incomingBusy) return;
             const pending = unconfirmedPendingOrders();
-            const order = pending.find(o => orderKey(o) === incomingActiveKey) || pending[0];
+            const order = pending.find(o => orderKey(o) === incomingActiveKey);
             if (!order) { closeIncomingModal(false); return; }
+            if (!isBillReceived(orderKey(order))) return;
 
             const token = getActionToken();
             if (!token) return;
@@ -2046,7 +2227,7 @@
                 }, 'ยืนยันรับรายการไม่สำเร็จ');
                 incomingBusy = false;
                 incomingDismissedKeys.delete(orderKey(order));
-                showKdsToast(`✓ ยอมรับออเดอร์แล้ว · คิว ${result.queueNo || ''} กำลังออกบิลเข้าครัว`);
+                showKdsToast(`✓ ยืนยันออเดอร์แล้ว · คิว ${result.queueNo || ''} กำลังพิมพ์เข้า Station`);
                 triggerLocalPrinterBridgePoll();
                 await fetchOrders();
             } catch (error) {
@@ -2063,6 +2244,7 @@
             if (!order) return;
             closeIncomingModal(true);
             openOrderEditor(orderKey(order));
+            editorReturnKey = orderKey(order);
         }
 
         function openSupervisorCancelFromIncoming() {
@@ -2238,8 +2420,8 @@
                 if (bIcon) bIcon.innerText = alarmActive ? '🚨' : '🔔';
                 if (bTitle) bTitle.innerText = alarmActive
                     ? `ฉุกเฉิน! มีรายการรอยืนยันรับเกิน 5 นาที (${unconfirmed.length} รายการ)`
-                    : `มี ${unconfirmed.length} รายการรอยอมรับออเดอร์ (บิลยังไม่ออก)`;
-                if (bSub && !alarmActive) bSub.innerText = 'กดเปิดหน้าต่างเพื่อตรวจสลิป/วัตถุดิบ และกดยอมรับออเดอร์ — บิลถึงจะออกและครัวถึงจะเริ่มทำ';
+                    : `มี ${unconfirmed.length} รายการรอรับบิล/ยืนยัน (ยังไม่พิมพ์)`;
+                if (bSub && !alarmActive) bSub.innerText = 'กดรับบิล ตรวจสลิปและรายการ แล้วกดยืนยันออเดอร์ — จึงจะพิมพ์เข้า Station';
             }
 
             updateQueueBarCounts(activeOrders);
@@ -2263,7 +2445,7 @@
             document.getElementById('order-count').innerText = String(activeOrders.length);
             document.getElementById('late-count').innerText = String(lateCount);
             document.getElementById('late-stat').classList.toggle('is-late', lateCount > 0);
-            document.getElementById('last-update-text').innerText = `อัปเดต ${now.toLocaleTimeString('th-TH')}`;
+            document.getElementById('last-update-text').innerText = `อัปเดต ${now.toLocaleTimeString('th-TH', { timeZone: 'Asia/Bangkok' })}`;
 
             const firstRender = seenOrderKeys === null;
             const previouslySeen = seenOrderKeys || new Set();
@@ -2286,6 +2468,7 @@
                 const busy = busyOrderKeys.has(key);
                 const stLow = String(order.status || '').trim().toLowerCase();
                 const isPending = stLow === 'pending';
+                const received = isPending && isBillReceived(key);
                 const src = orderSource(order);
                 const isRes = src === 'RESERVATION';
                 const queueNo = String(order.queueNo || '');
@@ -2295,7 +2478,7 @@
                 const room = roomParts.room;
                 const guest = String(order.name || roomParts.guest || '');
                 const roomIsNumeric = /^[\w\s\-()./#]{1,14}$/.test(room) && /\d/.test(room);
-                const placedLabel = wait.placed ? formatClock(wait.placed) : String(order.timestamp || order.time || '-');
+                const placedLabel = wait.placed ? (isRes ? `${bangkokDateKey(wait.placed).slice(5).split('-').reverse().map(Number).join('/')} ` : '') + formatClock(wait.placed) : String(order.timestamp || order.time || '-');
                 const price = formatPrice(order.price);
                 const cancelledItemCount = Array.isArray(order.items) ? order.items.filter(isCancelledItem).length : 0;
                 const isEscalated = escalatedKeys.has(key);
@@ -2303,7 +2486,9 @@
                 const meta = bookingMetaOf(order);
                 let primaryButtons = '';
                 if (isPending) {
-                    primaryButtons = `<button class="btn btn-done" onclick="openIncomingModal('${escapeHtml(key)}')"${busy ? ' disabled' : ''}>${busy ? 'กำลังบันทึก…' : `${ICON_CHECK} ยืนยันรับคิว`}</button>`;
+                    primaryButtons = received
+                        ? `<button class="btn btn-done" onclick="openIncomingModal('${escapeHtml(key)}')">${ICON_CHECK} ยืนยันออเดอร์</button>`
+                        : `<button class="btn btn-done" onclick="receiveBill('${escapeHtml(key)}')">รับบิล</button>`;
                 } else if (stLow === 'scheduled') {
                     primaryButtons = isRes && meta && !meta.preorder
                         ? `<button class="btn btn-done" onclick="updateOrderStatus(${index}, 'Completed')"${busy ? ' disabled' : ''}>${busy ? 'กำลังบันทึก…' : `${ICON_CHECK} ลูกค้ามาถึงแล้ว`}</button>`
@@ -2317,11 +2502,11 @@
                 }
 
                 const printButtonHtml = isPending
-                    ? `<button class="btn btn-print is-locked" disabled title="ต้องกดยอมรับออเดอร์ก่อน บิลจึงจะออก">${ICON_PRINT} รอยอมรับก่อนพิมพ์</button>`
+                    ? `<button class="btn btn-print is-locked" disabled title="ต้องรับบิลและยืนยันออเดอร์ก่อน จึงจะพิมพ์ได้">${ICON_PRINT} รอยืนยันก่อนพิมพ์</button>`
                     : `<button class="btn btn-print" onclick="printOrder(${index})" title="${isRes ? 'พิมพ์ใบคิวออกที่ Bar Station' : 'เปิดหน้าต่างพิมพ์ แล้วเลือกเครื่อง Bar'}">${ICON_PRINT} ${isRes ? 'พิมพ์คิว' : 'พิมพ์ Bar'}</button>`;
 
-                const editButtonHtml = order.orderId
-                    ? `<button class="btn btn-edit" onclick="openOrderEditor('${escapeHtml(key)}')" title="แก้ไขออเดอร์ / เปลี่ยนรายการกรณีเมนูหมด"${busy ? ' disabled' : ''}>✏️ แก้ไข</button>`
+                const editBarHtml = order.orderId && !isTableOnlyBooking(order)
+                    ? `<button type="button" class="edit-bar" onclick="openOrderEditor('${escapeHtml(key)}')" title="เพิ่ม ลด หรือเปลี่ยนรายการในออเดอร์นี้"${busy ? ' disabled' : ''}>✏️ แก้ไขออเดอร์นี้</button>`
                     : '';
 
                 const editPriceNote = Number(order.editVersion) > 0 && order.originalTotal != null
@@ -2341,7 +2526,7 @@
                             <div class="room-label">${isRes ? 'รหัสจอง / โต๊ะ' : 'ห้อง / โต๊ะ'}</div>
                             <h2 class="room ${roomIsNumeric ? 'num' : 'is-text'}">${escapeHtml(room)}</h2>
                             <div class="meta">
-                                <span>สั่งเวลา <b class="num">${escapeHtml(placedLabel)}</b></span>
+                                <span>${isRes ? 'ส่งคำขอจองเมื่อ' : 'สั่งเวลา'} <b class="num">${escapeHtml(placedLabel)}</b></span>
                                 ${order.orderId ? `<span># ${escapeHtml(order.orderId)}</span>` : ''}
                                 ${guest ? `<span>คุณ <b>${escapeHtml(guest)}</b></span>` : ''}
                                 ${order.phone ? `<span class="num">📞 ${escapeHtml(order.phone)}</span>` : ''}
@@ -2355,9 +2540,10 @@
                         </div>
                     </div>
 
-                    ${isPending ? '<div class="pending-hold-strip">⏳ รอยอมรับออเดอร์ — บิลยังไม่ออก / ครัวรอเริ่มทำ</div>' : ''}
+                    ${isPending ? `<div class="pending-hold-strip">${received ? '📋 รับบิลแล้ว — รอยืนยันออเดอร์ จึงจะพิมพ์เข้า Station' : '⏳ รอรับบิล — ยังไม่พิมพ์เข้า Station'}</div>` : ''}
                     ${bookingStripHtml(order)}
                     <div class="items">${renderMenuRows(order, index, busy)}</div>
+                    ${editBarHtml}
 
                     <div class="card-foot">
                         <span class="price-wrap">
@@ -2368,7 +2554,6 @@
                             ${!canCancel && legacyCancelRow(order) ? `<button class="btn btn-cancel" onclick="cancelLegacyOrder(${index})" title="ลูกค้าไม่เอาออเดอร์นี้แล้ว"${busy ? ' disabled' : ''}>✕ ยกเลิกออเดอร์</button>` : ''}
                             ${canCancel ? `<button class="btn btn-cancel" onclick="cancelOrder(${index})" title="ยกเลิกได้เมื่อออเดอร์ค้างเกิน 1 ชั่วโมง"${busy ? ' disabled' : ''}>ยกเลิกเมนู</button>` : ''}
                             <button class="btn-cancel-tiny" onclick="openSupervisorCancel('${escapeHtml(key)}')" title="ยกเลิก (ต้องระบุสาเหตุและรหัสหัวหน้างาน)"${busy ? ' disabled' : ''}>ยกเลิก</button>
-                            ${editButtonHtml}
                             ${printButtonHtml}
                             ${primaryButtons}
                         </div>
@@ -3022,8 +3207,9 @@
             if (!modal) return;
             const order = keyOrNull ? (lastOrders || []).find(o => orderKey(o) === keyOrNull) : null;
             if (order) {
+                // แถวสรุปคิวจอง (📅) ไม่ใช่อาหาร ไม่ต้องแก้ที่นี่ หลังบ้านคงแถวนี้ไว้ให้เอง
                 const activeItems = (Array.isArray(order.items) ? order.items : [])
-                    .filter(it => !isCancelledItem(it))
+                    .filter(it => !isCancelledItem(it) && String(it.name || '').indexOf('📅 ') !== 0)
                     .map(it => {
                         const rawName = String(it.name || '').trim();
                         const parts = splitItemName(rawName);
@@ -3064,7 +3250,6 @@
                     phone: String(order.phone || ''),
                     payment: String(order.payment || ''),
                     editNote: order.hasUnavailableItems ? 'เปลี่ยนเมนูแทนรายการที่หมดชั่วคราว' : '',
-                    acceptImmediately: false,
                     fromAfterHoursReportId: '',
                     search: '',
                     category: 'ALL',
@@ -3089,7 +3274,6 @@
                     phone: String(pf.phone || ''),
                     payment: String(pf.payment || KDS_DEFAULT_PAYMENT_OPTIONS[0]),
                     editNote: String(pf.staffNote || ''),
-                    acceptImmediately: pf.acceptImmediately !== false,
                     fromAfterHoursReportId: String(pf.fromAfterHoursReportId || ''),
                     search: '',
                     category: 'ALL',
@@ -3105,12 +3289,17 @@
             loadMenuCatalog(false);
         }
 
+        let editorReturnKey = '';    // แก้จากหน้ารับบิล ปิดแล้วกลับไปหน้ายืนยันของออเดอร์เดิม
+
         function closeOrderEditor() {
             if (editorState && editorState.busy) return;
             orderEditorOpen = false;
             editorState = null;
             const modal = document.getElementById('order-editor-modal');
             if (modal) modal.classList.add('hidden');
+            const returnKey = editorReturnKey;
+            editorReturnKey = '';
+            if (returnKey && unconfirmedPendingOrders().some(o => orderKey(o) === returnKey)) openIncomingModal(returnKey);
         }
 
         function editorCategories() {
@@ -3195,7 +3384,7 @@
             if (sub) {
                 sub.innerText = isEdit
                     ? (String(editorState.orderStatus).toLowerCase() === 'pending'
-                        ? 'ออเดอร์นี้ยังไม่ออกบิล — แก้ไขรายการเสร็จแล้วค่อยกดยอมรับเพื่อออกบิลที่ถูกต้องทีเดียว'
+                        ? 'ออเดอร์นี้ยังไม่ออกบิล — แก้ไขรายการเสร็จแล้วค่อยกดยืนยันออเดอร์เพื่อพิมพ์ใบที่ถูกต้องทีเดียว'
                         : 'ออเดอร์นี้ออกบิลเข้าครัวแล้ว — เมื่อบันทึก ระบบจะพิมพ์ใบแก้ไข (AMENDED) ออกเครื่องพิมพ์ให้อัตโนมัติ')
                     : 'ใช้คีย์ออเดอร์แทนรายการที่หมด รับออร์เดอร์ทางโทรศัพท์ หรือสร้างออเดอร์จากสลิปที่โอนหลังร้านปิด';
             }
@@ -3203,7 +3392,7 @@
                 submitBtn.disabled = editorState.busy;
                 submitBtn.innerText = editorState.busy
                     ? 'กำลังบันทึก…'
-                    : (isEdit ? '✓ บันทึกการแก้ไขออเดอร์' : (editorState.acceptImmediately ? '✓ สร้างออเดอร์ & ออกบิลเข้าครัว' : '✓ สร้างออเดอร์ลงคิวรอยอมรับ'));
+                    : (isEdit ? '✓ บันทึกการแก้ไขออเดอร์' : '✓ บันทึกออเดอร์ (ยังไม่พิมพ์)');
             }
 
             const body = document.getElementById('ed-body');
@@ -3293,11 +3482,6 @@
                             <label for="ed-note-in">${isEdit ? 'หมายเหตุการแก้ไข (พิมพ์บนใบแก้ไข)' : 'หมายเหตุพนักงาน (ไม่บังคับ)'}</label>
                             <input type="text" id="ed-note-in" maxlength="160" value="${escapeHtml(editorState.editNote)}" placeholder="${isEdit ? 'เช่น เปลี่ยนเป็นข้าวผัดปูแทนเมนูที่หมด' : 'เช่น ออเดอร์ทดแทน / แขกโทรสั่ง'}" oninput="editorState && (editorState.editNote = this.value)">
                         </div>
-                        ${!isEdit ? `
-                            <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--ink);cursor:pointer">
-                                <input type="checkbox" id="ed-accept-now" ${editorState.acceptImmediately ? 'checked' : ''} onchange="editorState && (editorState.acceptImmediately = this.checked); renderOrderEditor();">
-                                ยอมรับออเดอร์และส่งพิมพ์ออกครัวทันที (ข้ามหน้าต่างรอยอมรับ)
-                            </label>` : ''}
                         <div id="ed-bill-box" class="ed-bill-box">${editorBillSummaryHtml()}</div>
                     </div>
                 </div>`;
@@ -3437,7 +3621,7 @@
                     closeOrderEditor();
                     showKdsToast(reprinted
                         ? `✏️ แก้ไขออเดอร์เรียบร้อย (v${result.editVersion || 1}) · กำลังพิมพ์ใบแก้ไขเข้าครัว`
-                        : `✏️ แก้ไขออเดอร์เรียบร้อย (v${result.editVersion || 1}) · กดยอมรับออเดอร์เพื่อออกบิล`);
+                        : `✏️ แก้ไขออเดอร์เรียบร้อย (v${result.editVersion || 1}) · กดยืนยันออเดอร์เพื่อพิมพ์`);
                     if (reprinted) triggerLocalPrinterBridgePoll();
                     await fetchOrders();
                 } else {
@@ -3449,18 +3633,16 @@
                         payment: String(editorState.payment || KDS_DEFAULT_PAYMENT_OPTIONS[0]).trim(),
                         slipUrl: editorState.slipUrl || '',
                         staffNote: String(editorState.editNote || '').trim(),
-                        acceptImmediately: editorState.acceptImmediately === true,
+                        acceptImmediately: false,
                         fromAfterHoursReportId: editorState.fromAfterHoursReportId || '',
                         items: itemsPayload,
                         token
                     }, 'สร้างออเดอร์ไม่สำเร็จ');
-                    const acceptedNow = editorState.acceptImmediately === true;
+                    // พนักงานคีย์เองถือว่ารับบิลแล้ว เหลือขั้นยืนยันออเดอร์ก่อนพิมพ์
+                    if (result.orderId) markBillReceived(String(result.orderId));
                     editorState.busy = false;
                     closeOrderEditor();
-                    showKdsToast(acceptedNow
-                        ? `➕ คีย์ออเดอร์แล้ว · คิว ${result.queueNo || ''} กำลังออกบิลเข้าครัว`
-                        : `➕ คีย์ออเดอร์ลงคิวรอยอมรับแล้ว (${result.orderId || ''})`);
-                    if (acceptedNow) triggerLocalPrinterBridgePoll();
+                    showKdsToast(`➕ บันทึกออเดอร์แล้ว · กดยืนยันออเดอร์เพื่อพิมพ์ (${result.orderId || ''})`);
                     await fetchOrders();
                 }
             } catch (error) {
@@ -3725,7 +3907,6 @@
                 slipUrl: r.slip,
                 staffNote: `จากสลิปหลังร้านปิด ${r.reportId}`,
                 fromAfterHoursReportId: r.reportId,
-                acceptImmediately: true,
                 parsedItemsText: r.items
             });
         }
