@@ -527,9 +527,7 @@ function dailySalesSummary_(sheet, date, sourceFilter) {
         order = grouped[key] = { source: rowSource, statuses: [], price: null, payment: '', subtotal: null, serviceCharge: null, vat: null, scheduledFor: '' };
       }
       order.statuses.push(String(row[map.status] || '').trim().toLowerCase());
-      if (!order.scheduledFor && map.scheduledFor != null && row[map.scheduledFor]) {
-        order.scheduledFor = scheduledText_(row[map.scheduledFor]);
-      }
+      if (!order.scheduledFor) order.scheduledFor = orderVisitDate_(row, map);
       if (order.price == null && map.price != null && row[map.price] !== '') {
         order.price = toSatang_(row[map.price]);
       }
@@ -723,9 +721,7 @@ function monthlySalesSummary_(sheet, year, month, sourceFilter) {
         order = grouped[key] = { source: rowSource, day: rowDate.slice(8, 10), statuses: [], price: null, payment: '', subtotal: null, serviceCharge: null, vat: null, scheduledFor: '' };
       }
       order.statuses.push(String(row[map.status] || '').trim().toLowerCase());
-      if (!order.scheduledFor && map.scheduledFor != null && row[map.scheduledFor]) {
-        order.scheduledFor = scheduledText_(row[map.scheduledFor]);
-      }
+      if (!order.scheduledFor) order.scheduledFor = orderVisitDate_(row, map);
       if (order.price == null && map.price != null && row[map.price] !== '') order.price = toSatang_(row[map.price]);
       ['subtotal', 'serviceCharge', 'vat'].forEach(field => {
         if (order[field] == null && map[field] != null && row[map[field]] !== '') order[field] = toSatang_(row[map[field]]);
@@ -1158,6 +1154,14 @@ function normalizeReservationMeta_(meta) {
     fixed.dmy = parsed.dmy;
   }
   return fixed;
+}
+
+// วันนัดจริงของคิว (yyyy-MM-dd): ใช้ bookingMeta ก่อน เพราะช่อง Scheduled For ของคิวเก่า
+// อาจเป็นวันที่รับคิวแทนวันนัด (ตอนนำเข้าอ่านเลขวันที่ดิบไม่ออก) จนปิดรอบไม่ได้
+function orderVisitDate_(row, map) {
+  const meta = normalizeReservationMeta_(map.bookingMeta == null ? null : parseBookingMeta_(row[map.bookingMeta])) || {};
+  const scheduled = map.scheduledFor == null ? '' : scheduledText_(row[map.scheduledFor]);
+  return String(meta.iso || scheduled || '').slice(0, 10);
 }
 
 function reservationScheduledFor_(iso, slot) {
@@ -2644,9 +2648,7 @@ function updateStatus_(sheet, data) {
   // คิวจองปิดเป็น "มาถึงแล้ว" ก่อนวันนัดไม่ได้ (กันจอที่ยังไม่รีเฟรชและการกดผิด)
   if (status === 'Completed' && source === 'RESERVATION') {
     const first = rows[activeRowIndexes[0] - 1];
-    const meta = normalizeReservationMeta_(map.bookingMeta == null ? null : parseBookingMeta_(first[map.bookingMeta])) || {};
-    const scheduled = map.scheduledFor == null ? '' : scheduledText_(first[map.scheduledFor]);
-    const visitDate = String(meta.iso || scheduled).slice(0, 10);
+    const visitDate = orderVisitDate_(first, map);
     if (validDateKey_(visitDate) && visitDate > todayDateKey_()) {
       throw new Error('คิวนี้นัดวันที่ ' + visitDate.split('-').reverse().join('/') + ' ยังไม่ถึงวันนัด จึงบันทึกว่ามาถึงแล้วไม่ได้ (ถ้าลูกค้าเลื่อนมาวันนี้ ให้หัวหน้างานแก้วันจองก่อน)');
     }
