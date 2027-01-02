@@ -146,8 +146,140 @@
       if (changed) { picksKey = ''; render(); }
     }
   }
+  // Daily scheduled closure: a prominent, localized notice based on the trusted Bangkok clock.
+  // Do not display a scheduled-close claim until the server time is known.
+  const DAILY_CLOSED_NOTICE = {
+    th: {
+      badge: 'ปิดรับออเดอร์', title: 'ไม่สามารถสั่งอาหารได้',
+      intro: 'ห้องอาหารปิดรับออเดอร์โรงแรมประจำวันแล้ว',
+      warning: 'กรุณาอย่าชำระเงินหรือสแกน QR เพื่อป้องกันการเสียเงินโดยไม่ได้รับอาหาร',
+      reopen: (time, tomorrow) => 'เปิดรับออเดอร์อีกครั้ง ' + time + ' น. ' + (tomorrow ? 'ของวันถัดไป' : 'วันนี้'),
+      refund: 'ระบบไม่สามารถคืนเงินอัตโนมัติหลังเวลาปิดได้ หากชำระเงินแล้ว กรุณาเก็บหลักฐานการโอนและติดต่อเจ้าหน้าที่เพื่อตรวจสอบ',
+      confirm: 'เข้าใจแล้ว', paid: 'ชำระไปแล้ว? แจ้งเจ้าหน้าที่', hourSuffix: ' น.'
+    },
+    en: {
+      badge: 'ORDERING CLOSED', title: 'Orders are now closed',
+      intro: 'The restaurant is closed for in-room dining orders.',
+      warning: 'Please do not pay or scan a payment QR code. This protects you from paying for food we cannot prepare.',
+      reopen: (time, tomorrow) => 'Ordering resumes at ' + time + ' ' + (tomorrow ? 'tomorrow' : 'today') + ' (Bangkok time).',
+      refund: 'Automatic refunds are unavailable after closing. If you have already paid, please keep your payment receipt and contact our staff for assistance.',
+      confirm: 'I understand', paid: 'Already paid? Contact staff', hourSuffix: ''
+    },
+    zh: {
+      badge: '点餐服务已关闭', title: '暂时无法点餐',
+      intro: '餐厅今日的客房送餐点餐服务已结束。',
+      warning: '请勿付款或扫描付款二维码，以免付款后无法收到餐品。',
+      reopen: (time, tomorrow) => (tomorrow ? '明天' : '今天') + ' ' + time + ' 恢复点餐（曼谷时间）。',
+      refund: '停止营业后系统无法自动退款。如已付款，请保留付款凭证并联系工作人员核实。',
+      confirm: '我已了解', paid: '已付款？请联系工作人员', hourSuffix: ''
+    }
+  };
+  let dailyNoticeAcknowledged = '';
+  function dailyClosedWindow() {
+    const now = trustedNowMs();
+    if (now == null || !C.orderHours) return null;
+    const min = bangkokMinutesNow();
+    if (min < 0) return null;
+    const open = parseTimeMinutes(C.orderHours.open), close = parseTimeMinutes(C.orderHours.close);
+    if (min >= open && min < close) return null;
+    const tomorrow = min >= close;
+    // Bangkok uses UTC+7 throughout the year. Key by the next opening date so a dismissal
+    // persists through midnight on the same page, but never suppresses the following day's closure.
+    const nextOpening = new Date(now + 7 * 3600000 + (tomorrow ? 86400000 : 0));
+    return { key: nextOpening.toISOString().slice(0, 10), tomorrow, open: C.orderHours.open, close: C.orderHours.close };
+  }
+  function dailyClosedCopy(windowInfo) {
+    const copy = DAILY_CLOSED_NOTICE[S.lang] || DAILY_CLOSED_NOTICE.en;
+    return { ...copy, reopenText: copy.reopen(windowInfo.open, windowInfo.tomorrow) };
+  }
+  function closeDailyNotice(acknowledge) {
+    const dialog = $('#daily-closed-notice');
+    if (!dialog || !dialog.open) return;
+    if (acknowledge) dailyNoticeAcknowledged = dialog.dataset.windowKey || '';
+    if (typeof dialog.close === 'function') dialog.close();
+    else dialog.removeAttribute('open');
+  }
+  function createDailyNotice() {
+    const style = document.createElement('style');
+    style.id = 'daily-closed-notice-style';
+    style.textContent = `
+      #daily-closed-notice {
+        box-sizing:border-box; width:min(450px,calc(100vw - 26px)); max-height:calc(100dvh - 24px);
+        position:fixed; inset:0; margin:auto; overflow:auto; padding:22px 18px;
+        border:2px solid #b93828; border-radius:22px; color:#2c211e; background:#fffdf9;
+        box-shadow:0 20px 80px rgba(0,0,0,.45); font:inherit; text-align:center; z-index:10000;
+        color-scheme:light;
+      }
+      #daily-closed-notice:not([open]) { display:none; }
+      #daily-closed-notice::backdrop { background:rgba(0,0,0,.78); }
+      body:has(#daily-closed-notice[open]) { overflow:hidden; }
+      #daily-closed-notice * { box-sizing:border-box; }
+      #daily-closed-notice .dcn-badge { display:inline-block; background:#b93828;color:white;border-radius:999px;padding:6px 16px;font-size:12px;font-weight:800;letter-spacing:.05em; }
+      #daily-closed-notice .dcn-icon {display:grid;place-items:center;height:48px;width:48px;margin:12px auto 7px;background:#b93828;color:white;border-radius:50%;font:800 30px/1 system-ui,sans-serif;}
+      #daily-closed-notice h2 {color:#2c211e;font:inherit;font-weight:800;font-size:clamp(20px,5vw,25px);line-height:1.35;margin:8px 0 2px;}
+      #daily-closed-notice .dcn-time {font-size:40px;font-weight:900;color:#b93828;line-height:1.2;}
+      #daily-closed-notice .dcn-intro {font-size:14px;line-height:1.5;margin:10px 0 13px;color:#453a34;}
+      #daily-closed-notice .dcn-warning {padding:12px;background:#ffede5;color:#85291b;border:1px solid #e3a79a;border-radius:12px;font-size:15px;line-height:1.55;font-weight:800;}
+      #daily-closed-notice .dcn-reopen {font-size:16px;color:#a92c1e;line-height:1.45;font-weight:800;margin:14px 0 10px;}
+      #daily-closed-notice .dcn-refund {font-size:13px;line-height:1.55;color:#55463e;margin:0 0 15px;}
+      #daily-closed-notice button {font:inherit;cursor:pointer;min-height:46px;border-radius:12px;width:100%;font-weight:800;}
+      #daily-closed-notice .dcn-ack {background:#b93828;color:white;border:0;padding:12px;}
+      #daily-closed-notice .dcn-paid {background:transparent;border:0;color:#84291f;text-decoration:underline;text-underline-offset:3px;font-size:13px;padding:9px 4px 0;}
+      #daily-closed-notice button:focus-visible {outline:3px solid #1d527b;outline-offset:3px;}
+      @media (max-height:600px) { #daily-closed-notice {padding:14px 16px;max-height:calc(100vh - 16px);} #daily-closed-notice .dcn-icon{height:36px;width:36px;margin:7px auto;font-size:23px;} #daily-closed-notice .dcn-time{font-size:32px;} }
+    `;
+    document.head.append(style);
+    const dialog = document.createElement('dialog');
+    dialog.id = 'daily-closed-notice';
+    dialog.setAttribute('aria-modal', 'true');
+    dialog.setAttribute('aria-labelledby', 'dcn-title');
+    dialog.setAttribute('aria-describedby', 'dcn-warning');
+    dialog.addEventListener('cancel', e => { e.preventDefault(); closeDailyNotice(true); });
+    document.body.append(dialog);
+    return dialog;
+  }
+  function renderDailyClosedNotice() {
+    const info = dailyClosedWindow();
+    if (!info) {
+      // A temporarily stale clock must not silently dismiss an already-visible warning.
+      if (trustedNowMs() != null) closeDailyNotice(false);
+      return;
+    }
+    // Do not interrupt an existing order receipt or an in-flight submission.
+    if (S.screen === 'receipt' || S.sending) { closeDailyNotice(false); return; }
+    if (dailyNoticeAcknowledged === info.key) return;
+    const dialog = $('#daily-closed-notice') || createDailyNotice();
+    const lang = S.lang;
+    if (dialog.dataset.windowKey !== info.key || dialog.dataset.lang !== lang || dialog.dataset.tomorrow !== String(info.tomorrow)) {
+      dialog.dataset.windowKey = info.key;
+      dialog.dataset.lang = lang;
+      dialog.dataset.tomorrow = String(info.tomorrow);
+      const copy = dailyClosedCopy(info);
+      dialog.innerHTML = `
+        <div class="dcn-badge">${esc(copy.badge)}</div>
+        <div class="dcn-icon" aria-hidden="true">!</div>
+        <h2 id="dcn-title">${esc(copy.title)}</h2>
+        <div class="dcn-time">${esc(info.close + copy.hourSuffix)}</div>
+        <p class="dcn-intro">${esc(copy.intro)}</p>
+        <div class="dcn-warning" id="dcn-warning">${esc(copy.warning)}</div>
+        <p class="dcn-reopen">${esc(copy.reopenText)}</p>
+        <p class="dcn-refund">${esc(copy.refund)}</p>
+        <button type="button" class="dcn-ack" autofocus data-action="daily-notice-ack">${esc(copy.confirm)}</button>
+        <button type="button" class="dcn-paid" data-action="daily-notice-paid">${esc(copy.paid)}</button>`;
+    }
+    if (!dialog.open) {
+      if (typeof dialog.showModal === 'function') dialog.showModal();
+      else dialog.setAttribute('open', '');
+    }
+  }
+
   function closedMsg() {
     const T = t(), gate = orderGate();
+    const scheduled = dailyClosedWindow();
+    if (scheduled) {
+      const copy = dailyClosedCopy(scheduled);
+      return copy.warning + ' ' + copy.reopenText + ' ' + copy.refund;
+    }
     if (gate === 'closed-day') {
       if (S.screen === 'checkout' && S.pay === 'qr') return T.afterHoursClosedWithSlip;
       return T.todayClosedDesc;
@@ -333,7 +465,7 @@
     // ไม่พาแขกออกจากหน้าชำระเงินหากอยู่ช่องทาง Thai QR เพราะแขกอาจโอนเงินไปแล้วและต้องแนบสลิปแจ้งร้าน
     if ((gate === 'hours' || gate === 'closed-day') && S.screen === 'checkout' && S.pay !== 'qr') { go('menu', 'replace'); return; }
     if (changed) { picksKey = ''; render(); }
-    else renderKitchenBanner();
+    else { renderKitchenBanner(); renderDailyClosedNotice(); }
   }
 
   function renderKitchenBanner() {
@@ -358,7 +490,8 @@
         const siteLbl = C.promoWebsiteLabel || 'www.manabkk.com';
         const badgeText = isDayClosed ? T.closedPromoKicker : (paused ? T.pausedKicker : T.closedPromoKicker);
         const titleText = isDayClosed ? T.todayClosedTitle : (paused ? T.pausedTitle : T.closedPromoTitle(hrs));
-        const descText = isDayClosed ? T.todayClosedDesc : (paused ? T.pausedDesc : T.closedPromoDesc);
+        const scheduled = dailyClosedWindow();
+        const descText = scheduled ? closedMsg() : (isDayClosed ? T.todayClosedDesc : (paused ? T.pausedDesc : T.closedPromoDesc));
         promo.innerHTML = `
           <div class="cp-badge">${esc(badgeText)}</div>
           <h2 class="cp-title">${esc(titleText)}</h2>
@@ -1580,6 +1713,7 @@
     $('#menu').hidden = !onMenu;
     if (onMenu) { renderPicks(); renderCats(); renderItems(); }
     renderBar(); renderCheckout(); renderReceipt(); renderDish(); renderOrdersModal(); renderDev(); renderHistoricalOrder(); renderAddMenu();
+    renderDailyClosedNotice();
   }
 
   function updateArrows(el, prevSel, nextSel) {
@@ -2147,6 +2281,15 @@
         else render();
         break;
       }
+      case 'daily-notice-ack': closeDailyNotice(true); break;
+      case 'daily-notice-paid':
+        closeDailyNotice(true);
+        if (canOrder()) { toast(t().kitchenOpen(orderHoursLabel(), C.etaMinutes || '20–30')); break; }
+        // Reuse the existing paid-slip report flow; this is never a new food order.
+        S.pay = 'qr'; S.err = '';
+        go('checkout', 'push');
+        refreshIntake();
+        break;
       case 'open-after-hours-slip':
         S.pay = 'qr'; S.err = '';
         go('checkout', 'push');
