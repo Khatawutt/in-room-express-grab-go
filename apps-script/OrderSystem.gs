@@ -57,7 +57,7 @@ const PAYMENT_TIMEOUT_MS = 60 * 60 * 1000;
 const DAILY_SALES_TIMEZONE = 'Asia/Bangkok';
 const ORDERING_HOURS_OPEN_MIN = 11 * 60;
 const ORDERING_HOURS_CLOSE_MIN = 21 * 60;
-const ORDERING_HOURS_GRACE_MIN = 10;
+const ORDERING_HOURS_GRACE_MIN = 0; // no grace after the daily 21:00 cutoff
 const DAILY_CLOSING_SHEET_NAME = 'Daily Sales Closing';
 const DAILY_CLOSING_HEADERS = [
   'Date', 'Closed At', 'Completed Orders', 'Sales Total',
@@ -1672,7 +1672,6 @@ function bangkokMinutesAt_(ms) {
 function orderingHoursState_(nowMs) {
   const min = bangkokMinutesAt_(nowMs);
   if (min >= ORDERING_HOURS_OPEN_MIN && min < ORDERING_HOURS_CLOSE_MIN) return 'open';
-  if (min >= ORDERING_HOURS_CLOSE_MIN && min < ORDERING_HOURS_CLOSE_MIN + ORDERING_HOURS_GRACE_MIN) return 'grace';
   return 'closed';
 }
 
@@ -1797,18 +1796,24 @@ function hotelIntakeForGuest_() {
   let todayClosed = false;
   try { todayClosed = !!dailyClosingRecord_(todayDateKey_()); } catch (e) { todayClosed = false; }
   const unavailableMenuIds = readUnavailableMenuIds_(false);
-  if (state.open) {
+  const serverNowMs = Date.now();
+  const scheduledClosed = orderingHoursState_(serverNowMs) !== 'open';
+  if (state.open || scheduledClosed) {
     return {
-      open: true,
+      open: !scheduledClosed && state.open,
+      scheduledClosed: scheduledClosed,
+      serverNowMs: serverNowMs,
       graceSecondsLeft: 0,
       todayClosed: todayClosed,
       unavailableMenuIds: unavailableMenuIds,
-      afterHoursGraceMinutes: ORDERING_HOURS_GRACE_MIN
+      afterHoursGraceMinutes: 0
     };
   }
   const leftMs = state.closedAtMs + HOTEL_INTAKE_GRACE_MS - Date.now();
   return {
     open: false,
+    scheduledClosed: false,
+    serverNowMs: serverNowMs,
     graceSecondsLeft: Math.max(0, Math.ceil(leftMs / 1000)),
     todayClosed: todayClosed,
     unavailableMenuIds: unavailableMenuIds,
@@ -1818,6 +1823,10 @@ function hotelIntakeForGuest_() {
 
 function hotelIntakeForKds_() {
   const state = hotelIntakeState_();
+  if (orderingHoursState_(Date.now()) !== 'open') {
+    return { open: false, scheduledClosed: true, closedAt: '', graceEndsAt: '',
+      reason: 'นอกเวลารับออเดอร์โรงแรม 11:00–21:00 น. ไม่มีช่วงผ่อนผัน', by: '', reasonOptions: HOTEL_INTAKE_REASON_OPTIONS };
+  }
   return {
     open: state.open,
     closedAt: state.open ? '' : new Date(state.closedAtMs).toISOString(),
@@ -1841,6 +1850,7 @@ function logHotelIntake_(open, reason, by, screen) {
 // ต้องผ่านรหัสหัวหน้างานใน doPost ก่อน และทำงานใต้ lock เดียวกับการรับออเดอร์
 function setHotelIntake_(data) {
   if (typeof data.open !== 'boolean') throw new Error('Hotel intake "open" must be true or false');
+  if (data.open && orderingHoursState_(Date.now()) !== 'open') return json({ status: 'error', code: 'hours_closed', message: 'เปิดรับออเดอร์โรงแรมได้เฉพาะ 11:00–21:00 น.', hotelIntake: hotelIntakeForKds_() });
   const by = String(data.supervisorName || '').trim().slice(0, 80);
   if (by.length < 2) throw new Error('Supervisor name is required');
   const reason = data.open ? '' : String(data.reason || '').trim().slice(0, 200);
@@ -1892,29 +1902,15 @@ function appendOrder_(sheet, data, options) {
   let paidAfterClose = false;
   let hasUnavailableItems = false;
   let unavailableItemIds = [];
+  // Server clock is authoritative; guest flags and saved checkout pages cannot bypass the cutoff.
+  if (source === 'HOTEL' && !config.historical && orderingHoursState_(Date.now()) !== 'open') {
+    if (isDirectHotelGuest && hasSlip) return recordAfterHoursSlip_(data, 'ลูกค้าโอนเงินนอกเวลาทำการ — ไม่ใช่ออเดอร์');
+    return json({
+      status: 'error', code: 'hours_closed',
+      message: 'นอกเวลาทำการรับออร์เดอร์ (11:00 – 21:00 น.) / Outside ordering hours (11:00 – 21:00)'
+    });
+  }
   if (isDirectHotelGuest) {
-    if (data.enforceHours === true) {
-      const hoursState = orderingHoursState_(Date.now());
-      if (hoursState === 'closed') {
-        if (hasSlip) return recordAfterHoursSlip_(data, 'ลูกค้าโอนเงินนอกเวลาทำการ');
-        return json({
-          status: 'error', code: 'hours_closed',
-          message: 'นอกเวลาทำการรับออร์เดอร์ (11:00 – 21:00 น.) / Outside ordering hours (11:00 – 21:00)'
-        });
-      }
-      if (hoursState === 'grace') {
-        if (!hasSlip) {
-          return json({
-            status: 'error', code: 'hours_closed',
-            message: 'นอกเวลาทำการรับออร์เดอร์ (11:00 – 21:00 น.) / Outside ordering hours (11:00 – 21:00)'
-          });
-        }
-        paidAfterClose = true;
-      }
-    } else if (data.afterHoursPaid === true && hasSlip) {
-      paidAfterClose = true;
-    }
-
     const intake = hotelIntakeState_(true);
     if (!intake.open) {
       if (!hasSlip || Date.now() >= intake.closedAtMs + HOTEL_INTAKE_GRACE_MS) {
@@ -2971,6 +2967,9 @@ function editOrder_(sheet, data) {
 
 // พนักงานคีย์ออเดอร์ใหม่ / ออเดอร์ทดแทนจากหน้า KDS โดยตรง
 function createStaffOrder_(sheet, data) {
+  if (normalizeSource_(data.source || 'HOTEL') === 'HOTEL' && orderingHoursState_(Date.now()) !== 'open') {
+    return json({status:'error', code:'hours_closed', message:'นอกเวลารับออเดอร์โรงแรม 11:00–21:00 น.'});
+  }
   const room = String(data.roomNumber || data.room || '').trim();
   if (!room) throw new Error('Room is required');
   if (!Array.isArray(data.items) || !data.items.length) {

@@ -73,17 +73,27 @@
     const [h, m] = String(value || '0:0').split(':').map(Number);
     return (Number.isFinite(h) ? h : 0) * 60 + (Number.isFinite(m) ? m : 0);
   }
+  // Wait for the server clock; offline/old backend must not expose a payable checkout.
+  let serverClock = null;
+  function trustedNowMs() {
+    if (!serverClock) return null;
+    const elapsed = performance.now() - serverClock.monotonicMs;
+    if (elapsed < 0 || elapsed > 90000) return null;
+    return serverClock.serverMs + elapsed;
+  }
   function bangkokMinutesNow() {
+    const trusted = trustedNowMs();
+    if (trusted == null) return -1;
     try {
       const tz = (C.orderHours && C.orderHours.timeZone) || 'Asia/Bangkok';
       const parts = new Intl.DateTimeFormat('en-GB', {
         timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
-      }).formatToParts(new Date());
+      }).formatToParts(new Date(trusted));
       const vals = {};
       parts.forEach(p => { if (p.type === 'hour' || p.type === 'minute') vals[p.type] = Number(p.value); });
       if (Number.isFinite(vals.hour) && Number.isFinite(vals.minute)) return (vals.hour % 24) * 60 + vals.minute;
     } catch (e) { /* fallback UTC+7 */ }
-    const bkk = new Date(Date.now() + 7 * 3600 * 1000);
+    const bkk = new Date(trusted + 7 * 3600 * 1000);
     return bkk.getUTCHours() * 60 + bkk.getUTCMinutes();
   }
   function orderHoursLabel() {
@@ -102,45 +112,31 @@
     if (now < openMin || now >= closeMin) return null;
     return closeMin - now;
   }
-  function isAfterHoursGrace() {
-    if (!C.orderHours || S.todayClosed) return false;
-    const now = bangkokMinutesNow();
-    const closeMin = parseTimeMinutes(C.orderHours.close);
-    const graceMin = Number(S.afterHoursGraceMin) || 10;
-    return now >= closeMin && now < closeMin + graceMin;
-  }
-  function afterHoursGraceEndLabel() {
-    if (!C.orderHours) return '21:10';
-    const endMin = parseTimeMinutes(C.orderHours.close) + (Number(S.afterHoursGraceMin) || 10);
-    const h = Math.floor(endMin / 60) % 24, m = endMin % 60;
-    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
-  }
+  // No paid-order grace after daily close.
   // สถานะรับออร์เดอร์:
-  // 'closed-day' ปิดรอบการขายวันนี้แล้ว · 'hours-grace' เพิ่งปิดเวลาทำการไม่เกิน 10 นาที (รับเฉพาะที่โอนแนบสลิป)
+  // 'closed-day' ปิดรอบการขายวันนี้แล้ว
   // 'hours' นอกเวลาทำการ · 'open' รับปกติ · 'grace' ร้านเพิ่งกดพักรับ (รับเฉพาะที่โอนแนบสลิป) · 'paused' พักรับ
   // หน้าเว็บใช้แสดงผลเท่านั้น เซิร์ฟเวอร์เป็นผู้ตัดสินจริงตอนส่งออร์เดอร์
   function orderGate() {
     if (S.todayClosed) return 'closed-day';
-    if (!isOrderHoursOpen()) return isAfterHoursGrace() ? 'hours-grace' : 'hours';
+    if (!isOrderHoursOpen()) return 'hours';
     if (!S.intake || S.intake.open) return 'open';
     return Date.now() < S.intake.graceEndsAt ? 'grace' : 'paused';
   }
-  const canOrder = () => S.gate === 'open';
-  const canSubmitPaid = () => ['grace', 'hours-grace'].includes(orderGate()) && S.pay === 'qr' && !!S.slip;
+  const canOrder = () => orderGate() === 'open';
+  const canSubmitPaid = () => orderGate() === 'grace' && S.pay === 'qr' && !!S.slip;
   const canReportAfterHoursSlip = () => ['hours', 'closed-day', 'paused'].includes(orderGate()) && S.pay === 'qr' && !!S.slip;
-  const canCheckout = () => ['open', 'grace', 'hours-grace'].includes(orderGate()) || (['paused', 'hours', 'closed-day'].includes(orderGate()) && S.pay === 'qr');
+  const canCheckout = () => ['open', 'grace'].includes(orderGate()) || (['paused', 'hours', 'closed-day'].includes(orderGate()) && S.pay === 'qr');
   function isItemUnavailable(item) {
     if (!item) return false;
     if (S.unavailableLoaded) return S.unavailableIds.has(item.id);
     return item.unavailable === true;
   }
-  function applyIntake(state) {
+  function applyIntake(state, elapsedMs = 0) {
     if (!state || typeof state.open !== 'boolean') return;
+    if (Number.isFinite(state.serverNowMs) && state.serverNowMs > 0) serverClock = { serverMs: state.serverNowMs + Math.max(0, elapsedMs), monotonicMs: performance.now() };
     S.intake = { open: state.open, graceEndsAt: Date.now() + (Number(state.graceSecondsLeft) || 0) * 1000 };
     if (typeof state.todayClosed === 'boolean') S.todayClosed = state.todayClosed;
-    if (Number.isFinite(Number(state.afterHoursGraceMinutes)) && Number(state.afterHoursGraceMinutes) > 0) {
-      S.afterHoursGraceMin = Number(state.afterHoursGraceMinutes);
-    }
     if (Array.isArray(state.unavailableMenuIds)) {
       const nextIds = new Set(state.unavailableMenuIds.map(x => String(x || '').trim()).filter(Boolean));
       const changed = !S.unavailableLoaded || nextIds.size !== S.unavailableIds.size
@@ -152,10 +148,6 @@
   }
   function closedMsg() {
     const T = t(), gate = orderGate();
-    if (gate === 'hours-grace') {
-      if (S.screen === 'checkout' && S.pay === 'qr') return T.afterHoursGrace(afterHoursGraceEndLabel());
-      return T.closedOrderBlocked(orderHoursLabel());
-    }
     if (gate === 'closed-day') {
       if (S.screen === 'checkout' && S.pay === 'qr') return T.afterHoursClosedWithSlip;
       return T.todayClosedDesc;
@@ -177,7 +169,7 @@
   function closedBtnLabel() {
     const gate = orderGate();
     if (gate === 'closed-day') return t().todayClosedTitle;
-    if (gate === 'hours' || gate === 'hours-grace') return t().closedPlaceBtn(orderHoursLabel());
+    if (gate === 'hours') return t().closedPlaceBtn(orderHoursLabel());
     return t().pausedPlaceBtn;
   }
 
@@ -207,7 +199,7 @@
     dev: store.get('sessionStorage', DEV_FLAG, false) === true, devLogin: false,
     saving: false, saveDone: 0, saveTotal: 0, crop: null, cz: 1,
     shopOpen: false, ordersOpen: false, qrRetry: 0, historicalOrder: null, addMenu: null,
-    intake: null, todayClosed: false, afterHoursGraceMin: 10,
+    intake: null, todayClosed: false, afterHoursGraceMin: 0,
     unavailableIds: new Set(), unavailableLoaded: false,
     gate: isOrderHoursOpen() ? 'open' : 'hours'
   };
@@ -350,7 +342,7 @@
     if (!el) return;
     const T = t(), hrs = orderHoursLabel(), isOpen = canOrder();
     const isDayClosed = S.gate === 'closed-day';
-    const isHoursClosed = S.gate === 'hours' || S.gate === 'hours-grace';
+    const isHoursClosed = S.gate === 'hours';
     const paused = !isOpen && !isHoursClosed && !isDayClosed;
     el.hidden = false;
     el.className = 'kitchen-banner ' + (isOpen ? 'open' : 'closed');
@@ -650,7 +642,7 @@
 
   function renderBar() {
     const n = count(), bar = $('#cartbar');
-    const allowBar = ['open', 'grace', 'hours-grace'].includes(orderGate()) || !!S.slip;
+    const allowBar = ['open', 'grace'].includes(orderGate()) || !!S.slip;
     bar.hidden = !(S.screen === 'menu' && n > 0 && allowBar);
     if (bar.hidden) return;
     $('#bar-count').textContent = t().item(n);
@@ -729,6 +721,7 @@
     clearTimeout(qrTimer);
     const slot = $('#qr-slot');
     if (!slot) return;
+    if (!canOrder()) { slot.innerHTML = ''; syncOrderGate(); return; }
     const node = qrNode(tot);
     if (node) {
       S.qrRetry = 0;
@@ -819,7 +812,7 @@
       ['store', T.store, T.storeSub],
       ['delivery', T.delivery, T.deliverySub]
     ];
-    const payOpts = payList.map(([k, label, sub]) => `
+    const payOpts = (canOrder() ? payList : payList.filter(([k]) => k === 'qr')).map(([k, label, sub]) => `
       <button type="button" class="pay-opt ${S.pay === k ? 'on' : ''}" role="radio" aria-checked="${S.pay === k}" data-action="pay" data-v="${k}">
         <span class="radio"><span></span></span><span class="pay-text"><span class="pay-label">${esc(label)}</span><span class="sub">${esc(sub)}</span></span></button>`).join('');
 
@@ -1787,7 +1780,7 @@
       price: tot, subtotal: b.subtotal, serviceCharge: b.serviceCharge, serviceChargePercent: b.serviceChargePercent, vat: b.vat,
       orderId, payment: C.payBackend[S.pay],
       enforceHours: true,
-      afterHoursPaid: gate === 'hours-grace'
+      afterHoursPaid: false
     };
 
     S.sending = true; S.err = ''; renderCheckout();
@@ -1819,7 +1812,9 @@
       return;
     }
     if (result && result.code === 'hours_closed') {
+      serverClock = null;
       syncOrderGate();
+      refreshIntake();
       S.err = T.closedOrderBlocked(orderHoursLabel());
       renderCheckout();
       return;
@@ -2160,9 +2155,10 @@
       case 'send-after-hours-slip':
         submitAfterHoursSlip();
         break;
-      case 'pay': S.pay = b.dataset.v; S.err = ''; renderCheckout(); break;
+      case 'pay': if (!canOrder() && b.dataset.v !== 'qr') { syncOrderGate(); break; } S.pay = b.dataset.v; S.err = ''; renderCheckout(); break;
       case 'retry-qr': S.qrRetry = 0; mountQrIntoSlot(total()); break;
       case 'save-qr': {
+        if (!canOrder()) { syncOrderGate(); break; }
         const c = document.querySelector('#qr-slot canvas');
         if (c) { download(c.toDataURL('image/png'), 'MANA-QR-' + total() + 'THB.png'); toast(T.qrSaved); }
         break;
@@ -2337,15 +2333,17 @@
   async function refreshIntake() {
     if (document.hidden || !intakeSupported || C.orderBackend === 'supabase') return;
     try {
+      const startedAt = performance.now();
       const res = await fetch(C.appsScriptUrl + '?action=getHotelIntake&_=' + Date.now(), { cache: 'no-store' });
       const json = await res.json();
-      if (json.status === 'success') applyIntake(json.hotelIntake);
+      if (json.status === 'success') applyIntake(json.hotelIntake, performance.now() - startedAt);
       else if (json.message === 'unknown action') intakeSupported = false; // Apps Script รุ่นก่อนมีปุ่มพักรับ
       syncOrderGate();
     } catch (e) { /* ถามสถานะไม่ได้ ใช้ค่าล่าสุดไปก่อน เซิร์ฟเวอร์เช็กซ้ำตอนส่งออร์เดอร์ */ }
   }
   refreshIntake();
-  setInterval(() => { syncOrderGate(); refreshIntake(); }, 30000);
+  setInterval(() => { if (S.gate !== orderGate()) syncOrderGate(); }, 250); // hide payment QR at the cutoff even on an already-open checkout
+  setInterval(refreshIntake, 30000);
 
   let photoSyncSupported = null;
   async function refreshPhotos() {

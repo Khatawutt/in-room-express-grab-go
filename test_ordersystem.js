@@ -107,6 +107,9 @@ global.console={error:(...a)=>process.stderr.write(a.join(' ')+'\n'),log:(...a)=
 const gsSource = fs.readFileSync('apps-script/OrderSystem.gs','utf8');
 eval(gsSource);
 
+const wallClock = Date.now;
+const testDay = new Date(wallClock() + 7*3600000).toISOString().slice(0,10);
+Date.now = () => Date.parse(testDay+'T12:00:00+07:00');
 let passed=0, failed=0;
 function assert(cond,msg){ if(cond){passed++;}else{failed++; console.log('FAIL: '+msg);} }
 function doPostQuiet(event) {
@@ -346,7 +349,7 @@ try { appendOrder_(sheet7, { roomNumber:'303', items:[{name:'Cake',quantity:1}],
 catch(e) { assert(e.message.indexOf('Sales for today are closed')===0,'6e: closed day rejects new orders'); }
 const closedHistory = doPostQuiet({ postData:{ contents:JSON.stringify({
   action:'historicalOrder', user:global._devUser, pass:global._devPass,
-  roomNumber:'303', phone:'0812345678', occurredAt:new Date().toISOString(),
+  roomNumber:'303', phone:'0812345678', occurredAt:new Date(Date.now()).toISOString(),
   status:'Completed', payment:'Cash', price:80, orderId:'ORD-CLOSED-HISTORY',
   items:[{name:'Cake',quantity:1,price:80}]
 }) } });
@@ -598,7 +601,7 @@ assert(ratchTableOnly.status==='success'&&ratchTableOnly.source==='RESERVATION',
 const ratchPreorder = doPostQuiet({ postData:{ contents:JSON.stringify({
   action:'createReservationOrder', syncToken:'sync-secret', branch:'ratch',
   bookingCode:'RT-261223-002', name:'คุณประยุทธ์', phone:'0898765432',
-  iso:'2027-01-15', dmy:'15/1/2027', slot:'13:00 - 15:00', guests:6, tables:2,
+  iso:new Date(Date.now() + 32*86400000).toISOString().slice(0,10), dmy:'', slot:'13:00 - 15:00', guests:6, tables:2,
   zone:'ห้องแอร์', preorder:true, foodTotal:940, depositAmount:600, reference:'12:30 / REF99',
   slipUrl:'https://drive.google.com/file/d/BOOKING-SLIP-2/view',
   items:[
@@ -1112,16 +1115,39 @@ assert(post15({ source:'HOTEL', roomNumber:'2801', name:'Day', orderId:'MN-18-OP
 
 // 18a2: เวลาปิดรับ 21:00 — 20:59 ยังสั่งได้, 21:10 พ้นช่วงผ่อนผันแล้ว
 const hoursAt = (h, m) => orderingHoursState_(Date.UTC(2026, 11, 20, h - 7, m, 0));
-assert(hoursAt(10,59)==='closed'&&hoursAt(11,0)==='open'&&hoursAt(20,59)==='open'&&hoursAt(21,0)==='grace'&&hoursAt(21,9)==='grace'&&hoursAt(21,10)==='closed','18a2: orders close at 21:00 with a 10-minute paid-slip grace');
+assert(hoursAt(10,59)==='closed'&&hoursAt(11,0)==='open'&&hoursAt(20,59)==='open'&&hoursAt(21,0)==='closed'&&hoursAt(21,5)==='closed'&&hoursAt(21,9)==='closed'&&hoursAt(21,10)==='closed','18a2: orders close at 21:00 with no grace');
 
+Date.now = () => Date.UTC(2026, 11, 20, 13, 59, 59);
+const last18 = post15({source:'HOTEL',roomNumber:'2801',name:'Last second',orderId:'MN-18-LAST',payment:'Cash',price:100,items:[{name:'Tea',quantity:1,price:100}]});
+assert(last18.status==='success','18a3: 20:59:59 accepts');
+Date.now = () => Date.UTC(2026, 11, 20, 14, 0, 0);
+const exact18 = post15({source:'HOTEL',roomNumber:'2801',name:'Exact cutoff',orderId:'MN-18-EXACT',payment:'Cash',price:100,items:[{name:'Tea',quantity:1,price:100}]});
+assert(exact18.status==='error'&&exact18.code==='hours_closed','18a3: 21:00:00 blocks');
+const reopen18 = post15({action:'setHotelIntake',open:true,supervisorName:'Test Supervisor',supervisorCode:'sup-9999'});
+assert(reopen18.status==='error'&&reopen18.code==='hours_closed','18a3: supervisor cannot reopen at 21:00');
+const duplicate18 = post15({source:'HOTEL',roomNumber:'2801',name:'Last second',orderId:'MN-18-LAST',payment:'Cash',price:100,items:[{name:'Tea',quantity:1,price:100}]});
+assert(duplicate18.status==='success'&&duplicate18.duplicate===true,'18a3: earlier accepted order retry stays idempotent');
+assert(post15({action:'acceptOrder',orderId:'MN-18-LAST',token:'test-kds-token'}).status==='success','18a3: existing order processing allowed after cutoff');
+assert(post15({action:'updateStatus',orderId:'MN-18-LAST',status:'Completed',token:'test-kds-token'}).status==='success','18a3: existing order can complete after cutoff');
 // 18b: 21:05 Bangkok (14:05 UTC) -> grace period (21:00-21:10)
 Date.now = () => Date.UTC(2026, 11, 20, 14, 5, 0);
+const rowsBefore21 = orders18.getLastRow();
 const graceUnpaid = post15({ source:'HOTEL', roomNumber:'2802', name:'LateCash', orderId:'MN-18-GRACE-CASH', payment:'Cash', price:100, enforceHours:true, items:[{ name:'Tea', quantity:1, price:100 }] });
 assert(graceUnpaid.status==='error'&&graceUnpaid.code==='hours_closed','18b: unpaid order during 21:00-21:10 grace is rejected');
 const gracePaid = post15({ source:'HOTEL', roomNumber:'2802', name:'LateQR', orderId:'MN-18-GRACE-QR', payment:'Thai QR', price:100, slip:slip15, enforceHours:true, items:[{ name:'Tea', quantity:1, price:100 }] });
-assert(gracePaid.status==='success'&&gracePaid.paidAfterClose===true,'18b: slip order during 10-min grace after 21:00 enters Pending with paidAfterClose flag');
+assert(gracePaid.status==='success'&&gracePaid.afterHoursSlip===true,'18b: 21:05 paid slip routes to report only, not an order');
 const kdsGrace18 = doGet({ parameter:{ action:'getOrders', skipSync:'1' } }).orders.find(o=>o.orderId==='MN-18-GRACE-QR');
-assert(kdsGrace18&&kdsGrace18.paidAfterClose===true,'18b: KDS shows paidAfterClose badge on grace slip order');
+assert(!kdsGrace18 && orders18.getLastRow()===rowsBefore21,'18b: zero new Orders/KDS rows after cutoff');
+const noFlag18 = post15({source:'HOTEL',roomNumber:'2804',name:'Old browser',orderId:'MN-18-OLD',payment:'Cash',price:100,items:[{name:'Tea',quantity:1,price:100}]});
+assert(noFlag18.status==='error'&&noFlag18.code==='hours_closed','18b: missing enforceHours cannot bypass server');
+const fakeFlag18 = post15({source:'HOTEL',roomNumber:'2804',name:'Old browser',orderId:'MN-18-OLD-FLAG',payment:'Cash',price:100,enforceHours:false,afterHoursPaid:true,items:[{name:'Tea',quantity:1,price:100}]});
+assert(fakeFlag18.status==='error'&&fakeFlag18.code==='hours_closed','18b: false enforceHours cannot bypass server');
+const state18 = doGet({parameter:{action:'getHotelIntake'}}).hotelIntake;
+assert(state18.open===false&&state18.scheduledClosed===true&&state18.afterHoursGraceMinutes===0&&state18.graceSecondsLeft===0,'18b: live status reports hard close');
+const staff18 = post15({action:'createStaffOrder',token:'test-kds-token',source:'HOTEL',room:'2805',items:[{name:'Tea',quantity:1,price:100}]});
+assert(staff18.status==='error'&&staff18.code==='hours_closed','18b: staff cannot create new Hotel order');
+assert(orders18.getLastRow()===rowsBefore21,'18b: all late paths create no orders');
+
 
 // 18c: 22:15 Bangkok (15:15 UTC) -> completely closed!
 Date.now = () => Date.UTC(2026, 11, 20, 15, 15, 0);
@@ -1132,25 +1158,23 @@ const closedPaid = post15({ source:'HOTEL', roomNumber:'2803', name:'NightQR', p
 assert(closedPaid.status==='success'&&closedPaid.afterHoursSlip===true&&closedPaid.reportId==='MN-18-NIGHT-QR','18c: slip order after closing is saved safely into After-Hours Paid Slips');
 assert(orders18.getLastRow()===rowsBeforeNightSlip,'18c: after-hours slip does NOT enter Orders sheet or kitchen queue');
 const ahSheet18 = global._testSpreadsheet.getSheetByName('After-Hours Paid Slips');
-assert(ahSheet18&&ahSheet18.getLastRow()===2,'18c: After-Hours Paid Slips sheet created with 1 pending record');
+assert(ahSheet18&&ahSheet18.getLastRow()===3,'18c: After-Hours Paid Slips sheet created with 2 pending records');
 
 // 18d: reportAfterHoursSlip direct endpoint + KDS visibility + resolveAfterHoursSlip + createStaffOrder auto-resolve
 const directAh = post15({ action:'reportAfterHoursSlip', reportId:'AH-DIRECT-1', roomNumber:'2804', name:'คุณฟ้า', phone:'0821112222', price:320, slip:slip15, items:[{ name:'ผัดไทย', quantity:1, price:320 }] });
 assert(directAh.status==='success'&&directAh.afterHoursSlip===true,'18d: direct reportAfterHoursSlip endpoint records slip');
 const kdsAh18 = doGet({ parameter:{ action:'getOrders', skipSync:'1' } });
-assert(Array.isArray(kdsAh18.afterHoursSlips)&&kdsAh18.afterHoursSlips.length===2,'18d: getOrders surfaces pending afterHoursSlips for KDS banner');
+assert(Array.isArray(kdsAh18.afterHoursSlips)&&kdsAh18.afterHoursSlips.length===3,'18d: getOrders surfaces pending afterHoursSlips for KDS banner');
 
 const resolved18 = post15({ action:'resolveAfterHoursSlip', reportId:'MN-18-NIGHT-QR', resolution:'โอนคืนลูกค้าเรียบร้อย', resolvedBy:'ผจก.แนน', token:'test-kds-token' });
 assert(resolved18.status==='success','18d: resolveAfterHoursSlip marks report resolved');
 const kdsAhAfter1 = doGet({ parameter:{ action:'getOrders', skipSync:'1' } }).afterHoursSlips;
-assert(kdsAhAfter1.length===1&&kdsAhAfter1[0].reportId==='AH-DIRECT-1','18d: resolved slip disappears from pending KDS alert list');
+assert(kdsAhAfter1.length===2&&kdsAhAfter1.some(r=>r.reportId==='AH-DIRECT-1'),'18d: resolved slip disappears from pending KDS alert list');
 
 // 18e: ปิดรอบการขายวันนี้แล้ว -> แขกที่โอนสลิปเข้ามายังถูกเก็บใน After-Hours Paid Slips โดยไม่แก้ยอดปิดรอบ และ getHotelIntake.todayClosed === true
 Date.now = realNow18;
 post15({ action:'acceptOrder', orderId:'MN-18-OPEN', token:'test-kds-token' });
 post15({ action:'updateStatus', orderId:'MN-18-OPEN', status:'Completed', token:'test-kds-token' });
-post15({ action:'acceptOrder', orderId:'MN-18-GRACE-QR', token:'test-kds-token' });
-post15({ action:'updateStatus', orderId:'MN-18-GRACE-QR', status:'Completed', token:'test-kds-token' });
 const close18 = post15({ action:'closeDailySales', date:todayDateKey_(), token:'test-kds-token' });
 assert(close18.status==='success'&&close18.summary.closed===true,'18e: daily sales closed cleanly');
 assert(doGet({ parameter:{ action:'getHotelIntake' } }).hotelIntake.todayClosed===true,'18e: getHotelIntake reports todayClosed:true after closing sales');
